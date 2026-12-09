@@ -5,6 +5,11 @@
 //                  wheelMs (key press -> steering fully wound on), recoverS (letting go -> under 5 deg), overshootDeg
 //                  (how far the car swings past straight after letting go), drift (the game's own "drifting" flag).
 // mode 'spin'      full lock + full throttle for 4 s: maxDeg, over45S (seconds past 45 deg), spun (ever past 90 deg).
+// mode 'power'     the gas, the revs and the gear set the slide (CLAUDE.md, rule 2): the key is held for holdS (3 s) with the gas at `gas`
+//                  (0-1, constant), then let go for 1.5 s with the same gas. slideDeg = average slide over the last second held, swingDeg =
+//                  biggest slide while held, spinMs = average wheelspin (m/s, driven wheels) and rpm = average revs over that second,
+//                  gearEnd = gear at the end, endKmh, maxDeg / over45S / spun as in 'spin', recoverS / overshootDeg as in 'held'.
+// Any mode: gear = n drives in that gear all the time (manual gears, as the pause-menu option); without it the automatic box drives.
 // mode 'handbrake' full lock, handbrake 0.4 s from t = 0.1 s, then 60% throttle: t90 (seconds until the nose has turned 90 deg), maxDeg, spun.
 //                  autoGas: true = the throttle comes from the phone's auto gas instead (full gas except while/after the handbrake).
 // Phone modes use the game's own phone code (tiltToSteer, autoGasOn, gasStep in src/handling/physics-step.js):
@@ -20,21 +25,22 @@
 //                  testS (2 s) the gas stays full (gasOn: true) or is let go (gasOn: false). endDeg = average slide over the last windowS (0.5 s),
 //                  atLiftDeg = slide at the moment of the change (average of the 0.1 s before), after05Deg = slide 0.5 s later (average of 0.1 s around it),
 //                  maxAfterDeg = biggest slide from the change on, spun.
-module.exports = function skidpad({ mode, surface, kmh, carIndex, pct, tap = true, autoGas = false, holdS = 4, fromS = 1.5, gasOn = true, fullS = 1.5, testS = 2, windowS = 0.5 }) {
+module.exports = function skidpad({ mode, surface, kmh, carIndex, pct, tap = true, autoGas = false, holdS = 4, fromS = 1.5, gasOn = true, fullS = 1.5, testS = 2, windowS = 0.5, gear = 0, gas = 1 }) {
   // Car and CONFIG come from the probe (works when the game script is a module and they are not globals)
   const probe = window.__probe || window, { Car, CONFIG } = probe;
   const pads = { gas: 0, tilt: 0, lift: 0, brakeS: 0, keep: false };                  // the phone controls' own state for this run
   const prevCar = CONFIG.carIndex; CONFIG.carIndex = carIndex;
   const world = { groundAt(x, z, o) { o.h = 0; o.n.set(0, 1, 0); }, surfaceAt() { return surface; } };
   const car = new Car(); car.reset(0, 0.75, 0, 0);
-  const H = 1 / CONFIG.physicsHz, inp = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+  const H = 1 / CONFIG.physicsHz, inp = { throttle: 0, brake: 0, steer: 0, handbrake: false, manual: gear > 0, shiftUp: false, shiftDown: false };
+  if (gear > 0) car.gear = gear;
   const target = kmh / 3.6, DEG = 180 / Math.PI;
   const cruise = () => { inp.throttle = car.vForward < target ? 1 : 0; };
   const step = () => { car.prevPos.copy(car.pos); car.prevQ.copy(car.q); car.step(H, inp, world); };
   for (let k = 0; k < 120; k++) step();                                  // settle on the springs
   car.vel.set(0, 0, target); for (const w of car.wheels) w.omega = target / CONFIG.wheels.radius;
   for (let k = 0; k < 180; k++) { cruise(); step(); }                    // 1.5 s straight at speed
-  const base = { mode, surface, kmh, car: CONFIG.cars[carIndex].name };
+  const base = { mode, surface, kmh, car: CONFIG.cars[carIndex].name, gear: gear || 'auto' };
   let res;
   if (mode === 'held') {
     const samples = []; let drift = false, wheelMs = null;
@@ -69,6 +75,25 @@ module.exports = function skidpad({ mode, surface, kmh, carIndex, pct, tap = tru
     }
     const avg = (a, b) => { const w = at.filter(s => s.t > a + 1e-9 && s.t <= b + 1e-9).map(s => s.b); return w.reduce((x, y) => x + y, 0) / w.length; };
     res = { gasOn, endDeg: endWin.reduce((a, x) => a + x, 0) / endWin.length, atLiftDeg: avg(fullS - 0.1, fullS), after05Deg: avg(fullS + 0.45, fullS + 0.55), maxAfterDeg: maxAfter, spun };
+  } else if (mode === 'power') {
+    const samples = []; let over45 = 0, spun = false;
+    inp.steer = 1; inp.throttle = gas;
+    for (let k = 1; k <= Math.round((holdS + 1.5) / H); k++) {
+      const t = k * H;
+      if (t > holdS) inp.steer = 0;                                       // let go, same gas
+      step();
+      const b = car.beta * DEG;
+      samples.push({ t, b, spin: car.dbg && car.dbg.spin || 0, rpm: car.rpm });
+      if (t <= holdS) { if (Math.abs(b) > 45) over45 += H; if (Math.abs(b) > 90) spun = true; }
+      if (Math.abs(t - holdS) < H / 2) res = { gearEnd: car.gear, endKmh: car.speed * 3.6 };
+    }
+    const held = samples.filter(s => s.t <= holdS + 1e-9), last = held.filter(s => s.t > holdS - 1 + 1e-9);
+    const mean = (a, f) => a.reduce((x, s) => x + f(s), 0) / a.length;
+    const sgn = Math.sign(mean(last, s => s.b)) || 1;
+    const after = samples.filter(s => s.t > holdS + 1e-9), back = after.find(s => Math.abs(s.b) < 5);
+    res = Object.assign(res || {}, { gas, slideDeg: mean(last, s => Math.abs(s.b)), swingDeg: Math.max(...held.map(s => Math.abs(s.b))),
+      spinMs: mean(last, s => s.spin), rpm: mean(last, s => s.rpm), maxDeg: Math.max(...held.map(s => Math.abs(s.b))), over45S: over45, spun,
+      recoverS: back ? back.t - holdS : null, overshootDeg: Math.max(0, ...after.map(s => -sgn * s.b)) });
   } else if (mode === 'long') {
     const v0 = car.speed, win = []; inp.steer = 1; inp.throttle = 0;
     for (let k = 1; k <= Math.round(holdS / H); k++) { step(); if (k * H > fromS) win.push(Math.abs(car.beta) * DEG); }

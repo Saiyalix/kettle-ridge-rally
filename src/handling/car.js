@@ -35,7 +35,9 @@ class Car {
     this.speed = 0; this.vForward = 0; this.throttleOut = 0; this.frontPeak = 8 * D2R;
     this.brakeIn = 0;
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
-    this.beta = 0; this.grounded = 1; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9;
+    this.beta = 0; this.grounded = 1; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.kickS = 9;
+    // drivetrain (Car.drivetrain): wheelspin of the rear / front wheels (m/s), limiter cut and kick-down timers, time since the gas was last under half
+    this.spinR = 0; this.spinF = 0; this.cutS = 0; this.revCut = false; this.kickHold = 0; this.liftS = 9; this.driveR = 0;
     this.lastVel = new THREE.Vector3(); this.vis = { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false };   // visual body attitude
     this.dbg = { gripUse: 0, traction: 1, yawT: 0, yawNow: 0, drift: false };
     this.prevPos = new THREE.Vector3(); this.prevQ = new THREE.Quaternion();      // for smooth rendering between physics steps
@@ -48,7 +50,8 @@ class Car {
     for (const w of this.wheels) { w.omega = 0; w.comp = w.prevComp = w.compVel = 0; }
     this.gear = 1; this.steer = 0; this.shiftTimer = 0; this.brakeIn = 0;
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
-    this.beta = 0; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9;
+    this.beta = 0; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.kickS = 9;
+    this.spinR = 0; this.spinF = 0; this.cutS = 0; this.revCut = false; this.kickHold = 0; this.liftS = 9; this.driveR = 0; this.rpm = CONFIG.engine.idleRpm;
     this.lastVel.set(0, 0, 0); Object.assign(this.vis, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false });
   }
 
@@ -116,55 +119,59 @@ class Car {
     const rate = (returning ? ST.returnSpeed : ST.steerSpeed) * dt;
     this.steer += clamp(target - this.steer, -rate, rate);
 
-    /* --- Engine and gearbox (sequential, automatic) --- */
-    const DT = C.drivetrain, rearOpen = inp.handbrake;   // hydraulic handbrake opens the centre diff
-    const ratio = this.gear > 0 ? E.gears[this.gear - 1] * E.finalDrive : -E.reverseRatio * E.finalDrive;
-    const w0 = this.wheels;
-    const avgW = rearOpen ? (w0[0].omega + w0[1].omega) / 2 : (w0[0].omega + w0[1].omega + w0[2].omega + w0[3].omega) / 4;
-    const toRpm = Math.abs(ratio) * 60 / (2 * Math.PI);
-    const wheelRpm = Math.abs(avgW) * toRpm;
-    const roadRpm = speed / R * toRpm;                     // engine rpm at this road speed with no wheelspin (whole speed, so a big slide doesn't drop it into 1st)
-    let rpm = Math.max(wheelRpm, E.idleRpm);
-    if ((this.gear === 1 || this.gear === -1) && throttle > 0) rpm = Math.max(rpm, E.idleRpm + throttle * 2800); // clutch slip at launch
-    this.rpm += (rpm - this.rpm) * Math.min(1, dt * 22);
+    /* --- Engine, gearbox and differentials: tyre-sim path only. The arcade path has its own (Car.drivetrain), so here
+       its wheels get no drive torque (an airborne wheel only spins down). --- */
+    const w0 = this.wheels, tq = [0, 0, 0, 0];
+    if (!arcade) {
+      /* --- Engine and gearbox (sequential, automatic) --- */
+      const DT = C.drivetrain, rearOpen = inp.handbrake;   // hydraulic handbrake opens the centre diff
+      const ratio = this.gear > 0 ? E.gears[this.gear - 1] * E.finalDrive : -E.reverseRatio * E.finalDrive;
+      const avgW = rearOpen ? (w0[0].omega + w0[1].omega) / 2 : (w0[0].omega + w0[1].omega + w0[2].omega + w0[3].omega) / 4;
+      const toRpm = Math.abs(ratio) * 60 / (2 * Math.PI);
+      const wheelRpm = Math.abs(avgW) * toRpm;
+      const roadRpm = speed / R * toRpm;                     // engine rpm at this road speed with no wheelspin (whole speed, so a big slide doesn't drop it into 1st)
+      let rpm = Math.max(wheelRpm, E.idleRpm);
+      if ((this.gear === 1 || this.gear === -1) && throttle > 0) rpm = Math.max(rpm, E.idleRpm + throttle * 2800); // clutch slip at launch
+      this.rpm += (rpm - this.rpm) * Math.min(1, dt * 22);
 
-    if (this.shiftTimer > 0) this.shiftTimer -= dt;
-    const clutchIn = brake > 0.3 && throttle === 0;        // driver dips the clutch under hard braking
-    const engaged = this.shiftTimer <= 0 && !clutchIn;
-    let driveT = 0;
-    if (engaged) {
-      if (rpm < E.redlineRpm) driveT = torqueAt(rpm) * throttle * ratio * E.efficiency;
-      driveT -= Math.sign(avgW) * (1 - throttle) * E.engineBrakeTorque * Math.min(1, wheelRpm / E.redlineRpm) * Math.abs(ratio) * E.efficiency;
-    }
-    // Shift points follow road speed, so wheelspin in a power slide bounces off the limiter instead of
-    // changing up and killing the slide. A little wheelspin still counts (30%).
-    const shiftRpm = roadRpm * 0.7 + wheelRpm * 0.3;
-    if (!arcade && this.gear > 0 && this.shiftTimer <= 0) {
-      if (shiftRpm > E.shiftUpRpm && this.gear < E.gears.length) { this.gear++; this.shiftTimer = E.shiftTime; }
-      else if (roadRpm < E.shiftDownRpm && this.gear > 1) {
-        const next = roadRpm * E.gears[this.gear - 2] / E.gears[this.gear - 1];
-        if (next < E.shiftUpRpm - 600) { this.gear--; this.shiftTimer = E.shiftTime * 0.7; }
+      if (this.shiftTimer > 0) this.shiftTimer -= dt;
+      const clutchIn = brake > 0.3 && throttle === 0;        // driver dips the clutch under hard braking
+      const engaged = this.shiftTimer <= 0 && !clutchIn;
+      let driveT = 0;
+      if (engaged) {
+        if (rpm < E.redlineRpm) driveT = torqueAt(rpm) * throttle * ratio * E.efficiency;
+        driveT -= Math.sign(avgW) * (1 - throttle) * E.engineBrakeTorque * Math.min(1, wheelRpm / E.redlineRpm) * Math.abs(ratio) * E.efficiency;
       }
-    }
+      // Shift points follow road speed, so wheelspin in a power slide bounces off the limiter instead of
+      // changing up and killing the slide. A little wheelspin still counts (30%).
+      const shiftRpm = roadRpm * 0.7 + wheelRpm * 0.3;
+      if (!arcade && this.gear > 0 && this.shiftTimer <= 0) {
+        if (shiftRpm > E.shiftUpRpm && this.gear < E.gears.length) { this.gear++; this.shiftTimer = E.shiftTime; }
+        else if (roadRpm < E.shiftDownRpm && this.gear > 1) {
+          const next = roadRpm * E.gears[this.gear - 2] / E.gears[this.gear - 1];
+          if (next < E.shiftUpRpm - 600) { this.gear--; this.shiftTimer = E.shiftTime * 0.7; }
+        }
+      }
 
-    /* --- Differentials: split drive torque, then let each diff lock move torque to the slower side --- */
-    const Ieng = engaged ? E.inertia * ratio * ratio / 4 : 0;           // engine inertia felt at each wheel
-    for (const w of w0) w.Ieff = W.inertia + ((rearOpen && !w.front) ? 0 : Ieng);
-    const Tf = rearOpen ? driveT : driveT * (1 - DT.rearTorqueBias);
-    const Tr = rearOpen ? 0 : driveT * DT.rearTorqueBias;
-    const tq = [Tf / 2, Tf / 2, Tr / 2, Tr / 2];
-    if (!rearOpen) {
-      const If = w0[0].Ieff + w0[1].Ieff, Ir = w0[2].Ieff + w0[3].Ieff;
-      const dW = (w0[0].omega + w0[1].omega - w0[2].omega - w0[3].omega) / 2;
-      const lim = DT.centre.preload + DT.centre.lock * Math.abs(driveT);
-      const Tc = clamp(0.5 * dW / (dt * (1 / If + 1 / Ir)), -lim, lim);     // torque that would close half the gap this step
-      tq[0] -= Tc / 2; tq[1] -= Tc / 2; tq[2] += Tc / 2; tq[3] += Tc / 2;
-    }
-    for (const [a, b, D, Tin] of [[0, 1, DT.front, Tf], [2, 3, DT.rear, Tr]]) {
-      const wa = w0[a], wb = w0[b];
-      const lim = D.preload + (Tin >= 0 ? D.powerLock : D.coastLock) * Math.abs(Tin);
-      const Tl = clamp(0.5 * (wa.omega - wb.omega) / (dt * (1 / wa.Ieff + 1 / wb.Ieff)), -lim, lim);
-      tq[a] -= Tl; tq[b] += Tl;
+      /* --- Differentials: split drive torque, then let each diff lock move torque to the slower side --- */
+      const Ieng = engaged ? E.inertia * ratio * ratio / 4 : 0;           // engine inertia felt at each wheel
+      for (const w of w0) w.Ieff = W.inertia + ((rearOpen && !w.front) ? 0 : Ieng);
+      const Tf = rearOpen ? driveT : driveT * (1 - DT.rearTorqueBias);
+      const Tr = rearOpen ? 0 : driveT * DT.rearTorqueBias;
+      tq[0] = tq[1] = Tf / 2; tq[2] = tq[3] = Tr / 2;
+      if (!rearOpen) {
+        const If = w0[0].Ieff + w0[1].Ieff, Ir = w0[2].Ieff + w0[3].Ieff;
+        const dW = (w0[0].omega + w0[1].omega - w0[2].omega - w0[3].omega) / 2;
+        const lim = DT.centre.preload + DT.centre.lock * Math.abs(driveT);
+        const Tc = clamp(0.5 * dW / (dt * (1 / If + 1 / Ir)), -lim, lim);     // torque that would close half the gap this step
+        tq[0] -= Tc / 2; tq[1] -= Tc / 2; tq[2] += Tc / 2; tq[3] += Tc / 2;
+      }
+      for (const [a, b, D, Tin] of [[0, 1, DT.front, Tf], [2, 3, DT.rear, Tr]]) {
+        const wa = w0[a], wb = w0[b];
+        const lim = D.preload + (Tin >= 0 ? D.powerLock : D.coastLock) * Math.abs(Tin);
+        const Tl = clamp(0.5 * (wa.omega - wb.omega) / (dt * (1 / wa.Ieff + 1 / wb.Ieff)), -lim, lim);
+        tq[a] -= Tl; tq[b] += Tl;
+      }
     }
 
     /* --- Pass 1: suspension raycasts --- */
@@ -328,11 +335,12 @@ class Car {
      - Steering: at speed a held key asks the front tyres for grip towards that side, measured from where the
        front axle is travelling. No key = the wheels follow the slide (automatic countersteer).
      - Each axle has a grip limit from the surface, the car and the load on it (weight transfer comes from the
-       suspension). When the rear runs out first the tail swings out by itself: loose surfaces, speed,
-       throttle (power slide), a brake tap or lifting off (weight forward) and the handbrake all make that happen.
+       suspension). When the rear runs out first the tail swings out: wheelspin (Car.drivetrain: real revs, torque and
+       gears; what the driven tyres can't hold spins them, and a spinning tyre loses side grip), a brake tap or lifting off
+       (weight forward) and the handbrake all make that happen. Off the gas the wheels stop spinning and the car mostly grips.
      - As the slide grows, a held key asks for less front grip (`slideHold`), so the slide settles at an angle
-       set by surface and car instead of spinning. The spin guard stops the rest.
-     - The gas steers a held slide: full gas settles it wider, lifting tucks the nose in (`gasWide`, `gasTuck`, car `gasDrift`).
+       set by the wheelspin, the surface and the car instead of spinning. The spin guard stops the rest.
+     - So the gas steers a held slide: more gas (more revs, a lower gear) = more wheelspin = wider; lifting = the tyres bite, the nose tucks in.
      - The tyres decide where the car goes: in a slide the grip the rear lost is handed back as a side force that bends
        the path towards where the nose points, and throttle doesn't take that away (`powerCarry`), so on the gas the car
        drives out along its nose. Sliding costs a little speed (`slideKeep`): a drift is never faster than gripping.
@@ -348,19 +356,19 @@ class Car {
     const slideBite = pc('slideBite', 1);   // see CONFIG.cars
 
     // --- Ground contact and surface. Smoothed so a bump or a wheel on the verge doesn't make the grip flicker.
-    let nC = 0, maxG = 0, top = 0, drag = 0, rear = 0, peak = 0, slide = 0, bite = 0, gasS = 0;
+    let nC = 0, maxG = 0, top = 0, drag = 0, trac = 0, rear = 0, peak = 0, slide = 0, bite = 0, spinK = 0;
     _ag.set(0, 0, 0);
     for (const w of w0) if (w.contact) {
       nC++; _ag.add(w.normal);
       const sp = A.surfaces[w.surface] || A.surfaces.gravel;
-      maxG += sp.maxG; top += sp.top; drag += sp.drag; rear += sp.rear; peak += sp.peak; slide += sp.slide; bite += sp.bite != null ? sp.bite : 1; gasS += sp.gas != null ? sp.gas : 1;
+      maxG += sp.maxG; top += sp.top; drag += sp.drag; trac += sp.trac; rear += sp.rear; peak += sp.peak; slide += sp.slide; bite += sp.bite != null ? sp.bite : 1; spinK += sp.spin != null ? sp.spin : 1;
     }
-    if (!this.surfS) { const s0 = A.surfaces.gravel; this.surfS = { maxG: s0.maxG, top: s0.top, drag: s0.drag, rear: s0.rear, peak: s0.peak, slide: s0.slide, bite: 1, gas: 1 }; }
+    if (!this.surfS) { const s0 = A.surfaces.gravel; this.surfS = { maxG: s0.maxG, top: s0.top, drag: s0.drag, trac: s0.trac, rear: s0.rear, peak: s0.peak, slide: s0.slide, bite: 1, spin: 1 }; }
     const SS = this.surfS;
     if (nC) {
       const k = Math.min(1, dt * 10);
-      SS.maxG += (maxG / nC - SS.maxG) * k; SS.top += (top / nC - SS.top) * k; SS.drag += (drag / nC - SS.drag) * k;
-      SS.rear += (rear / nC - SS.rear) * k; SS.peak += (peak / nC - SS.peak) * k; SS.slide += (slide / nC - SS.slide) * k; SS.bite += (bite / nC - SS.bite) * k; SS.gas += (gasS / nC - SS.gas) * k;
+      SS.maxG += (maxG / nC - SS.maxG) * k; SS.top += (top / nC - SS.top) * k; SS.drag += (drag / nC - SS.drag) * k; SS.trac += (trac / nC - SS.trac) * k;
+      SS.rear += (rear / nC - SS.rear) * k; SS.peak += (peak / nC - SS.peak) * k; SS.slide += (slide / nC - SS.slide) * k; SS.bite += (bite / nC - SS.bite) * k; SS.spin += (spinK / nC - SS.spin) * k;
       _ag.normalize();
     } else _ag.copy(up);
     const contact = nC >= 2 ? 1 : nC === 1 ? 0.5 : 0;
@@ -428,39 +436,39 @@ class Car {
     const rearRatio = (1 + (SS.rear * (CAR.rear || 1) - 1) * loose) * (1 - D.looser * boost);
     const muR = muF * rearRatio;
     let capF = muF * Nf0 * lf, capR = muR * Nr0 * lr, capRfull = muF * Math.max(1, rearRatio) * Nr0 * lr;
-    // engine force (along the nose), split between the axles; part of the rear's share uses up rear grip
+    // --- Engine, gears and wheelspin (Car.drivetrain): picks the gear, sets the revs and the wheelspin, gives the push along the nose
+    const rearShare = clamp(A.rearDrive * (CAR.rearDrive || 1), 0, 1);
     const topV = A.topSpeed * SS.top * CAR.top;
     // (the push fades by the speed along the nose; the top-speed limit below uses the car's real speed, so a slide can't pass top speed)
     const vRun = vF > 0 ? speed : 0;
+    const aEng = this.drivetrain(dt, inp, throttle, vF, Math.abs(beta) / D2R, SS.trac * CAR.grip, Nf0 * Math.max(lf, 0.5), Nr0 * Math.max(lr, 0.5), rearShare, CAR);
     let aDrive = 0;
-    if (this.gear > 0) aDrive = throttle * A.accel * CAR.accel * Math.max(0, 1 - Math.pow(Math.max(0, vF) / topV, 1.8));
+    if (this.gear > 0) aDrive = aEng * Math.max(0, 1 - Math.pow(Math.max(0, vF) / topV, A.topFade));
     else aDrive = -throttle * A.accel * 0.6 * Math.max(0, 1 - Math.max(0, -vF) / A.reverseTop);
-    const rearShare = clamp(A.rearDrive * (CAR.rearDrive || 1), 0, 1);
-    const aLift = this.gear > 0 && throttle === 0 && vF > 3 ? A.liftDecel : 0;
+    // engine braking off the gas: stronger at high revs (in a lower gear)
+    const aLift = this.gear > 0 && throttle === 0 && vF > 3 ? A.liftDecel * clamp(this.rpm / 4500, 0.5, 1.5) : 0;
     const holdFull = Math.min(Math.max(4 * D2R, A.slideHold * SS.slide * D2R * CAR.drift) + D.holdExtra * D2R * CAR.drift * boost, (A.guard.from - 6) * D2R);
     // part steering (phone tilt): the slide settles at that share of the full hold angle, so a small tilt is a small slide.
     // Keys are always 0 or full, so this never changes keyboard driving.
     const part = Math.abs(inp.steer) > 0 && Math.abs(inp.steer) < 1 ? Math.abs(inp.steer) : 1;
     const holdA = part < 1 ? Math.max(4 * D2R, holdFull * Math.pow(part, A.partHold)) : holdFull;
-    // the gas steers a held slide: it moves the angle where the key stops adding rotation (holdKey). Full gas = a bigger angle (gasWide),
-    // gas off = a smaller one, so the nose tucks in (gasTuck); around half gas it stays as it is. The gas is smoothed (gasLag), so on/off
-    // keys and part throttle both work. × the car's gasDrift, the surface's gas share (0 on grass) and the rear's looseness (fades in with speed)
-    this.gasS += ((this.gear > 0 ? throttle : 0) - this.gasS) * Math.min(1, dt / A.gasLag);
-    const gasAmt = pc('gasDrift', 1) * SS.gas * loose, gs = this.gasS;
-    // right after a handbrake pull or brake tap (the gas is usually off then) neither lifting nor overHold below fights the swing
+    const holdKey = holdA;
+    // right after a handbrake pull or brake tap overHold below doesn't fight the swing
     const liftOK = smoothstep(clamp((this.kickS - A.gasKick) / A.gasKick, 0, 1));
-    const gasK = 1 + gasAmt * (A.gasWide * smoothstep(clamp((gs - A.gasHigh) / (1 - A.gasHigh), 0, 1))
-      - A.gasTuck * smoothstep(clamp((A.gasLow - gs) / A.gasLow, 0, 1)) * liftOK);
-    const holdKey = Math.min(holdA * gasK, Math.max(holdA, (A.guard.from - 6) * D2R));   // full gas never asks past the usual cap (guard.from - 6)
-    // throttle eats rear grip (power slide) up to about the hold angle; past it, it just drives the car forwards
+    // the drive and its wheelspin eat rear grip (power slide) up to about the hold angle; past it, they just drive the car forwards
     const powerFade = clamp(1 - (Math.abs(beta) - holdA * 0.8) / (holdA * 0.4), 0, 1);
-    const used = A.powerSlide * Math.abs(aDrive) * rearShare * m * powerFade + A.brakeSlide * brake * A.brakeDecel * A.brakeRear * m + aLift * m * 0.5;   // engine braking: half of it at the rear
+    // the drive force the rear tyres hold uses up part of their grip (friction circle); wheelspin takes more (tyre() below)
+    const used = A.powerSlide * this.driveR * powerFade + A.brakeSlide * brake * A.brakeDecel * A.brakeRear * m + aLift * m * 0.5;   // engine braking: half of it at the rear
     const circle = Math.sqrt(Math.max(0.04, 1 - (used / Math.max(capR, 1)) ** 2));
-    // the rear's own side grip (which holds the tail) shrinks with throttle: the tail swings out. Part of what throttle takes
+    // the rear's own side grip (which holds the tail) shrinks with the drive: the tail swings out. Part of what the drive takes
     // stays in the carried grip below (powerCarry), so in a power slide the tyres still pull the car round towards the nose
     capR *= circle; capRfull *= circle + (1 - circle) * A.powerCarry * loose;
     if (inp.handbrake) capR *= A.handbrakeGrip;
     const peakF = SS.peak * D2R, peakR = SS.peak * D2R * 1.1;           // the rears peak a little later: they let go progressively
+    // wheelspin as a share of the slip where a tyre pulls hardest along the car. Past it, the tyre's grip points along the car and
+    // its side grip shrinks (tyre() below). Fades in with speed like the looseness (no slides at a crawl); the rear's fades past the hold angle
+    const sPk = Math.max(A.wheelspin.peakMin, A.wheelspin.peak * Math.max(Math.abs(vF), 3));
+    const sxR = this.spinR / sPk * SS.spin * loose * powerFade, sxF = this.spinF / sPk * A.wheelspin.front * SS.spin * loose;
 
     // --- Front wheel angle. Low speed: plain lock. At speed: the key asks for front slip; as the car rotates
     //     towards the key the request shrinks to nothing at holdA (slideHold × surface slide × car drift), so the slide settles below it
@@ -475,22 +483,25 @@ class Car {
     const maxLock = 0.62;                                              // rad (35°): the wheels' real lock
     const delta = clamp(sc * lockLow * (1 - sf) + deltaHigh * sf, -maxLock, maxLock);
 
-    // --- Tyre forces (left = +): rise to the peak, then ease down to a sliding grip
-    const tyre = (alpha, pk, fall) => {
-      const x = Math.abs(alpha) / pk;
+    // --- Tyre forces (left = +): rise to the peak, then ease down to a sliding grip. sx = wheelspin (above): sideways slip and
+    //     wheelspin share one grip (combined slip), and the side force is the sideways share of it, so a spinning tyre holds less sideways
+    const tyre = (alpha, pk, fall, sx = 0) => {
+      const sy = Math.abs(alpha) / pk, x = sx > 0 ? Math.hypot(sx, sy) : sy;
       const f = x < 1 ? x * (2 - x) : A.slideGrip + (1 - A.slideGrip) * Math.exp(-(x - 1) * fall);
-      return -Math.sign(alpha) * f;
+      return -Math.sign(alpha) * f * (sx > 0 && x > 1e-9 ? sy / x : 1);
     };
     const alphaF = travF - delta, alphaR = travR;
-    let Ff = capF * tyre(alphaF, peakF, A.falloff.front), Fr = capR * tyre(alphaR, peakR, A.falloff.rear);
+    const frGrip = tyre(alphaR, peakR, A.falloff.rear);
+    let Ff = capF * tyre(alphaF, peakF, A.falloff.front, sxF), Fr = capR * tyre(alphaR, peakR, A.falloff.rear, sxR);
+    const kSpin = Math.abs(frGrip) > 1e-6 ? clamp(Fr / (capR * frGrip), 0, 1) : 1;   // share of the rear's side force the wheelspin left
     // past the hold angle the key asks the fronts to countersteer (aim < 0). Where the wheels' lock can't reach that (a big slide, or
     // weight thrown forward by a lift), they at least stop pulling the nose further in (fully by aim = -overHold). Not right after a
     // handbrake pull or brake tap (liftOK): there the swing is wanted
     if (aim < 0 && Ff * sc > 0) Ff *= 1 - (1 - clamp(1 + aim / A.overHold, 0, 1)) * liftOK;
-    // slide carry: the grip the rear lost to the surface's looseness (and most of what throttle took, powerCarry) is handed
+    // slide carry: the grip the rear lost to looseness (and most of what the drive and the wheelspin took, powerCarry) is handed
     // back as a side force at the centre of mass. The tail still swings out (no turning push from it), but the car keeps
     // cornering in a slide, pulled round towards its nose. It scrubs speed like the tyres do (below).
-    let Fc = A.slideCarry * (capRfull * tyre(alphaR, peakR, 0) - Fr * (inp.handbrake ? 1 / A.handbrakeGrip : 1));
+    let Fc = A.slideCarry * (capRfull * (kSpin + (1 - kSpin) * A.powerCarry * loose) * tyre(alphaR, peakR, 0) - Fr * (inp.handbrake ? 1 / A.handbrakeGrip : 1));
     if (Fc * Fr < 0) Fc = 0;
     // ...and so is the front grip a held key gives up to hold the slide (aim < 1), so a held slide corners like gripping
     if (aim < 1 && sc !== 0) { const full = capF * tyre(-sc * peakF * A.frontAim, peakF, A.falloff.front); if (full * Ff >= 0 && Math.abs(full) > Math.abs(Ff)) Fc += A.slideCarry * (full - Ff); }
@@ -576,25 +587,73 @@ class Car {
       this.torque.addScaledVector(_aF, -CONFIG.car.inertia.roll * 2.5);
     }
 
-    // automatic gearbox, revs and wheel visuals (for sound, HUD and dust)
-    const kmh = Math.abs(vF) * 3.6, G = A.gears;
-    if (this.gear > 0) {
-      let gear = 1; for (let k = 1; k < G.length; k++) if (kmh > G[k] - (k < this.gear ? 6 : 0)) gear = k + 1;
-      if (gear !== this.gear) { this.gear = gear; this.shiftTimer = 0.09; }
-      const lo = G[gear - 1], hi = G[gear] || 210;
-      let rpm = 2400 + 4600 * clamp((kmh - lo) / (hi - lo), 0, 1);
-      if (throttle > 0 && (drifting || kmh < 18)) rpm += 1300 * throttle;
-      if (kmh < 3 && throttle === 0) rpm = CONFIG.engine.idleRpm;
-      this.rpm += (Math.min(rpm, CONFIG.engine.redlineRpm) - this.rpm) * Math.min(1, dt * 14);
-    } else this.rpm += (1800 + kmh * 120 - this.rpm) * Math.min(1, dt * 10);
-    if (this.shiftTimer > 0) this.shiftTimer -= dt;
+    // wheels for the eye and ear (sound, HUD, dust): the driven wheels turn at road speed plus their wheelspin
     this.steer = clamp(delta, -0.6, 0.6) * -1;                        // + = right, as the wheel meshes expect
-    const spinR = !inp.handbrake && drifting && throttle > 0.2;
     for (const w of w0) {
-      w.omega = inp.handbrake && !w.front ? 0 : vF / R * (!w.front && spinR ? 1.35 : 1);
+      const ws = w.front ? this.spinF : this.spinR;
+      w.omega = inp.handbrake && !w.front ? 0 : (vF + (this.gear > 0 ? ws : 0)) / R;
       w.vLong = vF;
-      w.slipSpeed = w.contact ? (w.front ? vx * Math.abs(Math.sin(alphaF)) : vx * Math.abs(Math.sin(alphaR)) + (spinR ? 4 : 0) + (inp.handbrake ? Math.abs(vF) * 0.5 : 0)) : 0;
+      w.slipSpeed = w.contact ? (w.front ? vx * Math.abs(Math.sin(alphaF)) + ws : vx * Math.abs(Math.sin(alphaR)) + (inp.handbrake ? Math.abs(vF) * 0.5 : ws)) : 0;
     }
+    this.dbg.spin = this.spinR * rearShare + this.spinF * (1 - rearShare);
+  }
+
+  /* ENGINE, GEARS AND WHEELSPIN (arcade path; docs/handling-revs.md says it in plain words).
+     - Revs come from the driven wheels' speed, wheelspin included, so they flare when the wheels spin; the limiter caps them.
+     - Torque at those revs (torqueAt, CONFIG.engine.torqueCurve) × gear × final drive × gas = force at the driven wheels
+       (× CONFIG.arcade.power × car accel), split front / rear by the car's drive split (rearShare).
+     - Each driven axle holds what its tyres can on this surface (trac = surface trac × car grip, × the load on that axle);
+       the rest spins its wheels (CONFIG.arcade.wheelspin), never past the limiter.
+     - At the redline the power cuts for a moment (wheelspin.cut): the wheels stop spinning, the tyres bite, the revs fall and the
+       power comes back (the bounce). A gear change cuts it too (wheelspin.shiftCut).
+     - Automatic (default): holds its gear through a slide, kicks down one gear when you floor it at low revs, changes up near the
+       limiter on a straight and down when the revs fall (CONFIG.arcade.gearbox). Manual (pause menu, inp.manual): inp.shiftUp /
+       inp.shiftDown, one gear per press; a change down that would over-rev is refused.
+     Sets this.gear, this.rpm, this.spinR / spinF (m/s of wheelspin), this.revCut (limiter cutting), this.driveR (rear drive force
+     the tyres hold, N). Returns the push along the nose in m/s² (before the top-speed fade). */
+  drivetrain(dt, inp, throttle, vF, slideDeg, trac, Nf, Nr, rearShare, CAR) {
+    const E = CONFIG.engine, A = CONFIG.arcade, WS = A.wheelspin, GB = A.gearbox, G = E.gears, R = CONFIG.wheels.radius;
+    const K = 60 / (2 * Math.PI * R);                                  // rpm per m/s of wheel speed, per unit of overall ratio
+    const v = Math.max(0, vF), road = gr => v * G[gr - 1] * E.finalDrive * K;   // revs at this road speed in gear gr, no wheelspin
+    if (this.shiftTimer > 0) this.shiftTimer -= dt;
+    if (this.kickHold > 0) this.kickHold -= dt;
+    const lifted = this.liftS < GB.kickLift;                           // the gas was under half a moment ago
+    this.liftS = throttle < 0.5 ? 0 : this.liftS + dt;
+    // --- gearbox (forward gears; reverse is picked in step())
+    if (this.gear > G.length) this.gear = G.length;
+    if (this.gear > 0 && this.shiftTimer <= 0) {
+      const now = road(this.gear), shift = d => { this.gear += d; this.shiftTimer = WS.shiftCut; };
+      if (inp.manual) {
+        if (inp.shiftUp && this.gear < G.length) shift(1);
+        else if (inp.shiftDown && this.gear > 1 && road(this.gear - 1) < E.redlineRpm - 200) shift(-1);
+        else if (now > E.redlineRpm + 500 && this.gear < G.length) shift(1);         // over-rev guard (a rescue at speed in a low gear)
+      } else {
+        const sliding = slideDeg > GB.slideDeg;
+        if (this.gear < G.length && (now > GB.upSlide || (!sliding && this.kickHold <= 0 && now > E.shiftUpRpm))) shift(1);
+        else if (this.gear > 1 && throttle > 0.9 && lifted && now < GB.kick && road(this.gear - 1) < GB.kickMax) { shift(-1); this.kickHold = GB.kickHold; }
+        else if (this.gear > 1 && now < E.shiftDownRpm && road(this.gear - 1) < E.shiftUpRpm - 400) shift(-1);
+      }
+    }
+    // --- revs from the driven wheels (wheelspin included); pulling away, the clutch lets them rise with the gas
+    const fwdGear = this.gear > 0, ratio = (fwdGear ? G[this.gear - 1] : E.reverseRatio) * E.finalDrive;
+    let rpm = (Math.abs(vF) + rearShare * this.spinR + (1 - rearShare) * this.spinF) * ratio * K;
+    rpm = Math.max(rpm, E.idleRpm + throttle * WS.launch * clamp(1 - Math.abs(vF) / 12, 0, 1));
+    // the limiter: at the redline the power cuts for wheelspin.cut s
+    if (rpm >= E.redlineRpm) this.cutS = WS.cut; else if (this.cutS > 0) this.cutS -= dt;
+    this.rpm = Math.min(rpm, E.redlineRpm + 100);
+    this.revCut = this.cutS > 0 && throttle > 0.05;
+    // --- force at the driven wheels: torque at these revs × gear × final drive × gas
+    const on = fwdGear && this.cutS <= 0 && this.shiftTimer <= 0;
+    const Fw = on ? torqueAt(Math.min(rpm, E.redlineRpm)) * throttle * ratio * E.efficiency / R * A.power * (CAR.accel || 1) : 0;
+    // per axle: the tyres hold up to trac × load along the car; the rest spins the wheels (never past the limiter)
+    const FrD = Fw * rearShare, FfD = Fw - FrD, TR = trac * Nr, TF = trac * Nf;
+    const head = fwdGear ? Math.max(0, E.redlineRpm / (ratio * K) - v) + 0.3 : 0;   // m/s of wheelspin before the limiter
+    const tR = Math.min(head, WS.slip * Math.max(0, FrD - TR) / Math.max(TR, 1)), tF = Math.min(head, WS.slip * Math.max(0, FfD - TF) / Math.max(TF, 1));
+    this.spinR += (tR - this.spinR) * Math.min(1, dt * (tR > this.spinR ? WS.up : WS.down));
+    this.spinF += (tF - this.spinF) * Math.min(1, dt * (tF > this.spinF ? WS.up : WS.down));
+    this.driveR = Math.min(FrD, TR);
+    // the push: what the tyres hold, plus part of the rest (arcade: spinning tyres still drive the car forwards)
+    return (Math.min(FrD, TR) + Math.min(FfD, TF) + WS.push * (Math.max(0, FrD - TR) + Math.max(0, FfD - TF))) / CONFIG.car.mass;
   }
 
   // Visual weight: body roll / pitch / heave from the accelerations the car really feels (drawn only).
