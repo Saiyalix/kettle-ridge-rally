@@ -2458,6 +2458,8 @@ function boot() {
   const paintMat = (color) => new THREE.MeshPhongMaterial({ color, specular: 0x666666, shininess: 80, envMap, reflectivity: 0.22, combine: THREE.MixOperation });
   const glassMat = () => new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0xaaaaaa, shininess: 120, envMap, reflectivity: 0.55, combine: THREE.MixOperation });
 
+  // mud on the cars (art/car-model.js muddy()): the player's level follows the run (art/effects.js updateDamage), the rivals' is set per stage
+  const MUD = { uMud: { value: 0 }, uMudCol: { value: new THREE.Color(0x6a4a2c) } }, RIVAL_MUD = { uMud: { value: 0.3 }, uMudCol: MUD.uMudCol };
   const clouds = new THREE.Group(); scene.add(clouds);       // (kept empty: the sky is painted in art/sky.js)
 
   const hemi = new THREE.HemisphereLight(0xdcefff, 0x6a7fb0, 0.5);   // cool fill: shaded sides go blue, like anime backgrounds
@@ -2483,6 +2485,12 @@ function boot() {
     sunOffset.set(Math.sin(az) * Math.cos(el) * 140, Math.sin(el) * 140, Math.cos(az) * Math.cos(el) * 140);
     sun.shadow.bias = L.shadowBias != null ? L.shadowBias : -0.0008; sun.shadow.normalBias = L.shadowNormal || 0;
     inkColor.setHex(L.ink); dustK = L.dust != null ? L.dust : 1;
+    const dc = L.dirt || [0.7, 0.55, 0.4]; MUD.uMudCol.value.setRGB(dc[0] * 0.62, dc[1] * 0.56, dc[2] * 0.5, THREE.SRGBColorSpace);      // wet, darker version of the stage's dirt colour
+    {                                                                                                 // rivals arrive as dirty as the stage is loose
+      let loose = 0; const sc = ST.surfaceChanges || [], end = track ? track.finishS : 2500;
+      sc.forEach((c, i) => { const to = i + 1 < sc.length ? sc[i + 1][0] : end; if (c[1] !== 'tarmac') loose += Math.max(0, to - c[0]); });
+      RIVAL_MUD.uMud.value = L.night ? 0.12 : 0.1 + 0.4 * Math.min(1, loose / end);
+    }
     paintEnv(L.env[0], L.env[1], L.env[2]);
     buildSky(L);                       // art/sky.js
     buildNight(L);                     // art/night.js (does nothing by day)
@@ -8247,6 +8255,13 @@ function boot() {
     }
     out[0] = clamp(px, 2, CT.W - 3) / CT.W; out[1] = 1 - py / CT.H;
   }
+  // mud-flap picture: a corner of the left side tile that no body face uses (below every nose), as big as the flap itself.
+  // flapUV maps a point on a flap (u 0..1 across, v 0..1 top to bottom) into that patch; the livery painter (art/car-livery.js) draws the flap there.
+  const FLAP_PATCH = { z0: 2.2, z1: 1.88, y0: -0.33, y1: -0.56 };
+  function flapUV(u, v, out) {
+    const z = FLAP_PATCH.z0 + (FLAP_PATCH.z1 - FLAP_PATCH.z0) * clamp(u, 0.04, 0.96), y = FLAP_PATCH.y0 + (FLAP_PATCH.y1 - FLAP_PATCH.y0) * clamp(v, 0.04, 0.96);
+    out[0] = (CT.zMax - z) * CT.ppm / CT.W; out[1] = 1 - (CT.yTop - y) * CT.ppm / CT.H;
+  }
   const hx3 = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
   const newPart = () => ({ pos: [], nor: [], uv: [], col: [] });
   const _xm = new THREE.Matrix4(), _xq = new THREE.Quaternion(), _xe = new THREE.Euler(), _xp = new THREE.Vector3(), _xs = new THREE.Vector3();
@@ -8260,14 +8275,16 @@ function boot() {
       part.pos.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]); part.nor.push(n[k * 3], n[k * 3 + 1], n[k * 3 + 2]);
       part.col.push(col[0], col[1], col[2]);
     }
-    if (uvOn) {
+    if (typeof uvOn === 'function') { const o = [0, 0]; for (let k = 0; k < 3; k++) { uvOn(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], o); part.uv.push(o[0], o[1]); } }     // own mapping (e.g. mud flaps onto their patch of the livery)
+    else if (uvOn) {
       const ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2], bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
       let fx = ay * bz - az * by, fy = az * bx - ax * bz, fz = ax * by - ay * bx; const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
       const o = [0, 0];
       for (let k = 0; k < 3; k++) { carUV(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], fx, fy, fz, o); part.uv.push(o[0], o[1]); }
     } else for (let k = 0; k < 3; k++) part.uv.push(0.004, 0.004);
   }
-  // add a three.js primitive (Box, Cylinder, Lathe, ...) to a part; m = Matrix4 (or null); col = hex or [r,g,b] or fn(x,y,z) -> [r,g,b]
+  // add a three.js primitive (Box, Cylinder, Lathe, ...) to a part; m = Matrix4 (or null); col = hex or [r,g,b] or fn(x,y,z) -> [r,g,b];
+  // uvOn = true (livery atlas by position and facing), false (none) or fn(x, y, z, out) that writes the uv of a car-space point into out
   function addGeo(part, geo, m, col, uvOn) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (m) g.applyMatrix4(m);
@@ -8415,10 +8432,11 @@ function boot() {
     const rect = (t, z0, y0, z1, y1, col) => poly(t, [[z0, y0], [z1, y0], [z1, y1], [z0, y1]], col);
     const circ = (t, z, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(X(t, z), Y(t, y), r * ppm, 0, 7); g.fill(); };
     const line = (t, pts, col, w) => { g.strokeStyle = col; g.lineWidth = w * ppm; g.lineJoin = 'miter'; g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(X(t, p[0]), Y(t, p[1])) : g.moveTo(X(t, p[0]), Y(t, p[1]))); g.stroke(); };
-    // text: h = cap height in metres; reads left to right for whoever looks at that tile (rotated on the top tile so it reads from the front)
+    // text: h = cap height in metres; reads left to right for whoever looks at that tile (rotated on the top tile so it reads from the front;
+    // o.rot = Math.PI / 2 makes it read from behind, as from the chase camera)
     const word = (t, str, z, y, h, col, o = {}) => {
       if (!str || h <= 0) return;
-      g.save(); g.translate(X(t, z), Y(t, y)); if (t === 'T') g.rotate(-Math.PI / 2); if (o.skew) g.transform(1, 0, -o.skew, 1, 0, 0);
+      g.save(); g.translate(X(t, z), Y(t, y)); if (t === 'T') g.rotate(o.rot != null ? o.rot : -Math.PI / 2); if (o.skew) g.transform(1, 0, -o.skew, 1, 0, 0);
       g.font = `${o.weight || 900} ${o.italic === false ? '' : 'italic '}${Math.round(h * ppm / 0.7)}px ${LFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       if (g.letterSpacing !== undefined) g.letterSpacing = Math.round((o.spacing || 0) * ppm) + 'px';
       if (o.stroke) { g.lineWidth = o.strokeW * ppm; g.strokeStyle = o.stroke; g.lineJoin = 'round'; g.strokeText(str, 0, 0); }
@@ -8430,11 +8448,11 @@ function boot() {
     const tops = (fn) => tile('T', fn);
     const gz = (z) => z;                                                      // (readability)
     const spons = L.spons || [];
-    // a number panel: round (disc) or square
+    // a number panel: round (disc) or square, with a thin rim, and a big heavy italic number (the era's door and roof numbers)
     const numPanel = (t, z, y, r, square) => {
-      if (square) { poly(t, [[z - r, y - r * 0.8], [z + r, y - r * 0.8], [z + r, y + r * 0.8], [z - r, y + r * 0.8]], C.nbg); }
-      else { circ(t, z, y, r, C.nfg); circ(t, z, y, r * 0.93, C.nbg); }
-      word(t, num, z, y - r * 0.04, r * (num.length > 1 ? 1.0 : 1.25), C.nfg, { italic: false, spacing: -0.01 });
+      if (square) { poly(t, [[z - r * 1.06, y - r * 0.86], [z + r * 1.06, y - r * 0.86], [z + r * 1.06, y + r * 0.86], [z - r * 1.06, y + r * 0.86]], C.nfg); poly(t, [[z - r, y - r * 0.8], [z + r, y - r * 0.8], [z + r, y + r * 0.8], [z - r, y + r * 0.8]], C.nbg); }
+      else { circ(t, z, y, r, C.nfg); circ(t, z, y, r * 0.92, C.nbg); }
+      word(t, num, z, y - r * 0.04, r * (num.length > 1 ? 1.05 : 1.3), C.nfg, { italic: true, spacing: -0.01 });
     };
 
     g.fillStyle = C.base; g.fillRect(0, 0, cv.width, cv.height);
@@ -8602,13 +8620,28 @@ function boot() {
       line(t, [[d[0], B.sill], [d[1], B.sill]], ln, 0.008);
       rect(t, B.handle[0] + 0.07, B.handle[1] + 0.012, B.handle[0] - 0.07, B.handle[1] - 0.012, ln);
       circ(t, B.cap[0], B.cap[1], 0.065, ln);
-      numPanel(t, (d[0] + d[1]) / 2 - 0.02, ci === 0 ? 0.0 : ci === 2 ? 0.0 : 0.02, 0.2, ci === 1);
+      numPanel(t, (d[0] + d[1]) / 2 - 0.02, ci === 0 ? 0.0 : ci === 2 ? 0.0 : 0.02, Math.min(0.27, Math.abs(d[0] - d[1]) * 0.45), ci === 1);     // as big as the door allows
       // second wordmark band above the rear arch for the first two sponsors was drawn per design
     });
+    const CB = BODIES[ci].cabin;
     tops((t) => {
-      numPanel(t, ci === 0 ? 1.45 : ci === 2 ? 1.5 : 1.25, 0.0, 0.2, false);
-      word(t, 'KRR', ci === 0 ? -0.2 : ci === 2 ? -0.5 : -0.3, 0.0, 0.09, C.nbg, { italic: true, spacing: 0.02, stroke: C.nfg, strokeW: 0.02 });
+      numPanel(t, ci === 0 ? 1.45 : ci === 2 ? 1.5 : 1.25, 0.0, 0.27, false);                                          // bonnet number (reads from the front)
       word(t, spons[2] || spons[0], ci === 0 ? 1.92 : ci === 2 ? 2.0 : 1.72, 0.0, 0.085, C.nbg, { italic: true, spacing: 0.02, stroke: C.nfg, strokeW: 0.02 });
+      // sun-strip banners across the top of the windscreen (reads from the front) and of the rear window (reads from behind); rows set by the body
+      // (art/car-model.js ws / rw). The colour runs a little past the rows so their edges never show the paint underneath
+      if (CB.ws) { rect(t, CB.ws[1] + 0.05, 1.0, CB.ws[0] - 0.05, -1.0, C.nbg); word(t, spons[0] || 'KETTLE RIDGE', (CB.ws[0] + CB.ws[1]) / 2, 0, 0.1, C.nfg, { italic: true, spacing: 0.015 }); }
+      if (CB.rw) { rect(t, CB.rw[1] + 0.05, 1.0, CB.rw[0] - 0.05, -1.0, C.nbg); word(t, spons[1] || spons[0] || 'KETTLE RIDGE', (CB.rw[0] + CB.rw[1]) / 2, 0, 0.1, C.nfg, { italic: true, spacing: 0.015, rot: Math.PI / 2 }); }
+      // roof number plate, clear of the roof vent, reading from the chase camera: centre z, half length, half width
+      const [rz, hz, wx] = [[-0.46, 0.15, 0.27], [-0.88, 0.24, 0.3], [-0.13, 0.19, 0.27]][ci];
+      rect(t, rz + hz + 0.025, wx + 0.025, rz - hz - 0.025, -wx - 0.025, C.nfg); rect(t, rz + hz, wx, rz - hz, -wx, C.nbg);
+      word(t, num, rz, 0, hz * 1.45, C.nfg, { italic: true, spacing: -0.01, rot: Math.PI / 2 });
+    });
+    // mud-flap picture on its patch (art/car-geo.js FLAP_PATCH): the livery's accent colour, a white bar, a black foot
+    tile('L', (t) => {
+      const F = FLAP_PATCH, fc = hexS(L.flap != null ? L.flap : L.a), hy = F.y0 - F.y1;
+      rect(t, F.z0 + 0.01, F.y0 + 0.01, F.z1 - 0.01, F.y1 - 0.01, fc);
+      rect(t, F.z0 + 0.01, F.y0 - hy * 0.3, F.z1 - 0.01, F.y0 - hy * 0.46, '#f4f6f8');
+      rect(t, F.z0 + 0.01, F.y1 + hy * 0.24, F.z1 - 0.01, F.y1 - 0.01, '#16171a');
     });
   }
 
@@ -8818,6 +8851,7 @@ function boot() {
       z0: 0.86, z1: -1.56, belt: 0.0, tumble: 0.15, bz: [-0.42, 0.05],
       yR: curve1([[-1.56, 0.285], [-1.25, 0.52], [-0.95, 0.75], [-0.55, 0.815], [-0.1, 0.815], [0.12, 0.795], [0.55, 0.52], [0.86, 0.255]]),
       wB: curve1([[-1.56, 0.64], [-1.2, 0.74], [-0.9, 0.8], [0.1, 0.8], [0.5, 0.7], [0.86, 0.6]]),
+      ws: [0.1, 0.3], rw: [-1.0, -0.66],      // sun-strip banner rows: top of the windscreen / of the rear window (z range, painted on the top tile)
     },
   };
   KESTREL.w = (z) => KESTREL.w0(z) + 0.05 * bump(z, 1.24, 0.55) + 0.055 * bump(z, -1.33, 0.58);
@@ -8831,6 +8865,7 @@ function boot() {
       z0: 0.62, z1: -1.74, belt: 0.0, tumble: 0.1, bz: [-0.56, 0.05],
       yR: curve1([[-1.74, 0.36], [-1.5, 0.68], [-1.3, 0.86], [-1.0, 0.9], [-0.4, 0.91], [0.02, 0.89], [0.2, 0.8], [0.45, 0.5], [0.62, 0.31]]),
       wB: curve1([[-1.74, 0.7], [-1.5, 0.77], [-1.2, 0.82], [0.0, 0.82], [0.35, 0.76], [0.62, 0.7]]),
+      ws: [0.04, 0.24], rw: [-1.46, -1.22],
     },
   };
   STRADA.w = (z) => STRADA.w0(z) + 0.04 * bump(z, 1.24, 0.55) + 0.04 * bump(z, -1.33, 0.55);
@@ -8845,6 +8880,7 @@ function boot() {
       z0: 0.55, z1: -1.45, belt: 0.0, tumble: 0.15, bz: [-0.35, 0.05],
       yR: curve1([[-1.45, 0.3], [-1.2, 0.5], [-0.9, 0.67], [-0.5, 0.74], [-0.1, 0.74], [0.15, 0.7], [0.4, 0.5], [0.55, 0.27]]),
       wB: curve1([[-1.45, 0.66], [-1.1, 0.78], [-0.6, 0.82], [0.1, 0.8], [0.55, 0.62]]),
+      ws: [0.12, 0.3], rw: [-1.08, -0.78],
     },
   };
   NIGHTJAR.w = (z) => NIGHTJAR.w0(z) + 0.05 * bump(z, 1.24, 0.55) + 0.08 * bump(z, -1.33, 0.62);
@@ -8894,7 +8930,12 @@ function boot() {
       if (f.band === 1 || f.cap) return { part: P.cabin, col: wh, uv: true };
       if (f.band === 3) return { part: P.cabin, col: black, uv: false };
       if (f.band === 2) return Math.abs(f.z - c.bz[0]) < c.bz[1] * 0.5 ? { part: P.cabin, col: black, uv: false } : { part: P.glass, col: [1, 1, 1], uv: false };
-      return (f.n[2] > 0.28 || f.n[2] < -0.28) ? { part: P.glass, col: [1, 1, 1], uv: false } : { part: P.cabin, col: wh, uv: true };
+      if (f.n[2] > 0.28 || f.n[2] < -0.28) {
+        // the top rows of the windscreen and of the rear window carry a printed sun strip; tested on the row's middle so the strip's edge is straight
+        const bn = f.n[2] > 0 ? c.ws : c.rw, zq = i >= 0 && i < st.length - 1 ? (st[i].z + st[i + 1].z) / 2 : f.z;
+        return bn && zq > bn[0] && zq < bn[1] ? { part: P.cabin, col: wh, uv: true } : { part: P.glass, col: [1, 1, 1], uv: false };
+      }
+      return { part: P.cabin, col: wh, uv: true };
     }, { N: 7, crease: 40 });
   }
 
@@ -8922,6 +8963,16 @@ function boot() {
       }
     }
     return p;
+  }
+
+  /* rally mud flaps: a plate hanging just behind each rear wheel arch, seen from behind; the picture comes from the livery (flapUV, art/car-geo.js) */
+  function mudFlaps(P, sp, low) {
+    const [zc, , R] = sp.arches[1], z = zc - R - 0.06, yT = Math.min(-0.24, sp.yb(z) + 0.05), yB = -0.47;
+    both((s) => {
+      const xi = s * 0.56, xo = s * 0.88;
+      box(P.body, 0.32, yT - yB, 0.012, (xi + xo) / 2, (yT + yB) / 2, z, [1, 1, 1], { uv: (x, y, zz, out) => flapUV((x - xi) / (xo - xi), (yT - y) / (yT - yB), out) });
+      if (!low) box(P.dark, 0.3, 0.018, 0.03, (xi + xo) / 2, yT - 0.01, z + 0.01, hx3(DARK));                      // the bracket it hangs from
+    });
   }
 
   /* small shared bits */
@@ -9124,15 +9175,36 @@ function boot() {
   }
 
   // high quality paint: clear-coated, mirroring the blurred sky. Devices that cannot make the blurred sky (no float targets) get the plain glossy paint
-  function glossPaint(map) {
+  function glossPaint(map, mud = MUD) {
     const env = envPMREM();
-    if (!env) return new THREE.MeshPhongMaterial({ map, vertexColors: true, specular: 0x666666, shininess: 80, envMap, reflectivity: 0.22, combine: THREE.MixOperation });
-    return new THREE.MeshPhysicalMaterial({ map, vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, envMap: env, envMapIntensity: 0.65 });
+    if (!env) return muddy(new THREE.MeshPhongMaterial({ map, vertexColors: true, specular: 0x666666, shininess: 80, envMap, reflectivity: 0.22, combine: THREE.MixOperation }), mud);
+    return muddy(new THREE.MeshPhysicalMaterial({ map, vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, envMap: env, envMapIntensity: 0.65 }), mud);
+  }
+  /* Mud on the paint (drawn only). A shader patch on the paint material: the car is cut into 7 cm blocks (car space), each block gets mud
+     once the mud level passes its height on the body plus a random offset, so dirt starts at the sills and creeps up in chunky specks,
+     thickest low down and behind the wheels; even fully dirty, the roof, the belt line and most of the door number stay clean.
+     mud = { uMud: 0..1, uMudCol } uniforms shared by every material that uses them (MUD: the player, RIVAL_MUD: all rivals). */
+  function muddy(m, mud) {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uMud = mud.uMud; sh.uniforms.uMudCol = mud.uMudCol;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMudP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMudP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uMud; uniform vec3 uMudCol; varying vec3 vMudP;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (uMud > 0.001) {
+            vec3 cb = floor(vMudP * vec3(14.0, 14.0, 7.0)), cc = floor(vMudP * vec3(5.0, 5.0, 2.5));     // 7 x 14 cm blocks (streaks along the car) in 20 x 40 cm blotches
+            float n = 0.55 * fract(sin(dot(cb, vec3(12.9898, 78.233, 37.719))) * 43758.5453) + 0.45 * fract(sin(dot(cc, vec3(39.346, 11.135, 83.155))) * 23421.631);
+            float az = abs(vMudP.z);
+            float h = (vMudP.y + 0.5) + 0.18 * step(az, 0.75) - 0.12 * step(1.62, az);       // doors stay cleaner, the ends behind the wheels get more
+            diffuseColor.rgb = mix(diffuseColor.rgb, uMudCol * (0.8 + 0.4 * n), step(h + n * 0.5, uMud * 0.8) * 0.9);
+          }`);
+    };
+    m.customProgramCacheKey = () => 'mud-' + m.type;
+    return m;
   }
   function carMaterials(low, L) {
     const m = {};
     if (low) {
-      m.paint = new THREE.MeshLambertMaterial({ map: carTex, vertexColors: true });
+      m.paint = muddy(new THREE.MeshLambertMaterial({ map: carTex, vertexColors: true }), MUD);
       m.dark = new THREE.MeshLambertMaterial({ vertexColors: true }); m.trim = m.dark;
       m.glass = new THREE.MeshLambertMaterial({ color: 0x2a3d50 });
     } else {
@@ -9164,6 +9236,7 @@ function boot() {
       return { P, det: { frontPlate: [0, 0, 0, 0], rearPlate: [0, 0, 0, 0] } };
     }
     const det = [buildKestrelDetails, buildStradaDetails, buildNightjarDetails][ci](P, L, low, mats);
+    mudFlaps(P, sp, low);
     return { P, det };
   }
 
@@ -9432,7 +9505,7 @@ function boot() {
     const texBytes = Math.round(tex.image.width * tex.image.height * 4 * 1.33);
     rivalTexBytes += texBytes;
     const lod = { tex, bytes: texBytes, mats: [], casters: [], hi: null, lo: new THREE.Group(), far: new THREE.Group(), plates: [], tris: { lo: 0, hi: 0, far: 0 } };
-    const matLo = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true }); lod.mats.push(matLo);
+    const matLo = muddy(new THREE.MeshLambertMaterial({ map: tex, vertexColors: true }), RIVAL_MUD); lod.mats.push(matLo);     // as dirty as the stage is loose (art/renderer.js applyLook)
     const mk = (grp, geo, mat, shadow) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; if (shadow) lod.casters.push(m); grp.add(m); return m; };
     const lo = rivalShape(ci, look.pod, true); lod.tris.lo = lo.tris;
     mk(lod.lo, lo.geo.paint, matLo, true); mk(lod.lo, lo.geo.dark, rivalKit.lo.dark, true); mk(lod.lo, lo.geo.glass, rivalKit.lo.glass, false); mk(lod.lo, lo.geo.emit, rivalKit.lo.lamp, false);
@@ -9440,7 +9513,7 @@ function boot() {
     mk(lod.far, fs.geo.paint, matLo, false); mk(lod.far, fs.geo.dark, rivalKit.lo.dark, false); mk(lod.far, fs.geo.emit, rivalKit.lo.lamp, false);
     r.g.add(lod.lo, lod.far); r.wheels = [];
     if (!low) {
-      const hs = rivalShape(ci, look.pod, false), K = rivalKit.hi, matHi = glossPaint(tex); lod.mats.push(matHi);
+      const hs = rivalShape(ci, look.pod, false), K = rivalKit.hi, matHi = glossPaint(tex, RIVAL_MUD); lod.mats.push(matHi);
       const g = lod.hi = new THREE.Group(); g.visible = false;
       mk(g, hs.geo.paint, matHi, true); mk(g, hs.geo.dark, K.dark, true); if (hs.geo.trim) mk(g, hs.geo.trim, K.trim, false);
       mk(g, hs.geo.glass, K.glass, false); mk(g, hs.geo.emit, K.lamp, false);
@@ -9606,7 +9679,7 @@ function boot() {
   }
 
   /* ---------- damage looks (drawn only, no physics): scuffs and scrapes at the spots that were hit, dirt on the paint ----------
-     One extra mesh (a pooled ring of 14 flat marks, one draw call, hidden until the first hit); dirt is a tint on the paint colour (no draw call).
+     One extra mesh (a pooled ring of 14 flat marks, one draw call, hidden until the first hit); dirt is blocky mud in the paint shader (no draw call).
      Reset when a stage starts (countdown). A rescue keeps the marks: you did hit that wall. */
   const SCUFF_N = 14, scPos = new Float32Array(SCUFF_N * 12), scCol = new Float32Array(SCUFF_N * 12);
   const scGeo = new THREE.BufferGeometry();
@@ -9615,8 +9688,8 @@ function boot() {
   { const idx = []; for (let q = 0; q < SCUFF_N; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3); scGeo.setIndex(idx); }
   const scMesh = new THREE.Mesh(scGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   scMesh.frustumCulled = false; scMesh.visible = false; scMesh.renderOrder = 1; carGroup.add(scMesh);
-  let scNext = 0, damage = 0, dirt = 0, dirtApplied = -1, dirtMat = null;
-  const _v = new THREE.Vector3(), DIRT_COL = new THREE.Color(0x7a5a38), WHITE = new THREE.Color(1, 1, 1);
+  let scNext = 0, damage = 0, dirt = 0;
+  const _v = new THREE.Vector3();
   let scSeed = 7;
   const scRnd = () => { scSeed = (scSeed * 16807) % 2147483647; return scSeed / 2147483647; };      // own random numbers: the bot's seeded Math.random must not change
   function addScuff(wx, wz, big) {
@@ -9640,9 +9713,7 @@ function boot() {
       const w0 = car.wheels[2]; const sf = w0 && w0.contact ? CONFIG.surfaces[w0.surface] : null;
       if (sf && sf.dust) dirt = Math.min(1, dirt + dt * car.speed * 0.0012 * (w0.surface === 'grass' ? 2 : 1));
     }
-    const d = Math.round(dirt * 40) / 40;
-    const pm = carMatsLive.find(m => m.map === carTex) || null;
-    if (pm && (d !== dirtApplied || pm !== dirtMat)) { dirtApplied = d; dirtMat = pm; pm.color.copy(WHITE).lerp(DIRT_COL, d * 0.9); }     // also after the car is rebuilt (new paint material)
+    MUD.uMud.value = Math.round(dirt * 60) / 60;                     // the paint shader draws the mud (art/car-model.js muddy)
   }
 
   /* ---------- hits: sound, camera shake, sparks or splinters ---------- */

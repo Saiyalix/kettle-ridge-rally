@@ -93,6 +93,8 @@
   const paintMat = (color) => new THREE.MeshPhongMaterial({ color, specular: 0x666666, shininess: 80, envMap, reflectivity: 0.22, combine: THREE.MixOperation });
   const glassMat = () => new THREE.MeshPhongMaterial({ color: 0x1a2430, specular: 0xaaaaaa, shininess: 120, envMap, reflectivity: 0.55, combine: THREE.MixOperation });
 
+  // mud on the cars (art/car-model.js muddy()): the player's level follows the run (art/effects.js updateDamage), the rivals' is set per stage
+  const MUD = { uMud: { value: 0 }, uMudCol: { value: new THREE.Color(0x6a4a2c) } }, RIVAL_MUD = { uMud: { value: 0.3 }, uMudCol: MUD.uMudCol };
   const clouds = new THREE.Group(); scene.add(clouds);       // (kept empty: the sky is painted in art/sky.js)
 
   const hemi = new THREE.HemisphereLight(0xdcefff, 0x6a7fb0, 0.5);   // cool fill: shaded sides go blue, like anime backgrounds
@@ -118,6 +120,12 @@
     sunOffset.set(Math.sin(az) * Math.cos(el) * 140, Math.sin(el) * 140, Math.cos(az) * Math.cos(el) * 140);
     sun.shadow.bias = L.shadowBias != null ? L.shadowBias : -0.0008; sun.shadow.normalBias = L.shadowNormal || 0;
     inkColor.setHex(L.ink); dustK = L.dust != null ? L.dust : 1;
+    const dc = L.dirt || [0.7, 0.55, 0.4]; MUD.uMudCol.value.setRGB(dc[0] * 0.62, dc[1] * 0.56, dc[2] * 0.5, THREE.SRGBColorSpace);      // wet, darker version of the stage's dirt colour
+    {                                                                                                 // rivals arrive as dirty as the stage is loose
+      let loose = 0; const sc = ST.surfaceChanges || [], end = track ? track.finishS : 2500;
+      sc.forEach((c, i) => { const to = i + 1 < sc.length ? sc[i + 1][0] : end; if (c[1] !== 'tarmac') loose += Math.max(0, to - c[0]); });
+      RIVAL_MUD.uMud.value = L.night ? 0.12 : 0.1 + 0.4 * Math.min(1, loose / end);
+    }
     paintEnv(L.env[0], L.env[1], L.env[2]);
     buildSky(L);                       // art/sky.js
     buildNight(L);                     // art/night.js (does nothing by day)

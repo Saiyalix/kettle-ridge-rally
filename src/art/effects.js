@@ -112,7 +112,7 @@
   }
 
   /* ---------- damage looks (drawn only, no physics): scuffs and scrapes at the spots that were hit, dirt on the paint ----------
-     One extra mesh (a pooled ring of 14 flat marks, one draw call, hidden until the first hit); dirt is a tint on the paint colour (no draw call).
+     One extra mesh (a pooled ring of 14 flat marks, one draw call, hidden until the first hit); dirt is blocky mud in the paint shader (no draw call).
      Reset when a stage starts (countdown). A rescue keeps the marks: you did hit that wall. */
   const SCUFF_N = 14, scPos = new Float32Array(SCUFF_N * 12), scCol = new Float32Array(SCUFF_N * 12);
   const scGeo = new THREE.BufferGeometry();
@@ -121,8 +121,8 @@
   { const idx = []; for (let q = 0; q < SCUFF_N; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3); scGeo.setIndex(idx); }
   const scMesh = new THREE.Mesh(scGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   scMesh.frustumCulled = false; scMesh.visible = false; scMesh.renderOrder = 1; carGroup.add(scMesh);
-  let scNext = 0, damage = 0, dirt = 0, dirtApplied = -1, dirtMat = null;
-  const _v = new THREE.Vector3(), DIRT_COL = new THREE.Color(0x7a5a38), WHITE = new THREE.Color(1, 1, 1);
+  let scNext = 0, damage = 0, dirt = 0;
+  const _v = new THREE.Vector3();
   let scSeed = 7;
   const scRnd = () => { scSeed = (scSeed * 16807) % 2147483647; return scSeed / 2147483647; };      // own random numbers: the bot's seeded Math.random must not change
   function addScuff(wx, wz, big) {
@@ -146,9 +146,7 @@
       const w0 = car.wheels[2]; const sf = w0 && w0.contact ? CONFIG.surfaces[w0.surface] : null;
       if (sf && sf.dust) dirt = Math.min(1, dirt + dt * car.speed * 0.0012 * (w0.surface === 'grass' ? 2 : 1));
     }
-    const d = Math.round(dirt * 40) / 40;
-    const pm = carMatsLive.find(m => m.map === carTex) || null;
-    if (pm && (d !== dirtApplied || pm !== dirtMat)) { dirtApplied = d; dirtMat = pm; pm.color.copy(WHITE).lerp(DIRT_COL, d * 0.9); }     // also after the car is rebuilt (new paint material)
+    MUD.uMud.value = Math.round(dirt * 60) / 60;                     // the paint shader draws the mud (art/car-model.js muddy)
   }
 
   /* ---------- hits: sound, camera shake, sparks or splinters ---------- */

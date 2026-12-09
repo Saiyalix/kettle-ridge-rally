@@ -43,10 +43,11 @@
     const rect = (t, z0, y0, z1, y1, col) => poly(t, [[z0, y0], [z1, y0], [z1, y1], [z0, y1]], col);
     const circ = (t, z, y, r, col) => { g.fillStyle = col; g.beginPath(); g.arc(X(t, z), Y(t, y), r * ppm, 0, 7); g.fill(); };
     const line = (t, pts, col, w) => { g.strokeStyle = col; g.lineWidth = w * ppm; g.lineJoin = 'miter'; g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(X(t, p[0]), Y(t, p[1])) : g.moveTo(X(t, p[0]), Y(t, p[1]))); g.stroke(); };
-    // text: h = cap height in metres; reads left to right for whoever looks at that tile (rotated on the top tile so it reads from the front)
+    // text: h = cap height in metres; reads left to right for whoever looks at that tile (rotated on the top tile so it reads from the front;
+    // o.rot = Math.PI / 2 makes it read from behind, as from the chase camera)
     const word = (t, str, z, y, h, col, o = {}) => {
       if (!str || h <= 0) return;
-      g.save(); g.translate(X(t, z), Y(t, y)); if (t === 'T') g.rotate(-Math.PI / 2); if (o.skew) g.transform(1, 0, -o.skew, 1, 0, 0);
+      g.save(); g.translate(X(t, z), Y(t, y)); if (t === 'T') g.rotate(o.rot != null ? o.rot : -Math.PI / 2); if (o.skew) g.transform(1, 0, -o.skew, 1, 0, 0);
       g.font = `${o.weight || 900} ${o.italic === false ? '' : 'italic '}${Math.round(h * ppm / 0.7)}px ${LFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       if (g.letterSpacing !== undefined) g.letterSpacing = Math.round((o.spacing || 0) * ppm) + 'px';
       if (o.stroke) { g.lineWidth = o.strokeW * ppm; g.strokeStyle = o.stroke; g.lineJoin = 'round'; g.strokeText(str, 0, 0); }
@@ -58,11 +59,11 @@
     const tops = (fn) => tile('T', fn);
     const gz = (z) => z;                                                      // (readability)
     const spons = L.spons || [];
-    // a number panel: round (disc) or square
+    // a number panel: round (disc) or square, with a thin rim, and a big heavy italic number (the era's door and roof numbers)
     const numPanel = (t, z, y, r, square) => {
-      if (square) { poly(t, [[z - r, y - r * 0.8], [z + r, y - r * 0.8], [z + r, y + r * 0.8], [z - r, y + r * 0.8]], C.nbg); }
-      else { circ(t, z, y, r, C.nfg); circ(t, z, y, r * 0.93, C.nbg); }
-      word(t, num, z, y - r * 0.04, r * (num.length > 1 ? 1.0 : 1.25), C.nfg, { italic: false, spacing: -0.01 });
+      if (square) { poly(t, [[z - r * 1.06, y - r * 0.86], [z + r * 1.06, y - r * 0.86], [z + r * 1.06, y + r * 0.86], [z - r * 1.06, y + r * 0.86]], C.nfg); poly(t, [[z - r, y - r * 0.8], [z + r, y - r * 0.8], [z + r, y + r * 0.8], [z - r, y + r * 0.8]], C.nbg); }
+      else { circ(t, z, y, r, C.nfg); circ(t, z, y, r * 0.92, C.nbg); }
+      word(t, num, z, y - r * 0.04, r * (num.length > 1 ? 1.05 : 1.3), C.nfg, { italic: true, spacing: -0.01 });
     };
 
     g.fillStyle = C.base; g.fillRect(0, 0, cv.width, cv.height);
@@ -230,13 +231,28 @@
       line(t, [[d[0], B.sill], [d[1], B.sill]], ln, 0.008);
       rect(t, B.handle[0] + 0.07, B.handle[1] + 0.012, B.handle[0] - 0.07, B.handle[1] - 0.012, ln);
       circ(t, B.cap[0], B.cap[1], 0.065, ln);
-      numPanel(t, (d[0] + d[1]) / 2 - 0.02, ci === 0 ? 0.0 : ci === 2 ? 0.0 : 0.02, 0.2, ci === 1);
+      numPanel(t, (d[0] + d[1]) / 2 - 0.02, ci === 0 ? 0.0 : ci === 2 ? 0.0 : 0.02, Math.min(0.27, Math.abs(d[0] - d[1]) * 0.45), ci === 1);     // as big as the door allows
       // second wordmark band above the rear arch for the first two sponsors was drawn per design
     });
+    const CB = BODIES[ci].cabin;
     tops((t) => {
-      numPanel(t, ci === 0 ? 1.45 : ci === 2 ? 1.5 : 1.25, 0.0, 0.2, false);
-      word(t, 'KRR', ci === 0 ? -0.2 : ci === 2 ? -0.5 : -0.3, 0.0, 0.09, C.nbg, { italic: true, spacing: 0.02, stroke: C.nfg, strokeW: 0.02 });
+      numPanel(t, ci === 0 ? 1.45 : ci === 2 ? 1.5 : 1.25, 0.0, 0.27, false);                                          // bonnet number (reads from the front)
       word(t, spons[2] || spons[0], ci === 0 ? 1.92 : ci === 2 ? 2.0 : 1.72, 0.0, 0.085, C.nbg, { italic: true, spacing: 0.02, stroke: C.nfg, strokeW: 0.02 });
+      // sun-strip banners across the top of the windscreen (reads from the front) and of the rear window (reads from behind); rows set by the body
+      // (art/car-model.js ws / rw). The colour runs a little past the rows so their edges never show the paint underneath
+      if (CB.ws) { rect(t, CB.ws[1] + 0.05, 1.0, CB.ws[0] - 0.05, -1.0, C.nbg); word(t, spons[0] || 'KETTLE RIDGE', (CB.ws[0] + CB.ws[1]) / 2, 0, 0.1, C.nfg, { italic: true, spacing: 0.015 }); }
+      if (CB.rw) { rect(t, CB.rw[1] + 0.05, 1.0, CB.rw[0] - 0.05, -1.0, C.nbg); word(t, spons[1] || spons[0] || 'KETTLE RIDGE', (CB.rw[0] + CB.rw[1]) / 2, 0, 0.1, C.nfg, { italic: true, spacing: 0.015, rot: Math.PI / 2 }); }
+      // roof number plate, clear of the roof vent, reading from the chase camera: centre z, half length, half width
+      const [rz, hz, wx] = [[-0.46, 0.15, 0.27], [-0.88, 0.24, 0.3], [-0.13, 0.19, 0.27]][ci];
+      rect(t, rz + hz + 0.025, wx + 0.025, rz - hz - 0.025, -wx - 0.025, C.nfg); rect(t, rz + hz, wx, rz - hz, -wx, C.nbg);
+      word(t, num, rz, 0, hz * 1.45, C.nfg, { italic: true, spacing: -0.01, rot: Math.PI / 2 });
+    });
+    // mud-flap picture on its patch (art/car-geo.js FLAP_PATCH): the livery's accent colour, a white bar, a black foot
+    tile('L', (t) => {
+      const F = FLAP_PATCH, fc = hexS(L.flap != null ? L.flap : L.a), hy = F.y0 - F.y1;
+      rect(t, F.z0 + 0.01, F.y0 + 0.01, F.z1 - 0.01, F.y1 - 0.01, fc);
+      rect(t, F.z0 + 0.01, F.y0 - hy * 0.3, F.z1 - 0.01, F.y0 - hy * 0.46, '#f4f6f8');
+      rect(t, F.z0 + 0.01, F.y1 + hy * 0.24, F.z1 - 0.01, F.y1 - 0.01, '#16171a');
     });
   }
 
