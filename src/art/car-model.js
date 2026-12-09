@@ -401,8 +401,8 @@
       const cv = document.createElement('canvas'); cv.width = size; cv.height = Math.round(size * CT.H / CT.W);
       paintLivery(cv, ci, L);
       if (carTex) carTex.dispose();
-      carTex = new THREE.CanvasTexture(cv); carTex.anisotropy = maxAniso; carTex.colorSpace = THREE.SRGBColorSpace; carTexKey = key;
-      carStats.texBytes = Math.round(cv.width * cv.height * 4 * 1.33);
+      carTex = pixelTex(new THREE.CanvasTexture(cv), low ? 2 : 4); carTex.anisotropy = maxAniso; carTex.colorSpace = THREE.SRGBColorSpace; carTexKey = key;     // 256 texels across, square texels: the era's car skins
+      carStats.texBytes = Math.round(carTex.image.width * carTex.image.height * 4 * 1.33);
     }
     for (const m of carMatsLive) m.dispose();
     const mats = carMaterials(low, L); carMatsLive = [...new Set(Object.values(mats))];

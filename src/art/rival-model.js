@@ -79,9 +79,10 @@
     const low = rivalKit.low, look = RIVAL_LOOKS[i], L = rivalLiveryOf(i), ci = look.ci;
     const size = low ? 256 : 512, cv = document.createElement('canvas'); cv.width = size; cv.height = Math.round(size * CT.H / CT.W);
     paintLivery(cv, ci, L);
-    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = low ? 1 : 2; tex.colorSpace = THREE.SRGBColorSpace;
-    rivalTexBytes += Math.round(cv.width * cv.height * 4 * 1.33);
-    const lod = { tex, bytes: Math.round(cv.width * cv.height * 4 * 1.33), mats: [], casters: [], hi: null, lo: new THREE.Group(), far: new THREE.Group(), plates: [], tris: { lo: 0, hi: 0, far: 0 } };
+    const tex = pixelTex(new THREE.CanvasTexture(cv), low ? 2 : 4); tex.anisotropy = low ? 1 : 2; tex.colorSpace = THREE.SRGBColorSpace;     // 128 texels across: chunky, like the player's
+    const texBytes = Math.round(tex.image.width * tex.image.height * 4 * 1.33);
+    rivalTexBytes += texBytes;
+    const lod = { tex, bytes: texBytes, mats: [], casters: [], hi: null, lo: new THREE.Group(), far: new THREE.Group(), plates: [], tris: { lo: 0, hi: 0, far: 0 } };
     const matLo = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true }); lod.mats.push(matLo);
     const mk = (grp, geo, mat, shadow) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; if (shadow) lod.casters.push(m); grp.add(m); return m; };
     const lo = rivalShape(ci, look.pod, true); lod.tris.lo = lo.tris;

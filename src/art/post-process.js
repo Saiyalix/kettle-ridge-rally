@@ -93,7 +93,7 @@
     postMat.uniforms.bloom2.value = quality === 'low' ? 0 : gradeWide;      // the wide glow costs 4 more taps: high quality only
     glowPointMat.uniforms.uScale.value = rtColor.height * 0.5;
     const kmh = car.speed * 3.6;
-    postMat.uniforms.blur.value = state === 'menu' ? 0 : clamp((kmh - 100) / 70, 0, 1) * (camMode === 3 ? 0.6 : 1);
+    postMat.uniforms.blur.value = state === 'menu' ? 0 : clamp((kmh - 110) / 80, 0, 1) * (camMode === 3 ? 0.35 : 0.6);     // lighter than it was: blur smears the square pixels
     renderer.setRenderTarget(rtColor); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
   }

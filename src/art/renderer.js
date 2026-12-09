@@ -24,19 +24,40 @@
   const srgb = (t) => { t.colorSpace = THREE.SRGBColorSpace; return t; };           // mark a colour texture (data textures stay linear)
   renderer.setPixelRatio(1);                                      // the post pass renders at a lower internal resolution anyway
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.BasicShadowMap;                 // hard-edged shadows with chunky steps, like everything else in the low-res picture (and cheaper than filtered)
   const scene = new THREE.Scene();
   const skyCol = new THREE.Color(0xc4e8ff);                     // horizon haze
   scene.background = skyCol;
   scene.fog = new THREE.Fog(skyCol, 140, 620);
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2600);
 
-  /* PS2-era look: per-vertex (Gouraud) lighting, tiled bitmap textures, glossy car paint with a sky reflection */
+  /* Late-90s console look: per-vertex (Gouraud) lighting, chunky tiled bitmap textures, glossy car paint with a sky reflection */
   const lit = (p) => new THREE.MeshLambertMaterial(p);
   const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  function makeTex(w, h, draw) {
+  /* Chunky texels. Textures are painted in code at a comfortable size, then shrunk f times: every f x f block becomes one texel
+     (its average colour; colour weighted by alpha so cut-out edges do not go dark). Up close the texture then shows its texels as
+     hard-edged squares (magFilter Nearest), in the distance it stays smooth (mipmaps). The texel size roughly matches the size of a
+     picture pixel near the car, so textures and the low-res picture (art/post-process.js) look like one pixel grid. */
+  function shrinkCanvas(c, f) {
+    if (!(f > 1)) return c;
+    const W = c.width, H = c.height, w = Math.max(1, Math.floor(W / f)), h = Math.max(1, Math.floor(H / f)), n = f * f;
+    const src = c.getContext('2d').getImageData(0, 0, W, H).data, out = document.createElement('canvas'); out.width = w; out.height = h;
+    const og = out.getContext('2d'), img = og.createImageData(w, h), d = img.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let j = 0; j < f; j++) for (let i = 0, k = ((y * f + j) * W + x * f) * 4; i < f; i++, k += 4) { const al = src[k + 3]; r += src[k] * al; g += src[k + 1] * al; b += src[k + 2] * al; a += al; }
+      const o = (y * w + x) * 4;
+      if (a > 0) { d[o] = r / a; d[o + 1] = g / a; d[o + 2] = b / a; }
+      d[o + 3] = a / n;
+    }
+    og.putImageData(img, 0, 0);
+    return out;
+  }
+  // shrink a canvas texture's picture f times (before its first upload) and show its texels as squares
+  function pixelTex(t, f) { if (f > 1) t.image = shrinkCanvas(t.image, f); t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; }
+  function makeTex(w, h, draw, f = 2) {
     const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.userData.keep = true; return srgb(t);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.userData.keep = true; return pixelTex(srgb(t), f);
   }
   const trng = mulberry32(99);
   const wrapDraw = (g, w, h, x, y, fn) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) fn(x + dx, y + dy); };   // seamless tiling
@@ -78,7 +99,7 @@
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff3dc, 0.85);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);                            // 9 cm shadow texels over the 90 m box: about the size of the ground texels
   Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 300 });
   sun.shadow.bias = -0.0008;
   scene.add(sun, sun.target);

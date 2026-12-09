@@ -2375,19 +2375,40 @@ function boot() {
   const srgb = (t) => { t.colorSpace = THREE.SRGBColorSpace; return t; };           // mark a colour texture (data textures stay linear)
   renderer.setPixelRatio(1);                                      // the post pass renders at a lower internal resolution anyway
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.BasicShadowMap;                 // hard-edged shadows with chunky steps, like everything else in the low-res picture (and cheaper than filtered)
   const scene = new THREE.Scene();
   const skyCol = new THREE.Color(0xc4e8ff);                     // horizon haze
   scene.background = skyCol;
   scene.fog = new THREE.Fog(skyCol, 140, 620);
   const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 2600);
 
-  /* PS2-era look: per-vertex (Gouraud) lighting, tiled bitmap textures, glossy car paint with a sky reflection */
+  /* Late-90s console look: per-vertex (Gouraud) lighting, chunky tiled bitmap textures, glossy car paint with a sky reflection */
   const lit = (p) => new THREE.MeshLambertMaterial(p);
   const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  function makeTex(w, h, draw) {
+  /* Chunky texels. Textures are painted in code at a comfortable size, then shrunk f times: every f x f block becomes one texel
+     (its average colour; colour weighted by alpha so cut-out edges do not go dark). Up close the texture then shows its texels as
+     hard-edged squares (magFilter Nearest), in the distance it stays smooth (mipmaps). The texel size roughly matches the size of a
+     picture pixel near the car, so textures and the low-res picture (art/post-process.js) look like one pixel grid. */
+  function shrinkCanvas(c, f) {
+    if (!(f > 1)) return c;
+    const W = c.width, H = c.height, w = Math.max(1, Math.floor(W / f)), h = Math.max(1, Math.floor(H / f)), n = f * f;
+    const src = c.getContext('2d').getImageData(0, 0, W, H).data, out = document.createElement('canvas'); out.width = w; out.height = h;
+    const og = out.getContext('2d'), img = og.createImageData(w, h), d = img.data;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0, a = 0;
+      for (let j = 0; j < f; j++) for (let i = 0, k = ((y * f + j) * W + x * f) * 4; i < f; i++, k += 4) { const al = src[k + 3]; r += src[k] * al; g += src[k + 1] * al; b += src[k + 2] * al; a += al; }
+      const o = (y * w + x) * 4;
+      if (a > 0) { d[o] = r / a; d[o + 1] = g / a; d[o + 2] = b / a; }
+      d[o + 3] = a / n;
+    }
+    og.putImageData(img, 0, 0);
+    return out;
+  }
+  // shrink a canvas texture's picture f times (before its first upload) and show its texels as squares
+  function pixelTex(t, f) { if (f > 1) t.image = shrinkCanvas(t.image, f); t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; }
+  function makeTex(w, h, draw, f = 2) {
     const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.userData.keep = true; return srgb(t);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; t.userData.keep = true; return pixelTex(srgb(t), f);
   }
   const trng = mulberry32(99);
   const wrapDraw = (g, w, h, x, y, fn) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) fn(x + dx, y + dy); };   // seamless tiling
@@ -2429,7 +2450,7 @@ function boot() {
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff3dc, 0.85);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);                            // 9 cm shadow texels over the 90 m box: about the size of the ground texels
   Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 300 });
   sun.shadow.bias = -0.0008;
   scene.add(sun, sun.target);
@@ -2866,16 +2887,19 @@ function boot() {
   }
   /* ---------- generated surface textures: road, ground, roadside materials ----------
      Everything is drawn with canvas in code, once per quality, the first time a stage needs it, then cached.
-     "Smooth and modern": detailed, sharp, mipmapped, anisotropic. 'low' draws the same pictures at half size.
+     Late-90s console look: painted in detail, then shrunk to chunky texels (shrinkCanvas in art/renderer.js), shown as hard-edged
+     squares up close and mipmapped in the distance. 'low' paints the same pictures at half size and shrinks them half as much,
+     so both qualities end up with the same texels.
      Runs inside boot(): `quality` is already set (src/ui/pause.js) by the time a stage is built. */
   const ROAD_EXT = 1.14;                 // road texture covers across = -1.14 .. +1.14 (the outer 0.14 is the loose spill past the edge)
   const ROAD_TILE = 18;                  // metres of road per texture repeat (v = s / ROAD_TILE)
   const artCache = {};
-  function artTex(name, size, draw, seed, aniso) {
+  // shrink: how many times smaller the final texture is than `size` (a power of two, at least 2): bigger = chunkier texels
+  function artTex(name, size, draw, seed, aniso, shrink = 4) {
     const low = quality === 'low', key = name + (low ? ':l' : ':h');
     if (artCache[key]) return artCache[key];
     const w = low ? size[0] >> 1 : size[0], h = low ? size[1] >> 1 : size[1];
-    const t = makeTex(w, h, (g, W, H) => draw(g, W, H, W / size[0], mulberry32(seed)));
+    const t = makeTex(w, h, (g, W, H) => draw(g, W, H, W / size[0], mulberry32(seed)), low ? shrink >> 1 : shrink);
     t.anisotropy = Math.min(low ? 2 : (aniso || 8), renderer.capabilities.getMaxAnisotropy());
     t.userData.keep = true;                                         // shared by every stage: the stage dispose leaves it alone
     return (artCache[key] = t);
@@ -2964,7 +2988,7 @@ function boot() {
         for (let i = 0; i < 9000 * S * S; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.9)' : 'rgba(150,175,215,0.25)'; g.fillRect(x0 + r() * (x1 - x0), r() * H, S * (1 + r() * 1.4), S); }   // sparkle and drift
         spillDot(1500 * S, ['#ffffff', '#f2f6fc', '#dde7f5'], 1.5, 5.5, 'rgba(140,165,205,0.45)');
       }
-    }, kind === 'tarmac' ? 11 : kind === 'gravel' ? 12 : kind === 'dirt' ? 13 : 14, 8);
+    }, kind === 'tarmac' ? 11 : kind === 'gravel' ? 12 : kind === 'dirt' ? 13 : 14, 8, 8);     // 64 texels across the road: chunky
   }
 
   /* ---- ground: grass, plus a soil/pebble layer blended in by the ground shader on high quality ---- */
@@ -2979,7 +3003,7 @@ function boot() {
         wrapXY(W, H, x, y, 8 * S, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.lineTo(X + Math.sin(ang) * len, Y - Math.cos(ang) * len); g.stroke(); });
       }
       for (let i = 0; i < 220; i++) { const x = r() * W, y = r() * H, rad = (1 + r() * 2.4) * S; wrapXY(W, H, x, y, 8 * S, (X, Y) => { g.fillStyle = 'rgba(70,50,36,0.35)'; g.beginPath(); g.ellipse(X + S, Y + S, rad, rad * 0.8, 0, 0, 7); g.fill(); g.fillStyle = pick(r, ['#b89c78', '#d8c4a0', '#8e7458', '#a8845e']); g.beginPath(); g.ellipse(X, Y, rad, rad * 0.8, 0, 0, 7); g.fill(); }); }
-    }, 23, 8);
+    }, 23, 8, 8);
   }
   function grassTex() {
     if (ST && ST.theme === 'desert') return sandTex();
@@ -2993,7 +3017,7 @@ function boot() {
       }
       for (let i = 0; i < 90; i++) { const x = r() * W, y = r() * H; wrapXY(W, H, x, y, 12 * S, (X, Y) => { g.fillStyle = pick(r, ['rgba(255,255,255,0.85)', 'rgba(255,225,110,0.8)', 'rgba(255,170,190,0.7)']); g.beginPath(); g.arc(X, Y, (1 + r() * 1.5) * S, 0, 7); g.fill(); }); }
       for (let i = 0; i < 160; i++) { const x = r() * W, y = r() * H, rad = (1 + r() * 2.2) * S; wrapXY(W, H, x, y, 8 * S, (X, Y) => { g.fillStyle = 'rgba(70,64,56,0.4)'; g.beginPath(); g.ellipse(X + S, Y + S, rad, rad * 0.8, 0, 0, 7); g.fill(); g.fillStyle = pick(r, ['#bdb7aa', '#9a948a', '#d6d0c2']); g.beginPath(); g.ellipse(X, Y, rad, rad * 0.8, r() * 3, 0, 7); g.fill(); }); }
-    }, 21, 8);
+    }, 21, 8, 8);
   }
   function soilTex() {
     return artTex('soil', [512, 512], (g, W, H, S, r) => {
@@ -3005,7 +3029,7 @@ function boot() {
       }
       for (let i = 0; i < 700 * S * S; i++) { const x = r() * W, y = r() * H, rad = (1 + r() * 2.4) * S; wrapXY(W, H, x, y, 8 * S, (X, Y) => { g.fillStyle = pick(r, ['#8e8a84', '#b8b2a8', '#6d6a66', '#e6e0d4']); g.beginPath(); g.ellipse(X, Y, rad, rad * 0.8, r() * 3, 0, 7); g.fill(); }); }   // pebbles
       for (let i = 0; i < 700 * S; i++) { const x = r() * W, y = r() * H, a = r() * 6.28; g.strokeStyle = pick(r, ['rgba(255,240,190,0.5)', 'rgba(70,50,30,0.35)']); g.lineWidth = S * 1.2; wrapXY(W, H, x, y, 12 * S, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.lineTo(X + Math.cos(a) * 7 * S, Y + Math.sin(a) * 7 * S); g.stroke(); }); }   // straw and roots
-    }, 22, 8);
+    }, 22, 8, 8);
   }
   // ground material: vertex colours give the hue. With the `soil` vertex attribute (0 = grass, 1 = soil) and high quality,
   // a second texture is blended in next to the road.
@@ -3185,7 +3209,8 @@ function boot() {
     m.castShadow = opts.shadow !== false; m.receiveShadow = true;
     add(m); return m;
   }
-  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return srgb(t); };
+  // boards, signs, labels: painted at w x h, shown at half that with square texels (art/renderer.js pixelTex)
+  const canvasTex = (w, h, draw, f = 2) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return pixelTex(srgb(t), f); };
 
   /* ---------- ground ---------- */
   function buildGround(rng) {
@@ -7285,7 +7310,7 @@ function boot() {
     const low = quality === 'low', sz = low ? 64 : 128, S = sz / 128, r = mulberry32(56), c = document.createElement('canvas'); c.width = c.height = sz;
     const g = c.getContext('2d'); g.fillStyle = '#9db0b0'; g.fillRect(0, 0, sz, sz);
     for (let i = 0; i < 46; i++) { const x = r() * sz, y = r() * sz, w = (8 + r() * 22) * S; g.fillStyle = r() < 0.6 ? 'rgba(255,255,255,0.14)' : 'rgba(30,50,60,0.14)'; for (const dx of [-sz, 0, sz]) for (const dy of [-sz, 0, sz]) { g.beginPath(); g.ellipse(x + dx, y + dy, w, (1 + r() * 1.6) * S, 0, 0, 7); g.fill(); } }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = low ? 1 : 4; return srgb(t);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = low ? 1 : 4; return pixelTex(srgb(t), low ? 1 : 2);
   }
   // heraldry (invented): Thornwick = a golden thorn-ring on crimson (A), a crimson thorn-branch on teal and cream (B), crimson to gold pennant stripes (C)
   function bannerTex() {
@@ -7312,7 +7337,7 @@ function boot() {
     g.fillStyle = 'rgba(255,255,255,0.1)'; for (let y = 0; y < 256; y += 20) g.fillRect(204, y, 52, 2);
     // cloth: soft folds and a worn edge
     for (let i = 0; i < 6; i++) { const x = 8 + i * 34; g.fillStyle = i % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)'; g.fillRect(x, 0, 10, 256); }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = low ? 1 : 4; return srgb(t);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = low ? 1 : 4; return pixelTex(srgb(t), low ? 1 : 2);
   }
   const BAN = { A: [0.012, 0.396], B: [0.416, 0.796], C: [0.81, 0.99] };          // u ranges of the three pictures
 
@@ -8565,7 +8590,7 @@ function boot() {
     g.fillStyle = '#16335f'; g.fillRect(0, 0, 40, 64); g.fillStyle = '#fff'; g.font = `800 20px ${LFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('KR', 20, 32);
     g.fillStyle = '#111'; g.font = `800 46px ${LFONT}`; g.fillText(text, 150, 35);
     g.strokeStyle = '#111'; g.lineWidth = 4; g.strokeRect(2, 2, 252, 60);
-    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return srgb(t);
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return pixelTex(srgb(t), 4);
   }
   // round door-number disc (also used by the rival cars in tracks/rivals.js)
   function drawNumber(c, num) {
@@ -9123,8 +9148,8 @@ function boot() {
       const cv = document.createElement('canvas'); cv.width = size; cv.height = Math.round(size * CT.H / CT.W);
       paintLivery(cv, ci, L);
       if (carTex) carTex.dispose();
-      carTex = new THREE.CanvasTexture(cv); carTex.anisotropy = maxAniso; carTex.colorSpace = THREE.SRGBColorSpace; carTexKey = key;
-      carStats.texBytes = Math.round(cv.width * cv.height * 4 * 1.33);
+      carTex = pixelTex(new THREE.CanvasTexture(cv), low ? 2 : 4); carTex.anisotropy = maxAniso; carTex.colorSpace = THREE.SRGBColorSpace; carTexKey = key;     // 256 texels across, square texels: the era's car skins
+      carStats.texBytes = Math.round(carTex.image.width * carTex.image.height * 4 * 1.33);
     }
     for (const m of carMatsLive) m.dispose();
     const mats = carMaterials(low, L); carMatsLive = [...new Set(Object.values(mats))];
@@ -9374,9 +9399,10 @@ function boot() {
     const low = rivalKit.low, look = RIVAL_LOOKS[i], L = rivalLiveryOf(i), ci = look.ci;
     const size = low ? 256 : 512, cv = document.createElement('canvas'); cv.width = size; cv.height = Math.round(size * CT.H / CT.W);
     paintLivery(cv, ci, L);
-    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = low ? 1 : 2; tex.colorSpace = THREE.SRGBColorSpace;
-    rivalTexBytes += Math.round(cv.width * cv.height * 4 * 1.33);
-    const lod = { tex, bytes: Math.round(cv.width * cv.height * 4 * 1.33), mats: [], casters: [], hi: null, lo: new THREE.Group(), far: new THREE.Group(), plates: [], tris: { lo: 0, hi: 0, far: 0 } };
+    const tex = pixelTex(new THREE.CanvasTexture(cv), low ? 2 : 4); tex.anisotropy = low ? 1 : 2; tex.colorSpace = THREE.SRGBColorSpace;     // 128 texels across: chunky, like the player's
+    const texBytes = Math.round(tex.image.width * tex.image.height * 4 * 1.33);
+    rivalTexBytes += texBytes;
+    const lod = { tex, bytes: texBytes, mats: [], casters: [], hi: null, lo: new THREE.Group(), far: new THREE.Group(), plates: [], tris: { lo: 0, hi: 0, far: 0 } };
     const matLo = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true }); lod.mats.push(matLo);
     const mk = (grp, geo, mat, shadow) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; if (shadow) lod.casters.push(m); grp.add(m); return m; };
     const lo = rivalShape(ci, look.pod, true); lod.tris.lo = lo.tris;
@@ -9451,10 +9477,21 @@ function boot() {
     transparent: true, depthWrite: false,
     uniforms: { uScale: { value: 400 } },
     vertexShader: `attribute float aAlpha; attribute float aSize; attribute vec3 aColor; uniform float uScale;
-      varying float vA; varying vec3 vC;
-      void main(){ vA = aAlpha; vC = aColor; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = aSize * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying float vA; varying vec3 vC;
-      void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(pow(vC, vec3(2.2)), vA * (1.0 - d * 2.0) * 1.2); }`,
+      varying float vA; varying vec3 vC; varying float vS;
+      void main(){ vA = aAlpha; vC = aColor; vS = float(gl_VertexID) * 1.7; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = aSize * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
+    // sprite puffs of the era: a flat body lit from the upper left in three bands, and a ragged edge drawn with the 4x4 dither pattern
+    // (fixed to the picture's pixels, so it stays crisp at the low resolution) instead of a soft fade
+    fragmentShader: `varying float vA; varying vec3 vC; varying float vS;
+      float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+      void main(){
+        vec2 p = gl_PointCoord - 0.5; float an = atan(p.y, p.x);
+        float d = length(p) / (0.84 + 0.16 * sin(an * 3.0 + vS) * cos(an * 2.0 + vS * 0.6));   // a lumpy cloud outline, different per puff
+        if (d > 0.5) discard;
+        float edge = 1.0 - smoothstep(0.2, 0.5, d);
+        if (edge < bayer2(0.5 * gl_FragCoord.xy) * 0.25 + bayer2(gl_FragCoord.xy) + 0.03) discard;
+        float lit = floor(clamp(0.55 - (p.x + p.y) * 1.1, 0.0, 0.99) * 3.0) / 2.0;
+        gl_FragColor = vec4(pow(vC * (0.76 + 0.24 * lit), vec3(2.2)), clamp(vA * 0.62, 0.0, 1.0));
+      }`,
   });
   const points = new THREE.Points(pGeo, pMat);
   points.frustumCulled = false;
@@ -11423,7 +11460,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     postMat.uniforms.bloom2.value = quality === 'low' ? 0 : gradeWide;      // the wide glow costs 4 more taps: high quality only
     glowPointMat.uniforms.uScale.value = rtColor.height * 0.5;
     const kmh = car.speed * 3.6;
-    postMat.uniforms.blur.value = state === 'menu' ? 0 : clamp((kmh - 100) / 70, 0, 1) * (camMode === 3 ? 0.6 : 1);
+    postMat.uniforms.blur.value = state === 'menu' ? 0 : clamp((kmh - 110) / 80, 0, 1) * (camMode === 3 ? 0.35 : 0.6);     // lighter than it was: blur smears the square pixels
     renderer.setRenderTarget(rtColor); renderer.render(scene, camera);
     renderer.setRenderTarget(null); renderer.render(postScene, postCam);
   }
