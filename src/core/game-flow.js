@@ -79,7 +79,7 @@
   }
   function goMenu() {
     state = 'menu'; showMsg('', false); champ = null; elBanner.hidden = true;
-    const wasMara = !!stageMara; if (mara) { mara = null; maraHud(false); maraVeil(false, true); }
+    const wasMara = !!stageMara; if (mara) { maraStop(); maraHud(false); maraVeil(false, true); }
     $('pauseMenu').hidden = true; $('replayBar').hidden = true; document.body.classList.remove('replay-mode'); replay = null; pausedFrom = null;
     if (synth) synth.cancel();
     $('finishScreen').hidden = true; $('menu').hidden = false; document.body.classList.add('menu-mode');

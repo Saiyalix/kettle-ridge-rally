@@ -113,16 +113,22 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ink); 
 #banner.over { color: var(--hot); font-size: var(--d-goal); }
 #banner .sub { display: block; font-style: normal; font-size: var(--d-sub); letter-spacing: .05em; color: #fff; margin-top: 2px; }
 
-/* Marathon: the fork call (in the note stack) and the dust that covers the screen while the next stage is swapped in (under the HUD) */
-#forkCall { display: grid; justify-items: center; row-gap: 1px; padding: 2px calc(var(--d-note) * .8) 3px; background: rgba(8, 14, 34, .78); border-left: 3px solid #ffd21f; border-right: 3px solid #ffd21f;
+/* Marathon: the fork call, one card per road on its own side of the screen (the middle stays clear: the sign gantry over the road is there),
+   and the dust that covers the screen while the next stage is swapped in (under the HUD) */
+#forkCall[hidden], .fk-card[hidden] { display: none; }
+.fk-card { top: calc(var(--stack) + 8px + env(safe-area-inset-top, 0px)); display: grid; row-gap: 1px; padding: 3px 10px 4px; max-width: 34vw; background: rgba(8, 14, 34, .78);
   font-family: var(--f-display); font-weight: 800; font-style: italic; text-transform: uppercase; }
-#forkCall .fk-head { display: flex; gap: 10px; font-family: var(--f-arcade); font-style: normal; font-weight: 400; font-size: calc(var(--d-lbl) + 1px); letter-spacing: .12em; color: #ffd21f; }
-#fkDist { color: #fff; }
-#fkDist:empty { display: none; }
-#forkCall .fk-row { display: flex; gap: calc(var(--d-note) * 1.6); font-size: var(--d-note); white-space: nowrap; }
-#forkCall .fk-c b { color: #ffd21f; }
-#forkCall .fk-c i { color: #bcd4ff; font-weight: 600; }
-#forkCall.locked { border-color: #7be07b; }
+.fk-l { left: calc(var(--edge) + env(safe-area-inset-left, 0px)); border-left: 4px solid #ffd21f; justify-items: start; text-align: left; }
+.fk-r { right: calc(var(--edge) + var(--mini) + 12px + env(safe-area-inset-right, 0px)); border-right: 4px solid #ffd21f; justify-items: end; text-align: right; }
+.fk-head { display: flex; gap: 8px; font-family: var(--f-arcade); font-style: normal; font-weight: 400; font-size: calc(var(--d-lbl) + 2px); letter-spacing: .12em; color: #ffd21f; }
+.fk-d { color: #fff; }
+.fk-d:empty { display: none; }
+.fk-name { font-size: var(--d-note); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fk-name b { color: #ffd21f; }
+.fk-town { font-size: calc(var(--d-lbl) + 1px); font-style: normal; font-weight: 700; letter-spacing: .14em; color: #bcd4ff; }
+.fk-card.next { border-color: #7be07b; }
+.fk-card.next .fk-head { color: #7be07b; }
+body.touch .fk-card { top: calc(var(--stack) + 20px + env(safe-area-inset-top, 0px)); }
 #maraVeil { position: fixed; inset: 0; pointer-events: none; overflow: hidden; display: grid; place-items: center; opacity: 0; visibility: hidden;
   background: radial-gradient(ellipse 110% 85% at 50% 58%, var(--va, #efdcb8) 0%, var(--vb, #bf9a66) 55%, var(--vc, #6b4c2c) 100%);
   transition: opacity .28s ease-in, visibility 0s linear .28s; }
@@ -410,9 +416,13 @@ body.touch #mapwrap { top: calc(54px + env(safe-area-inset-top, 0px)); }
     <span id="paceSub">120 m</span>
     <span id="paceThen"></span>
   </div>
-  <div class="hud" id="forkCall" hidden><div class="fk-head"><span id="fkTitle">FORK AHEAD</span><span id="fkDist"></span></div><div class="fk-row"><span class="fk-c fk-l" id="fkL"></span><span class="fk-c fk-r" id="fkR"></span></div></div>
   <div class="hud" id="msg" hidden></div>
   <div class="hud" id="banner" hidden></div>
+</div>
+
+<div id="forkCall" hidden>
+  <div class="hud fk-card fk-l" id="fkL"><div class="fk-head"><span id="fkLh">◀ LEFT</span><span class="fk-d" id="fkLd"></span></div><div class="fk-name" id="fkLn"></div><div class="fk-town" id="fkLt"></div></div>
+  <div class="hud fk-card fk-r" id="fkR"><div class="fk-head"><span class="fk-d" id="fkRd"></span><span id="fkRh">RIGHT ▶</span></div><div class="fk-name" id="fkRn"></div><div class="fk-town" id="fkRt"></div></div>
 </div>
 
 <div class="hud" id="mapwrap">
@@ -10865,7 +10875,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
   }
   function goMenu() {
     state = 'menu'; showMsg('', false); champ = null; elBanner.hidden = true;
-    const wasMara = !!stageMara; if (mara) { mara = null; maraHud(false); maraVeil(false, true); }
+    const wasMara = !!stageMara; if (mara) { maraStop(); maraHud(false); maraVeil(false, true); }
     $('pauseMenu').hidden = true; $('replayBar').hidden = true; document.body.classList.remove('replay-mode'); replay = null; pausedFrom = null;
     if (synth) synth.cancel();
     $('finishScreen').hidden = true; $('menu').hidden = false; document.body.classList.add('menu-mode');
@@ -10920,6 +10930,11 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
   function maraSpec(i, done, leg) {
     const fork = leg < MARATHON.legs ? marathonFork(i, done.concat(i)) : null;
     return { st: marathonStage(i, fork), key: maraKey(i, fork), fork };
+  }
+  // leave the Marathon (core/game-flow.js, goMenu): a swap cut short (it never is from the game itself: no pause while it runs) gives the stage back to the menu
+  function maraStop() {
+    if (maraSwapIt) { maraSwapIt.return(); maraSwapIt = null; loading = false; }
+    mara = null;
   }
   function maraNew() {
     return { leg: 1, route: [MARATHON.first], legTimes: [], legT0: 0, fork: null, phase: 'stage', choice: -1, next: -1, pre: {}, u: -1e9, lat: 0, carry: 0, coverT: 0, veilT: 0, veilHold: 0 };
@@ -11015,7 +11030,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     if (state === 'running' && mara.fork) maraPrep(quality === 'low' ? 1.5 : 2.5);
     return false;
   }
-  // a few build steps per frame under the cover (about 24 ms of work, then the frame ends)
+  // a few build steps per frame under the cover (about 24 ms of work, then the frame ends; a step that sends work to the graphics card ends it too)
   function maraSwapFrame() {
     const t0 = performance.now();
     if (!maraSwapIt) {
@@ -11026,18 +11041,38 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
         if (!job.data) { while (job.gen) { const r = job.gen.next(); if (r.done) { job.data = r.value; job.gen = null; } else yield; } }
         spec.data = job.data;
         yield* stageSteps(mara.next, spec);
+        mara.forkNext = job.fork; maraPlace(); yield;
+        yield* maraWarm();
       })();
-      mara.forkNext = job.fork;
     }
     let r;
-    do r = maraSwapIt.next(); while (!r.done && performance.now() - t0 < 24);
+    do r = maraSwapIt.next(); while (!r.done && r.value !== 'frame' && performance.now() - t0 < 24);
     maraSwapLong = Math.max(maraSwapLong, performance.now() - t0);
-    if (r.done) { maraSwapIt = null; maraPlace(); }
+    if (r.done) { maraSwapIt = null; loading = false; mara.phase = 'stage'; mara.veilHold = 2; }      // the dust lifts two frames later
   }
-  // the new stage is built: the car comes out on its run-in at speed, the clock still running; the dust lifts two frames later
+  // the new stage's shaders and its geometry go to the graphics card while the dust still covers the screen: the shaders first (in the
+  // background where the browser can), then the stage is drawn into a small hidden picture, a third of it per frame. The first frame drawn
+  // after the swap then has little new to send (otherwise it would all land in that one frame: art/post-process.js, prewarm).
+  let maraWarmRT = null;
+  function* maraWarm() {
+    let ready = false;
+    renderer.setRenderTarget(rtColor); renderer.compileAsync(scene, camera).then(() => { ready = true; }, () => { ready = true; }); renderer.setRenderTarget(null);
+    prewarmFor = stageGroup; prewarmQ = quality;                         // done here (no rival is shown in a Marathon, so none is dressed)
+    const t0 = performance.now(); while (!ready && performance.now() - t0 < 1500) yield 'frame';
+    if (!maraWarmRT) maraWarmRT = new THREE.WebGLRenderTarget(64, 32, { type: rtColor.texture.type });
+    updateViewPose(1); updateCamera(1 / 60);                               // the camera where the first frame will see from
+    const kids = stageGroup.children.slice(), vis = kids.map(o => o.visible), B = Math.ceil(kids.length / 3);
+    try {
+      for (let k = 0; k < kids.length; k += B) {
+        kids.forEach((o, j) => { o.visible = vis[j] && j >= k && j < k + B; });
+        renderer.setRenderTarget(maraWarmRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
+        yield 'frame';
+      }
+    } finally { kids.forEach((o, j) => { o.visible = vis[j]; }); }
+  }
+  // the new stage is built: the car comes out on its run-in at speed, the clock still running (still under the cover: maraSwapFrame ends the swap)
   function maraPlace() {
-    loading = false;
-    mara.leg++; mara.route.push(stageIdx); mara.fork = mara.forkNext; mara.phase = 'stage'; mara.choice = -1; mara.next = -1; mara.pre = {}; mara.u = -1e9;
+    mara.leg++; mara.route.push(stageIdx); mara.fork = mara.forkNext; mara.choice = -1; mara.next = -1; mara.pre = {}; mara.u = -1e9;
     const p = sampleV(MARATHON.arriveS), v = clamp(mara.carry, MARATHON.arriveKmh[0] / 3.6, MARATHON.arriveKmh[1] / 3.6);
     car.reset(p.x, terrain.heightAt(p.x, p.z) + 0.75, p.z, p.th);
     car.vel.set(Math.sin(p.th) * v, 0, Math.cos(p.th) * v); for (const w of car.wheels) w.omega = v / CONFIG.wheels.radius;
@@ -11049,7 +11084,6 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     computeCurvature(); setupRivals(null);
     for (let k = 0; k < 24; k++) physicsStep();                           // settle the suspension at speed, still under the cover
     acc = 0;
-    mara.veilHold = 2;                                                    // two frames drawn under the cover (the first one sends the new stage to the graphics card)
   }
   function maraArrived() {
     maraVeil(false);
@@ -11840,7 +11874,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
   /* ---------- Marathon HUD (ui): leg counter, total time, the fork call, the dust transition, the end screens ----------
      The game flow is core/marathon.js. In a Marathon the position box shows the leg ("LEG 2/5") and the race time box the total time;
      the countdown clock is the same one, carried from stage to stage. */
-  const elFork = $('forkCall'), elFkTitle = $('fkTitle'), elFkDist = $('fkDist'), elFkL = $('fkL'), elFkR = $('fkR');
+  const elFork = $('forkCall'), fkCards = ['L', 'R'].map(k => ({ el: $('fk' + k), head: $('fk' + k + 'h'), dist: $('fk' + k + 'd'), name: $('fk' + k + 'n'), town: $('fk' + k + 't'), key: 'fk' + k }));
   const elVeil = $('maraVeil'), elPosLbl = document.querySelector('.poslbl'), elPosOf = document.querySelector('.posof'), elTimeLbl = document.querySelector('.stime .lbl');
   const hudDefaults = { pos: elPosLbl.textContent, of: elPosOf.textContent, time: elTimeLbl.textContent, restart: $('restartBtn').innerHTML, quit: $('quitBtn').textContent };
   let forkKey = '';
@@ -11856,7 +11890,11 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     lastHud.pos = null; forkKey = ''; elFork.hidden = true;
   }
   const stageWords = i => STAGES[i].name;
-  const forkLabel = (i) => `<b>${STAGES[i].code}</b> ${STAGES[i].name}<i> · ${(MARATHON.map[STAGES[i].id] || {}).town || ''}</i>`;
+  // one fork card: which way (head), the stage (code and name) and the town it starts from
+  function forkCard(c, head, i, cls) {
+    c.el.hidden = false; c.el.classList.toggle('next', cls === 'next');
+    c.head.textContent = head; c.name.innerHTML = `<b>${STAGES[i].code}</b> ${STAGES[i].name}`; c.town.textContent = (MARATHON.map[STAGES[i].id] || {}).town || '';
+  }
   // what the co-driver says at the finish line of legs 1-4
   function maraForkWords() {
     const F = track.fork; if (!F) return '';
@@ -11865,31 +11903,27 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     return `Fork ahead. Left for ${stageWords(L.to)}, right for ${stageWords(R.to)}.`;
   }
   function maraLocked() { forkKey = ''; cue.beep(); }
-  // the fork call (under the clock, where the pace notes go): from the finish line to the split it shows both roads, then the one you took
+  // the fork call: from the finish line to the split, a card for each road on its side of the screen (with the metres to the split), then the one you took
   function maraHudFrame(dt) {
     if (mara.phase === 'swap' && mara.veilT <= 0) {                          // under the cover only the clocks move
       setText(elTime, 't', fmtTime(raceTime)); setText(elClock, 'clk', String(Math.ceil(Math.max(0, timeLeft) - 1e-6)));
     }
     const F = track.fork, show = !!F && (mara.phase === 'runout' || mara.phase === 'locked' || (mara.phase === 'swap' && mara.veilT > 0));
     if (!show) { if (!elFork.hidden) elFork.hidden = true; return; }
-    const key = mara.phase === 'runout' ? 'r' : 'k' + mara.next;
+    const key = mara.phase === 'runout' ? 'r' : 'k' + mara.next, [cL, cR] = fkCards;
     if (key !== forkKey) {
       forkKey = key;
+      const L = F.branches.find(b => b.side > 0), R = F.branches.find(b => b.side < 0), b = F.branches[mara.choice] || F.branches[0];
+      cL.el.hidden = cR.el.hidden = true;
       if (mara.phase === 'runout') {
-        elFkTitle.textContent = F.branches.length === 2 ? 'FORK AHEAD' : 'LAST STAGE';
-        if (F.branches.length === 2) {
-          const L = F.branches.find(b => b.side > 0), R = F.branches.find(b => b.side < 0);
-          elFkL.innerHTML = '◀ ' + forkLabel(L.to); elFkR.innerHTML = forkLabel(R.to) + ' ▶'; elFkR.hidden = false;
-        } else { elFkL.innerHTML = '▲ ' + forkLabel(F.branches[0].to); elFkR.hidden = true; }
-      } else {
-        const b = F.branches[mara.choice] || F.branches[0];
-        elFkTitle.textContent = 'NEXT';
-        elFkL.innerHTML = (b.side > 0 ? '◀ ' : b.side < 0 ? '' : '▲ ') + forkLabel(b.to) + (b.side < 0 ? ' ▶' : ''); elFkR.hidden = true;
-      }
-      elFork.classList.toggle('locked', mara.phase !== 'runout');
+        if (L && R) { forkCard(cL, '◀ LEFT', L.to); forkCard(cR, 'RIGHT ▶', R.to); }
+        else forkCard(cL, '▲ LAST STAGE', F.branches[0].to);
+      } else if (b.side < 0) forkCard(cR, 'NEXT ▶', b.to, 'next');
+      else forkCard(cL, b.side > 0 ? '◀ NEXT' : '▲ NEXT', b.to, 'next');
     }
     const toSplit = mara.u > -1e8 ? F.lockU - mara.u : (track.length - P[progIdx].s) + MARATHON.trunk + F.lockU;
-    setText(elFkDist, 'fkd', mara.phase === 'runout' && toSplit > 0 ? Math.max(10, Math.round(toSplit / 10) * 10) + ' m' : '');
+    const dist = mara.phase === 'runout' && toSplit > 0 ? Math.max(10, Math.round(toSplit / 10) * 10) + ' m' : '';
+    for (const c of fkCards) setText(c.dist, c.key, dist);
     if (elFork.hidden) elFork.hidden = false;
   }
   // the dust: on = cover the screen (the card names the stage you are going to), off = lift it (instant: no fade)

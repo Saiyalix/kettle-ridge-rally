@@ -1,7 +1,7 @@
   /* ---------- Marathon HUD (ui): leg counter, total time, the fork call, the dust transition, the end screens ----------
      The game flow is core/marathon.js. In a Marathon the position box shows the leg ("LEG 2/5") and the race time box the total time;
      the countdown clock is the same one, carried from stage to stage. */
-  const elFork = $('forkCall'), elFkTitle = $('fkTitle'), elFkDist = $('fkDist'), elFkL = $('fkL'), elFkR = $('fkR');
+  const elFork = $('forkCall'), fkCards = ['L', 'R'].map(k => ({ el: $('fk' + k), head: $('fk' + k + 'h'), dist: $('fk' + k + 'd'), name: $('fk' + k + 'n'), town: $('fk' + k + 't'), key: 'fk' + k }));
   const elVeil = $('maraVeil'), elPosLbl = document.querySelector('.poslbl'), elPosOf = document.querySelector('.posof'), elTimeLbl = document.querySelector('.stime .lbl');
   const hudDefaults = { pos: elPosLbl.textContent, of: elPosOf.textContent, time: elTimeLbl.textContent, restart: $('restartBtn').innerHTML, quit: $('quitBtn').textContent };
   let forkKey = '';
@@ -17,7 +17,11 @@
     lastHud.pos = null; forkKey = ''; elFork.hidden = true;
   }
   const stageWords = i => STAGES[i].name;
-  const forkLabel = (i) => `<b>${STAGES[i].code}</b> ${STAGES[i].name}<i> · ${(MARATHON.map[STAGES[i].id] || {}).town || ''}</i>`;
+  // one fork card: which way (head), the stage (code and name) and the town it starts from
+  function forkCard(c, head, i, cls) {
+    c.el.hidden = false; c.el.classList.toggle('next', cls === 'next');
+    c.head.textContent = head; c.name.innerHTML = `<b>${STAGES[i].code}</b> ${STAGES[i].name}`; c.town.textContent = (MARATHON.map[STAGES[i].id] || {}).town || '';
+  }
   // what the co-driver says at the finish line of legs 1-4
   function maraForkWords() {
     const F = track.fork; if (!F) return '';
@@ -26,31 +30,27 @@
     return `Fork ahead. Left for ${stageWords(L.to)}, right for ${stageWords(R.to)}.`;
   }
   function maraLocked() { forkKey = ''; cue.beep(); }
-  // the fork call (under the clock, where the pace notes go): from the finish line to the split it shows both roads, then the one you took
+  // the fork call: from the finish line to the split, a card for each road on its side of the screen (with the metres to the split), then the one you took
   function maraHudFrame(dt) {
     if (mara.phase === 'swap' && mara.veilT <= 0) {                          // under the cover only the clocks move
       setText(elTime, 't', fmtTime(raceTime)); setText(elClock, 'clk', String(Math.ceil(Math.max(0, timeLeft) - 1e-6)));
     }
     const F = track.fork, show = !!F && (mara.phase === 'runout' || mara.phase === 'locked' || (mara.phase === 'swap' && mara.veilT > 0));
     if (!show) { if (!elFork.hidden) elFork.hidden = true; return; }
-    const key = mara.phase === 'runout' ? 'r' : 'k' + mara.next;
+    const key = mara.phase === 'runout' ? 'r' : 'k' + mara.next, [cL, cR] = fkCards;
     if (key !== forkKey) {
       forkKey = key;
+      const L = F.branches.find(b => b.side > 0), R = F.branches.find(b => b.side < 0), b = F.branches[mara.choice] || F.branches[0];
+      cL.el.hidden = cR.el.hidden = true;
       if (mara.phase === 'runout') {
-        elFkTitle.textContent = F.branches.length === 2 ? 'FORK AHEAD' : 'LAST STAGE';
-        if (F.branches.length === 2) {
-          const L = F.branches.find(b => b.side > 0), R = F.branches.find(b => b.side < 0);
-          elFkL.innerHTML = '◀ ' + forkLabel(L.to); elFkR.innerHTML = forkLabel(R.to) + ' ▶'; elFkR.hidden = false;
-        } else { elFkL.innerHTML = '▲ ' + forkLabel(F.branches[0].to); elFkR.hidden = true; }
-      } else {
-        const b = F.branches[mara.choice] || F.branches[0];
-        elFkTitle.textContent = 'NEXT';
-        elFkL.innerHTML = (b.side > 0 ? '◀ ' : b.side < 0 ? '' : '▲ ') + forkLabel(b.to) + (b.side < 0 ? ' ▶' : ''); elFkR.hidden = true;
-      }
-      elFork.classList.toggle('locked', mara.phase !== 'runout');
+        if (L && R) { forkCard(cL, '◀ LEFT', L.to); forkCard(cR, 'RIGHT ▶', R.to); }
+        else forkCard(cL, '▲ LAST STAGE', F.branches[0].to);
+      } else if (b.side < 0) forkCard(cR, 'NEXT ▶', b.to, 'next');
+      else forkCard(cL, b.side > 0 ? '◀ NEXT' : '▲ NEXT', b.to, 'next');
     }
     const toSplit = mara.u > -1e8 ? F.lockU - mara.u : (track.length - P[progIdx].s) + MARATHON.trunk + F.lockU;
-    setText(elFkDist, 'fkd', mara.phase === 'runout' && toSplit > 0 ? Math.max(10, Math.round(toSplit / 10) * 10) + ' m' : '');
+    const dist = mara.phase === 'runout' && toSplit > 0 ? Math.max(10, Math.round(toSplit / 10) * 10) + ' m' : '';
+    for (const c of fkCards) setText(c.dist, c.key, dist);
     if (elFork.hidden) elFork.hidden = false;
   }
   // the dust: on = cover the screen (the card names the stage you are going to), off = lift it (instant: no fade)

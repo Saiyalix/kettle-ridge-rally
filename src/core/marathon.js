@@ -16,6 +16,11 @@
     const fork = leg < MARATHON.legs ? marathonFork(i, done.concat(i)) : null;
     return { st: marathonStage(i, fork), key: maraKey(i, fork), fork };
   }
+  // leave the Marathon (core/game-flow.js, goMenu): a swap cut short (it never is from the game itself: no pause while it runs) gives the stage back to the menu
+  function maraStop() {
+    if (maraSwapIt) { maraSwapIt.return(); maraSwapIt = null; loading = false; }
+    mara = null;
+  }
   function maraNew() {
     return { leg: 1, route: [MARATHON.first], legTimes: [], legT0: 0, fork: null, phase: 'stage', choice: -1, next: -1, pre: {}, u: -1e9, lat: 0, carry: 0, coverT: 0, veilT: 0, veilHold: 0 };
   }
@@ -110,7 +115,7 @@
     if (state === 'running' && mara.fork) maraPrep(quality === 'low' ? 1.5 : 2.5);
     return false;
   }
-  // a few build steps per frame under the cover (about 24 ms of work, then the frame ends)
+  // a few build steps per frame under the cover (about 24 ms of work, then the frame ends; a step that sends work to the graphics card ends it too)
   function maraSwapFrame() {
     const t0 = performance.now();
     if (!maraSwapIt) {
@@ -121,18 +126,38 @@
         if (!job.data) { while (job.gen) { const r = job.gen.next(); if (r.done) { job.data = r.value; job.gen = null; } else yield; } }
         spec.data = job.data;
         yield* stageSteps(mara.next, spec);
+        mara.forkNext = job.fork; maraPlace(); yield;
+        yield* maraWarm();
       })();
-      mara.forkNext = job.fork;
     }
     let r;
-    do r = maraSwapIt.next(); while (!r.done && performance.now() - t0 < 24);
+    do r = maraSwapIt.next(); while (!r.done && r.value !== 'frame' && performance.now() - t0 < 24);
     maraSwapLong = Math.max(maraSwapLong, performance.now() - t0);
-    if (r.done) { maraSwapIt = null; maraPlace(); }
+    if (r.done) { maraSwapIt = null; loading = false; mara.phase = 'stage'; mara.veilHold = 2; }      // the dust lifts two frames later
   }
-  // the new stage is built: the car comes out on its run-in at speed, the clock still running; the dust lifts two frames later
+  // the new stage's shaders and its geometry go to the graphics card while the dust still covers the screen: the shaders first (in the
+  // background where the browser can), then the stage is drawn into a small hidden picture, a third of it per frame. The first frame drawn
+  // after the swap then has little new to send (otherwise it would all land in that one frame: art/post-process.js, prewarm).
+  let maraWarmRT = null;
+  function* maraWarm() {
+    let ready = false;
+    renderer.setRenderTarget(rtColor); renderer.compileAsync(scene, camera).then(() => { ready = true; }, () => { ready = true; }); renderer.setRenderTarget(null);
+    prewarmFor = stageGroup; prewarmQ = quality;                         // done here (no rival is shown in a Marathon, so none is dressed)
+    const t0 = performance.now(); while (!ready && performance.now() - t0 < 1500) yield 'frame';
+    if (!maraWarmRT) maraWarmRT = new THREE.WebGLRenderTarget(64, 32, { type: rtColor.texture.type });
+    updateViewPose(1); updateCamera(1 / 60);                               // the camera where the first frame will see from
+    const kids = stageGroup.children.slice(), vis = kids.map(o => o.visible), B = Math.ceil(kids.length / 3);
+    try {
+      for (let k = 0; k < kids.length; k += B) {
+        kids.forEach((o, j) => { o.visible = vis[j] && j >= k && j < k + B; });
+        renderer.setRenderTarget(maraWarmRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
+        yield 'frame';
+      }
+    } finally { kids.forEach((o, j) => { o.visible = vis[j]; }); }
+  }
+  // the new stage is built: the car comes out on its run-in at speed, the clock still running (still under the cover: maraSwapFrame ends the swap)
   function maraPlace() {
-    loading = false;
-    mara.leg++; mara.route.push(stageIdx); mara.fork = mara.forkNext; mara.phase = 'stage'; mara.choice = -1; mara.next = -1; mara.pre = {}; mara.u = -1e9;
+    mara.leg++; mara.route.push(stageIdx); mara.fork = mara.forkNext; mara.choice = -1; mara.next = -1; mara.pre = {}; mara.u = -1e9;
     const p = sampleV(MARATHON.arriveS), v = clamp(mara.carry, MARATHON.arriveKmh[0] / 3.6, MARATHON.arriveKmh[1] / 3.6);
     car.reset(p.x, terrain.heightAt(p.x, p.z) + 0.75, p.z, p.th);
     car.vel.set(Math.sin(p.th) * v, 0, Math.cos(p.th) * v); for (const w of car.wheels) w.omega = v / CONFIG.wheels.radius;
@@ -144,7 +169,6 @@
     computeCurvature(); setupRivals(null);
     for (let k = 0; k < 24; k++) physicsStep();                           // settle the suspension at speed, still under the cover
     acc = 0;
-    mara.veilHold = 2;                                                    // two frames drawn under the cover (the first one sends the new stage to the graphics card)
   }
   function maraArrived() {
     maraVeil(false);
