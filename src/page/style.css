@@ -19,7 +19,9 @@
 }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ink); color: var(--text); font-family: var(--f-body); }
-#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none;
+  /* the canvas is a small picture (art/post-process.js): blow it up with crisp square pixels, no smoothing */
+  image-rendering: -moz-crisp-edges; image-rendering: crisp-edges; image-rendering: pixelated; }
 #flare { position: fixed; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen; transition: opacity .25s; }
 #flare i { position: absolute; left: 0; top: 0; border-radius: 50%; display: block; }
 #flare .sun { width: 260px; height: 260px; background: radial-gradient(circle, rgba(255,255,240,.95) 0%, rgba(255,240,190,.55) 18%, rgba(255,220,150,.12) 45%, rgba(255,220,150,0) 70%); }
