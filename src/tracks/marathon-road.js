@@ -42,6 +42,35 @@
     maraHit.d = Math.sqrt(best); maraHit.y = bq.y; maraHit.surface = bq.surface;
     return maraHit;
   }
+  // Scenery keep-out (tracks/scenery.js, ctxBlocked): a spot within 8.6 m of the edge of the road a Marathon car drives on (the run-in
+  // from where it arrives, the straight after the run-out, the fork) and nearer to it than to the stage road. A tree or rock there is
+  // shrunk to nothing, like one on a run-in road, so nothing solid stands close to the Marathon road. Never true on a normal stage.
+  let maraKeep = null;
+  function maraKeepOut(x, z) {
+    if (!ST.marathon) return false;
+    if (!maraKeep || maraKeep.track !== track) {
+      const lines = [], segs = [];
+      if (stageIdx !== MARATHON.first && track.lead.length) lines.push(track.lead.filter(q => q.s >= MARATHON.arriveS - 12).concat([P[0]]));
+      if (track.tail.length) lines.push([P[P.length - 1]].concat(track.tail));
+      if (track.fork) for (const b of track.fork.branches) lines.push([track.fork.at].concat(b.pts));
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const l of lines) for (let i = 0; i + 1 < l.length; i++) {
+        const a = l[i], b = l[i + 1]; segs.push([a.x, a.z, b.x - a.x, b.z - a.z]);
+        x0 = Math.min(x0, a.x, b.x); x1 = Math.max(x1, a.x, b.x); z0 = Math.min(z0, a.z, b.z); z1 = Math.max(z1, a.z, b.z);
+      }
+      const R = half + 8.6 + 1;
+      maraKeep = { track, segs, R, box: [x0 - R, x1 + R, z0 - R, z1 + R] };
+    }
+    const K = maraKeep, B = K.box;
+    if (x < B[0] || x > B[1] || z < B[2] || z > B[3]) return false;
+    let best = 1e18;
+    for (const [ax, az, dx, dz] of K.segs) {
+      const L = dx * dx + dz * dz || 1e-9, t = clamp(((x - ax) * dx + (z - az) * dz) / L, 0, 1), ex = ax + dx * t - x, ez = az + dz * t - z;
+      best = Math.min(best, ex * ex + ez * ez);
+    }
+    const d = Math.sqrt(best);
+    return d < K.R && d < terrain.distAt(x, z) - 0.5;
+  }
   // the car's world on a Marathon stage: the stage road as ever, and the Marathon-only road drives like road too (not grass)
   function maraWorld(w) {
     const stageSurface = w.surfaceAt;
