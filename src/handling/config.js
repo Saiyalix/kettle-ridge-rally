@@ -142,6 +142,7 @@ const CONFIG = {
       full: 0.2,                  // wheelspin (share of road speed, never under fullMin m/s) that counts as full wheelspin (w = 1, see car.js).
       fullMin: 2,                 //   Lower = the full drift comes with less wheelspin (less gas, higher gears)
       side: 0.85,                 // share of a tyre's side grip that full wheelspin takes away. Higher = the tail steps out harder on the gas
+      gateDeg: 4,                 // °: ...only while a key turns the car the way it slides; it fades out as the slide turns against the key (gone 4° the other way)
       front: 0.1,                 // share of that at the front wheels (all-wheel drive: front wheelspin pushes the nose wide)
       holdBase: 0.5,              // with the wheels gripping a held slide settles at this share of its full angle (slideHold); full wheelspin
                                   //   = the full angle. Lower = gas off tucks the nose in more. Per car: CONFIG.cars[].holdBase

@@ -441,7 +441,8 @@ class Car {
     const topV = A.topSpeed * SS.top * CAR.top;
     // (the push fades by the speed along the nose; the top-speed limit below uses the car's real speed, so a slide can't pass top speed)
     const vRun = vF > 0 ? speed : 0;
-    const aEng = this.drivetrain(dt, inp, throttle, vF, Math.abs(beta) / D2R, SS.trac * CAR.grip, Nf0 * Math.max(lf, 0.5), Nr0 * Math.max(lr, 0.5), rearShare, CAR);
+    // (drift memory: the loosened rear has less grip for driving too, so the gas spins it up and keeps a deliberate drift going)
+    const aEng = this.drivetrain(dt, inp, throttle, vF, Math.abs(beta) / D2R, SS.trac * CAR.grip, Nf0 * Math.max(lf, 0.5), Nr0 * Math.max(lr, 0.5) * (1 - D.looser * boost), rearShare, CAR);
     let aDrive = 0;
     if (this.gear > 0) aDrive = aEng * Math.max(0, 1 - Math.pow(Math.max(0, vF) / topV, A.topFade));
     else aDrive = -throttle * A.accel * 0.6 * Math.max(0, 1 - Math.max(0, -vF) / A.reverseTop);
@@ -467,7 +468,11 @@ class Car {
     // the drive force the rear tyres hold uses up part of their grip (friction circle), and wheelspin takes most of the rest
     // (wheelspin.side × w): a spinning tyre's grip goes into spinning, not into holding the car sideways
     const used = A.powerSlide * this.driveR * powerFade + A.brakeSlide * brake * A.brakeDecel * A.brakeRear * m + aLift * m * 0.5;   // engine braking: half of it at the rear
-    const circle = Math.sqrt(Math.max(0.04, 1 - (used / Math.max(capR, 1)) ** 2)) * (1 - WS.side * wSpin * powerFade);
+    // ...but only while a key turns the car the way it is sliding (or into a turn). Steering against the slide (catching it) or no key:
+    // the spinning tyres keep their side grip, so a countersteer or letting go always straightens the car, full gas or not (rule 1)
+    const withKey = Math.sign(sc) * (beta + clamp(this.betaRate, -3, 3) * catchNow) / D2R;
+    const spinGate = clamp(Math.abs(this.steerIn) / 0.5, 0, 1) * clamp((withKey + WS.gateDeg) / (2 * WS.gateDeg), 0, 1);
+    const circle = Math.sqrt(Math.max(0.04, 1 - (used / Math.max(capR, 1)) ** 2)) * (1 - WS.side * wSpin * powerFade * spinGate);
     // the rear's own side grip (which holds the tail) shrinks with the drive and the wheelspin: the tail swings out. Part of what they
     // take stays in the carried grip below (powerCarry), so in a power slide the tyres still pull the car round towards the nose
     capR *= circle; capRfull *= circle + (1 - circle) * A.powerCarry * loose;
@@ -639,7 +644,8 @@ class Car {
         const upAt = GB.upLight + (E.shiftUpRpm - GB.upLight) * smoothstep(clamp((this.gasAvg - 0.3) / 0.6, 0, 1));
         if (this.gear < G.length && (now > GB.upSlide || pinned || (!sliding && this.kickHold <= 0 && now > upAt))) shift(1);
         else if (this.gear > 1 && throttle > 0.9 && lifted && now < GB.kick && road(this.gear - 1) < GB.kickMax) { shift(-1); this.kickHold = GB.kickHold; }
-        else if (this.gear > 1 && now < E.shiftDownRpm && road(this.gear - 1) < E.shiftUpRpm - 400) shift(-1);
+        // down when the revs fall (the real revs, wheelspin included: a power slide keeps its gear)
+        else if (this.gear > 1 && this.rpm < E.shiftDownRpm && now < E.shiftDownRpm && road(this.gear - 1) < E.shiftUpRpm - 400) shift(-1);
       }
     }
     // --- revs from the driven wheels (wheelspin included); pulling away, the clutch lets them rise with the gas
