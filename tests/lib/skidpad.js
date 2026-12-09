@@ -35,7 +35,7 @@ module.exports = function skidpad({ mode, surface, kmh, carIndex, pct, tap = tru
   const H = 1 / CONFIG.physicsHz, inp = { throttle: 0, brake: 0, steer: 0, handbrake: false, manual: gear > 0, shiftUp: false, shiftDown: false };
   if (gear > 0) car.gear = gear;
   const target = kmh / 3.6, DEG = 180 / Math.PI;
-  const cruise = () => { inp.throttle = car.vForward < target ? 1 : 0; };
+  const cruise = () => { inp.throttle = car.speed < target ? 1 : 0; };              // holds the speed (in a slide too)
   const step = () => { car.prevPos.copy(car.pos); car.prevQ.copy(car.q); car.step(H, inp, world); };
   for (let k = 0; k < 120; k++) step();                                  // settle on the springs
   car.vel.set(0, 0, target); for (const w of car.wheels) w.omega = target / CONFIG.wheels.radius;

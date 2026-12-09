@@ -111,9 +111,9 @@ const CONFIG = {
   // Weight (body roll, dive, squat, bounce) is drawn from the real accelerations: see `body` below.
   arcade: {
     accel: 9.5,                   // m/s²: reversing push (going forwards the engine and gears decide, see power)
-    power: 0.75,                  // × the engine's real force at the wheels (arcade scale, × car accel). Higher = harder acceleration and more wheelspin
+    power: 0.85,                  // × the engine's real force at the wheels (arcade scale, × car accel). Higher = harder acceleration and more wheelspin
     topSpeed: 54,                 // m/s (≈195 km/h) on tarmac
-    topFade: 5,                   // how late the push fades towards top speed (higher = full push until closer to the top)
+    topFade: 7,                   // how late the push fades towards top speed (higher = full push until closer to the top)
     reverseTop: 11,
     brakeDecel: 15,               // m/s²
     // Keyboard steering curve: how fast the virtual steering wheel turns (full lock per second).
@@ -135,13 +135,17 @@ const CONFIG = {
     // Wheelspin (owner 2026-12-09: "drifting controlled with the amount of gas ... how much RPM ... the wheelspin it gets from those higher
     // RPMs ... depending on the gear"). The force at the driven wheels beyond what their tyres hold (surface trac × car grip × load) spins them.
     wheelspin: {
+      peak: 0.08,                 // wheelspin (share of road speed) at the tyres' limit: below it a tyre pulling along the car slips a little
       slip: 8,                    // m/s of wheelspin per 100% of drive force beyond the tyres' hold. Higher = the wheels light up more for the same gas
       up: 8,                      // 1/s: how fast wheelspin builds (wheels and engine have weight). Higher = the tail answers the gas sooner
       down: 10,                   // 1/s: how fast it dies when the push drops (lifting, the limiter). Higher = lifting re-grips sooner
-      peak: 0.12,                 // wheelspin (share of road speed) where a tyre pulls hardest; past it the spin eats side grip (a spinning
-      peakMin: 1.5,               //   tyre pulls along the car, not sideways). Lower = the tail lets go with less spin. peakMin: m/s, never less
-      front: 0.6,                 // share of that side-grip loss at the front wheels (all-wheel drive: front wheelspin pushes the nose wide)
-      push: 0.55,                 // share of the force beyond the tyres' hold that still drives the car (arcade: spinning tyres still push)
+      full: 0.2,                  // wheelspin (share of road speed, never under fullMin m/s) that counts as full wheelspin (w = 1, see car.js).
+      fullMin: 2,                 //   Lower = the full drift comes with less wheelspin (less gas, higher gears)
+      side: 0.85,                 // share of a tyre's side grip that full wheelspin takes away. Higher = the tail steps out harder on the gas
+      front: 0.1,                 // share of that at the front wheels (all-wheel drive: front wheelspin pushes the nose wide)
+      holdBase: 0.5,              // with the wheels gripping a held slide settles at this share of its full angle (slideHold); full wheelspin
+                                  //   = the full angle. Lower = gas off tucks the nose in more. Per car: CONFIG.cars[].holdBase
+      push: 0.85,                 // share of the force beyond the tyres' hold that still drives the car (arcade: spinning tyres still push)
       cut: 0.05,                  // s the limiter cuts the power when the revs reach the redline: the wheels stop spinning, the tyres bite, the revs
                                   // drop, the power comes back (the bounce). Higher = a slower, harder bounce
       shiftCut: 0.06,             // s without drive while the gearbox changes gear
@@ -150,9 +154,12 @@ const CONFIG = {
     // Automatic gearbox (the default). Manual gears are an option in the pause menu (Car.drivetrain, inp.manual).
     gearbox: {
       slideDeg: 9,                // ° of slide that counts as "in a slide": the box holds its gear (no change up mid-drift)...
-      upSlide: 7250,              // ...unless the road speed alone needs this many revs in this gear (it can't hold any more)
-      kick: 4800,                 // floored after a lift with the revs below this: change down one gear for more pull (more wheelspin)...
-      kickMax: 6400,              // ...if the lower gear's revs stay under this
+      upSlide: 7000,              // ...unless the road speed alone needs this many revs in this gear (it can't hold any more)...
+      upPinned: 6000,             // ...or the wheelspin has the revs on the limiter with the road speed alone past this (no room left to spin)
+      upLight: 5600,              // on light gas it changes up at these revs instead of shiftUpRpm (full gas), so cruising leaves room to spin
+      gasLag: 0.4,                // s: how long "the gas lately" (for upLight) takes to follow the pedal
+      kick: 4300,                 // floored after a lift with the revs below this: change down one gear for more pull (more wheelspin)...
+      kickMax: 5300,              // ...if the lower gear's revs stay under this
       kickHold: 0.8,              // s after a kick-down before it changes up again (unless the revs reach upSlide)
       kickLift: 0.25,             // s: "floored after a lift" = full gas within this long of being under half gas
     },
@@ -230,11 +237,11 @@ const CONFIG = {
     // bite = share of a car's slideBite that works here (default 1; only the Nightjar has one). 0 on grass: no deep drifts off the road
     // spin = share of wheelspin's side-grip loss that works here (default 1). Lower on grass: no deep drifts off the road
     surfaces: {
-      tarmac: { maxG: 1.6,  top: 1.0,  drag: 0.02, trac: 1.2,  rear: 1.04, peak: 6.5, slide: 16 },
-      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, trac: 0.6,  rear: 1.0,  peak: 9,   slide: 30 },
-      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, trac: 0.56, rear: 1.0,  peak: 10,  slide: 32 },
-      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, trac: 0.42, rear: 1.0,  peak: 10,  slide: 34 },
-      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  trac: 0.5,  rear: 0.85, peak: 11,  slide: 28, bite: 0, spin: 0.5 },
+      tarmac: { maxG: 1.6,  top: 1.0,  drag: 0.02, trac: 0.65,  rear: 1.04, peak: 6.5, slide: 16 },
+      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, trac: 0.35,  rear: 1.0,  peak: 9,   slide: 30 },
+      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, trac: 0.33, rear: 1.0,  peak: 10,  slide: 32 },
+      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, trac: 0.25, rear: 1.0,  peak: 10,  slide: 34 },
+      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  trac: 0.35,  rear: 0.85, peak: 11,  slide: 28, bite: 0, spin: 0.5 },
     },
   },
   // Car colours (art owns paint / stripe / skirt / number and `liveries`): paint/stripe/skirt/number = the default
@@ -273,7 +280,7 @@ const CONFIG = {
     //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; still slower than a clean line, rule 5)
     //   slideFrom / slideFull   its own speeds (m/s) where the rear's looseness fades in (here: fully loose from 54 km/h)
     { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.04, turn: 1.05, rear: 0.85, rearDrive: 1.15,
-      slideBite: 4, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 8, slideFull: 15,
+      slideBite: 4, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 8, slideFull: 15, holdBase: 0.65, spinFull: 0.12,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
         { id: 'nj-dusk',  name: 'Dusk',      design: 'dusk',    base: 0x14161c, a: 0xff8a1e, b: 0xf4f6f8, c: 0x14161c, wheel: 0xff8a1e, numBg: 0xff8a1e, numFg: 0x14161c, plate: 'NJ 09-KR', wing: 0xff8a1e, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'HALCYON'], number: '9' },
