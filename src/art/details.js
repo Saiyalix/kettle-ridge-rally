@@ -17,7 +17,7 @@
        photographers(list)   a spectator in a hi-vis bib with a big camera at the face (3D person). Extra: kid, shirt (palette number, default hi-vis).
        serviceTents(list)    a 3 x 3 m gazebo with a coloured roof and valance, back and side wall, table with tools, two chairs, tyre stack, fuel cans.
                              Extra: color (roof, default red), w (width 3 or 4.5; stretches the tent).
-       tvTowers(list)        a scaffold tower 2.6 x 2.6 m, 7 m high, ladder, platform with rail and a TV camera on a tripod. Extra: none.
+       tvTowers(list)        the timing hut: a cabin with a big window and a timer board on a 2.6 m scaffold, 2.6 x 2.6 m, 5.3 m high, stairs. Extra: none.
        portaLoos(list)       a portable toilet cabin 1.15 x 1.15 x 2.4 m, door facing local +z. Extra: color (cabin, default light blue).
        parkedCars(list)      a spectator car, 4.2 x 1.7 m. Extra: kind 'hatch' (default) | 'estate' | 'pickup', color (paint, hex; default picked from a palette by position).
        signPosts(list)       a 2.6 m post with a direction board 1.3 x 0.5 m (printed both sides), the arrow points to the RIGHT as you face the board.
@@ -141,22 +141,31 @@
   }
 
   function tvTowers(list) {
-    const m = modeller(), low = quality === 'low', S = 1.3, steel = [0.62, 0.64, 0.68], H = 7;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { m.cyl([sx * S, 0.05, sz * S], [sx * S, H, sz * S], 0.045, 0.045, 5, steel); m.box(sx * S, 0.03, sz * S, 0.3, 0.06, 0.3, [0.35, 0.36, 0.4]); }
-    const bay = 1.4;
-    for (let y = 0; y < H - 0.5; y += bay) for (let f = 0; f < 4; f++) {
+    // the stage's timing hut: a white cabin with a big window and a timer board, up on a short scaffold with stairs (+z faces the road)
+    const m = modeller(), low = quality === 'low', S = 1.3, steel = [0.62, 0.64, 0.68], H = 2.6;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { m.cyl([sx * S, 0.05, sz * S], [sx * S, H, sz * S], 0.05, 0.05, 5, steel); m.box(sx * S, 0.03, sz * S, 0.3, 0.06, 0.3, [0.35, 0.36, 0.4]); }
+    for (let f = 0; f < 4; f++) {                                                                             // cross braces
       const a = [[-S, -S], [S, -S], [S, S], [-S, S]][f], b = [[-S, -S], [S, -S], [S, S], [-S, S]][(f + 1) % 4];
-      m.cyl([a[0], y + bay, a[1]], [b[0], y + bay, b[1]], 0.025, 0.025, 4, steel, { open: true });
-      if (f !== 0) { m.cyl([a[0], y, a[1]], [b[0], y + bay, b[1]], 0.018, 0.018, 3, steel, { open: true }); if (!low) m.cyl([b[0], y, b[1]], [a[0], y + bay, a[1]], 0.018, 0.018, 3, steel, { open: true }); }
+      m.cyl([a[0], H - 0.2, a[1]], [b[0], H - 0.2, b[1]], 0.03, 0.03, 4, steel, { open: true });
+      m.cyl([a[0], 0.2, a[1]], [b[0], H - 0.25, b[1]], 0.02, 0.02, 3, steel, { open: true }); if (!low) m.cyl([b[0], 0.2, b[1]], [a[0], H - 0.25, a[1]], 0.02, 0.02, 3, steel, { open: true });
     }
-    for (let y = 0.4; y < H - 0.8; y += low ? 0.7 : 0.35) m.box(0, y, -S - 0.06, 0.5, 0.03, 0.03, steel);                // ladder on the -z face
-    for (const sx of [-0.25, 0.25]) m.box(sx, H / 2, -S - 0.06, 0.04, H - 0.5, 0.04, steel);
-    m.box(0, H - 0.5, 0, 2 * S + 0.3, 0.1, 2 * S + 0.3, [0.66, 0.5, 0.32]);                                          // platform
-    for (const [x, z, w, d] of [[0, S + 0.12, 2 * S + 0.3, 0.04], [-S - 0.12, 0, 0.04, 2 * S + 0.3], [S + 0.12, 0, 0.04, 2 * S + 0.3]]) { m.box(x, H + 0.1, z, w, 0.05, d, steel); m.box(x, H - 0.2, z, w, 0.04, d, steel); }
-    for (const [x, z] of [[-S, S], [S, S]]) m.box(x, H + 0.4, z, 0.06, 0.8, 0.06, steel);
-    for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.5; m.cyl([Math.cos(a) * 0.5, H - 0.4, Math.sin(a) * 0.5], [0, H + 0.45, 0], 0.025, 0.02, 4, [0.1, 0.1, 0.12], { open: true }); }       // tripod
-    m.box(0, H + 0.62, 0.0, 0.42, 0.34, 0.8, [0.9, 0.9, 0.92]); m.cyl([0, H + 0.64, 0.4], [0, H + 0.64, 1.0], 0.12, 0.17, 8, [0.12, 0.12, 0.14]); m.box(0, H + 0.82, -0.1, 0.26, 0.12, 0.3, [0.1, 0.1, 0.12]);
-    m.box(1.0, H + 0.55, -0.3, 0.5, 0.5, 0.45, [0.95, 0.6, 0.1]);                                                   // a flight case
+    for (let k = 0; k < 7; k++) m.box(S + 0.45, 0.2 + k * 0.36, -S + 0.3 + k * 0.32, 0.7, 0.05, 0.3, [0.5, 0.52, 0.56]);        // stairs up the side
+    m.box(S + 0.82, H / 2 + 0.4, -S + 1.2, 0.04, 0.04, 2.6, steel, { rx: -0.84 });
+    m.box(0, H + 0.06, 0, 2 * S + 0.4, 0.12, 2 * S + 0.4, [0.5, 0.52, 0.56]);                                  // deck
+    const cy = H + 0.12, ch = 2.1, wall = [0.94, 0.93, 0.88];
+    m.box(0, cy + ch / 2, -0.1, 2.5, ch, 2.3, wall);                                                         // cabin
+    m.box(0, cy + 0.08, 1.06, 2.52, 0.16, 0.04, [0.82, 0.14, 0.12]); m.box(0, cy + ch - 0.1, 1.06, 2.52, 0.2, 0.04, [0.82, 0.14, 0.12]);       // red trim bands
+    m.box(0, cy + 1.2, 1.07, 2.2, 0.85, 0.04, [0.14, 0.2, 0.28]);                                            // big window onto the road
+    for (const wx of [-0.55, 0.55]) m.box(wx, cy + 1.2, 1.09, 0.05, 0.85, 0.03, wall);
+    m.box(1.26, cy + 0.95, -0.4, 0.04, 1.75, 0.8, [0.3, 0.32, 0.36]);                                        // door (stairs side)
+    m.box(0, cy + ch + 0.06, -0.1, 2.8, 0.12, 2.6, [0.82, 0.14, 0.12]);                                        // flat roof
+    const ty = cy + ch + 0.5;                                                                                // the timer board on the roof edge: four orange digits on black
+    m.box(0, ty, 0.95, 2.1, 0.66, 0.08, [0.98, 0.8, 0.12]); m.box(0, ty, 1.0, 1.86, 0.46, 0.02, [0.06, 0.06, 0.07]);
+    for (const dx of [-0.66, -0.3, 0.3, 0.66]) m.box(dx, ty, 1.02, 0.24, 0.34, 0.01, [1, 0.5, 0.1]);
+    for (const dy of [-0.08, 0.08]) m.box(0, ty + dy, 1.02, 0.06, 0.06, 0.01, [1, 0.5, 0.1]);
+    for (const sx of [-0.8, 0.8]) m.box(sx, ty - 0.45, 0.95, 0.05, 0.3, 0.05, steel);
+    m.cyl([-1.15, cy + ch + 0.1, -1.1], [-1.15, cy + ch + 1.9, -1.1], 0.02, 0.016, 4, [0.85, 0.85, 0.88]);         // flag
+    m.quad([-1.15, cy + ch + 1.9, -1.1], [-1.15, cy + ch + 1.4, -1.1], [-0.35, cy + ch + 1.42, -1.08], [-0.35, cy + ch + 1.88, -1.08], [0.96, 0.78, 0.16], { two: true });
     return instanced(m.geo(), detailMat(), list, dPlace, { shadow: true });
   }
 

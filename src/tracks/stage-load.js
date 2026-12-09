@@ -1,11 +1,11 @@
   /* ---------- gates: start, checkpoints, finish ---------- */
-  // draws one 512 x 64 gate / barrier label at the canvas origin (the caller may translate first)
+  // draws one 512 x 64 gate / barrier label at the canvas origin (the caller may translate first): flat colour, two thin rules, heavy italic text
   function drawLabel(g, text, bg, fg, checker) {
     if (checker) { for (let x = 0; x < 32; x++) for (let y = 0; y < 4; y++) { g.fillStyle = (x + y) % 2 ? '#111' : '#f5f5f5'; g.fillRect(x * 16, y * 16, 16, 16); } }
-    else { g.fillStyle = bg; g.fillRect(0, 0, 512, 64); }
+    else { g.fillStyle = bg; g.fillRect(0, 0, 512, 64); g.fillStyle = fg; g.fillRect(0, 5, 512, 3); g.fillRect(0, 56, 512, 3); }
     if (text) {
-      g.font = '800 44px "Saira Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      if (checker) { g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(150, 6, 212, 52); }
+      g.font = 'italic 800 46px "Saira Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (checker) { g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(140, 6, 232, 52); }
       g.fillStyle = fg; g.fillText(text, 256, 34);
     }
   }
@@ -16,6 +16,7 @@
     const M = gateModel(look.kind, w, { c1: cssRGB(bg), c2: cssRGB(fg), checker, lights: look.lights });
     const body = new THREE.Mesh(M.struct, structMat()); body.castShadow = body.receiveShadow = true; g.add(body);
     g.add(new THREE.Mesh(M.beacons, beaconMat()));
+    if (M.lamps) g.add(M.lamps);                                             // the start lights (art/structures.js startLamps)
     const mat = new THREE.MeshBasicMaterial({ map: labelTexture(text, bg, fg, checker), side: THREE.FrontSide, fog: true });
     const front = new THREE.Mesh(new THREE.PlaneGeometry(M.bw, M.bh), mat); front.position.set(0, M.bannerY, M.bannerZ);
     const back = front.clone(); back.rotation.y = Math.PI; back.position.z = -M.bannerZ;
@@ -26,7 +27,7 @@
   }
 
   /* ---------- run-in / run-out props (ST.context): ROAD CLOSED barrier, signposts ----------
-     Visual only: no collision, nothing the clock or the bot can see. Placeholder look (art may restyle).
+     Visual only: no collision, nothing the clock or the bot can see.
      ST.context.signs: [{ s, side, kind: 'entry' | 'direction', lines: ['ALDERBY'], off }]   s may be < 0 or > length; names and km from docs/region.md. */
   // a signboard (blue direction board or black entry board) drawn at the canvas origin, 440 x (56 per line + 24)
   function drawBoard(g, lines, kind) {
@@ -56,12 +57,18 @@
       box(posts, F, -0.07, 0.07, 0, ph, -0.07, 0.07, col(0x6b6b70));
       plate(F, 0, 2.2 + h / 2, 0.09, w, h, { lines: sg.lines, kind: sg.kind, px: 440, py: 56 * sg.lines.length + 24 });
     }
-    // a barrier across the road end: two striped bars on two posts with a ROAD CLOSED board. facing: +1 = seen by a driver going forward (run-out), -1 = seen from the start looking back (run-in)
+    // a barrier across the road end: a red / white striped boom on a pivot post with a counterweight, resting in a fork, a ROAD CLOSED board on top.
+    // facing: +1 = seen by a driver going forward (run-out), -1 = seen from the start looking back (run-in)
     const closed = (p, facing) => {
       const hw = half + 0.9, y = Math.max(terrain.heightAt(p.x, p.z), terrain.heightAt(p.x - Math.cos(p.th) * hw, p.z + Math.sin(p.th) * hw));
-      const F = frame(p.x, y, p.z, p.th + (facing > 0 ? Math.PI : 0)), red = col('#d02a22'), white = col('#f2f2f2');
-      for (const by of [1.0, 0.62]) for (let i = 0; i < 8; i++) box(posts, F, -hw + hw * 2 * i / 8, -hw + hw * 2 * (i + 1) / 8, by - 0.12, by + 0.12, -0.05, 0.05, i % 2 ? white : red);
-      for (const px of [-hw, hw]) box(posts, F, px - 0.08, px + 0.08, 0, 1.3, -0.08, 0.08, col(0xe8e8e8));
+      const F = frame(p.x, y, p.z, p.th + (facing > 0 ? Math.PI : 0)), red = col('#d02a22'), white = col('#f2f2f2'), grey = col(0x55585e), by = 1.0, n = Math.max(6, Math.round(hw * 2 / 0.8));
+      for (let i = 0; i < n; i++) box(posts, F, -hw + hw * 2 * i / n, -hw + hw * 2 * (i + 1) / n, by - 0.08, by + 0.08, -0.08, 0.08, i % 2 ? white : red);       // the boom
+      box(posts, F, -hw - 0.17, -hw + 0.17, 0, by + 0.24, -0.17, 0.17, grey);                                    // pivot post and housing
+      box(posts, F, -hw - 0.95, -hw - 0.17, by - 0.07, by + 0.07, -0.06, 0.06, red);                              // counterweight arm and weight
+      box(posts, F, -hw - 1.15, -hw - 0.8, by - 0.32, by + 0.08, -0.15, 0.15, grey);
+      box(posts, F, hw - 0.06, hw + 0.06, 0, by - 0.08, -0.06, 0.06, white);                                     // rest post with a fork
+      for (const fz of [-0.11, 0.11]) box(posts, F, hw - 0.03, hw + 0.03, by - 0.1, by + 0.14, fz - 0.025, fz + 0.025, white);
+      for (const rx of [-0.6, 0.6]) box(posts, F, rx - 0.02, rx + 0.02, by + 0.08, 1.31, -0.02, 0.02, grey);     // the board's two rods
       plate(F, 0, 1.55, 0.07, 1.9, 0.5, { label: 'ROAD CLOSED', px: 512, py: 64 });
     };
     if (track.ends.lead && track.ends.lead.end === 'gate') closed(track.ends.lead.p, -1);

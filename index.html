@@ -5466,8 +5466,9 @@ function boot() {
   };
 
   /* ----- gates -----
-     gateModel(kind, w, opt) -> { struct, beacons, bw, bh, bannerY, bannerZ }
-       kind 'arch'  = inflatable arch (start, finish): chambered legs and beam, knuckles, sandbags, blower, guy ropes, pennants, lights
+     gateModel(kind, w, opt) -> { struct, beacons, lamps, bw, bh, bannerY, bannerZ }
+       kind 'arch'  = steel gantry (start, finish, practice sections): lattice towers with a sponsor wrap, box-truss beam, banner box, pennants, lights;
+                      at the start a light box over the road (lamps = its own mesh that counts down, see startLamps)
        kind 'truss' = aluminium truss gantry (checkpoints): box-truss columns and beam, foam pads, ballast, outriggers, spot lamps, flags
        w = distance between the two legs (the old gate width), opt.c1 / opt.c2 = main and second colour (display rgb), opt.checker, opt.lights = 'start' | 'finish' | 'cp'
        struct = lit vertex-coloured geometry, beacons = unlit bright bits (lamps, light discs). bw x bh = banner size, bannerZ = how far the banner planes stand out, glows = [[x, y, z, 0xcolour], ...] lamp positions for the night glow. */
@@ -5478,42 +5479,49 @@ function boot() {
     const stake = (x, z) => { m.cyl([x, 0.32, z], [x, -0.05, z], 0.035, 0.02, 4, [0.6, 0.6, 0.62]); };
     const pennant = (x, y, z, col, len) => { m.cyl([x, y, z], [x, y + 1.0, z], 0.013, 0.011, 4, [0.85, 0.85, 0.88], { open: true }); m.tri([x, y + 1.0, z], [x, y + 0.62, z], [x + len, y + 0.81, z + 0.02], col, { two: true }); };
     if (kind === 'arch') {
-      const seg = low ? 8 : 12, ch = 0.9, N = 6, cA = opt.checker ? [0.08, 0.08, 0.09] : c1, cB = opt.checker ? [0.96, 0.96, 0.94] : [0.96, 0.96, 0.94];
+      // late-90s steel gantry (start, finish, practice sections): two lattice towers with a sponsor wrap at the foot, a box-truss beam,
+      // a deep banner box under it; at the start a light box hangs over the road and counts down with the race (startLamps below)
+      const H = 6.4, tw = 0.36, rung = low ? 1.6 : 0.8, steel = [0.72, 0.74, 0.78], cA = opt.checker ? [0.08, 0.08, 0.09] : c1, white = [0.96, 0.96, 0.94];
+      const tube = (a, b, r) => m.cyl(a, b, r, r, 4, steel, { open: true });
       for (const sx of [-1, 1]) {
-        const x = sx * hw;
-        m.cyl([x, 0, 0], [x, 0.16, 0], 0.9, 0.86, 14, dark, {});
-        for (let k = 0; k < N; k++) {
-          const y0 = 0.16 + k * ch, col = k % 2 ? cB : cA, mid = y0 + ch / 2;
-          m.cyl([x, y0, 0], [x, mid, 0], 0.5, 0.62, seg, col, { open: true }); m.cyl([x, mid, 0], [x, y0 + ch, 0], 0.62, 0.5, seg, col, { open: true });
+        const x = sx * hw, y0 = 2.7;
+        m.box(x, 0.15, 0, 1.4, 0.3, 1.4, [0.62, 0.61, 0.58]);                                         // concrete foot
+        m.box(x, 1.5, 0, 2 * tw + 0.14, 2.4, 2 * tw + 0.14, cA);                                      // sponsor wrap: gate colour, a white band, a dark foot
+        m.box(x, 2.15, 0, 2 * tw + 0.16, 0.36, 2 * tw + 0.16, opt.checker ? [0.96, 0.78, 0.16] : white);
+        m.box(x, 0.48, 0, 2 * tw + 0.16, 0.36, 2 * tw + 0.16, [0.1, 0.1, 0.12]);
+        for (const cx of [-tw, tw]) for (const cz of [-tw, tw]) m.box(x + cx, (y0 + H) / 2, cz, 0.09, H - y0, 0.09, steel);       // corner posts above the wrap
+        const n = Math.max(1, Math.round((H - y0) / rung));
+        for (let k = 0; k <= n; k++) {
+          const y = y0 + (H - y0) * k / n, y1 = y0 + (H - y0) * (k + 1) / n;
+          for (const cz of [-tw, tw]) { tube([x - tw, y, cz], [x + tw, y, cz], 0.025); if (k < n) tube([x - tw, k % 2 ? y : y1, cz], [x + tw, k % 2 ? y1 : y, cz], 0.018); }
+          for (const cx of [-tw, tw]) { tube([x + cx, y, -tw], [x + cx, y, tw], 0.025); if (k < n && !low) tube([x + cx, k % 2 ? y1 : y, -tw], [x + cx, k % 2 ? y : y1, tw], 0.018); }
         }
-        m.sph(x, 0.16 + N * ch + 0.05, 0, 0.7, 0.62, 0.7, seg, 6, cA, {});
-        for (const sz of [-1, 1]) {                                                          // ballast bags and a stake with a guy rope
-          m.box(x - sx * 0.1, 0.16, sz * 0.95, 0.9, 0.3, 0.5, [0.2, 0.26, 0.42], { ry: sx * 0.2 }); m.box(x + sx * 0.5, 0.16, sz * 0.95, 0.6, 0.28, 0.46, [0.2, 0.26, 0.42], { ry: -sx * 0.3 });
-          const gx = x + sx * 1.9, gz = sz * 2.6; stake(gx, gz); m.cyl([gx, 0.3, gz], [x, 5.7, sz * 0.2], 0.011, 0.011, 3, [0.9, 0.88, 0.8], { open: true });
-        }
+        m.box(x, H + 0.06, 0, 2 * tw + 0.2, 0.12, 2 * tw + 0.2, steel);
       }
-      const by = 0.16 + N * ch + 0.05, nb = Math.ceil(w / ch);                                // the beam: chambers across, same fat tube
+      const yb = 5.86, yt = 6.36, nb = Math.ceil(w / rung);                                            // the beam: a box truss from tower to tower
+      for (const yy of [yb, yt]) for (const zz of [-tw, tw]) tube([-hw, yy, zz], [hw, yy, zz], 0.04);
       for (let k = 0; k < nb; k++) {
-        const x0 = -hw + w * k / nb, x1 = -hw + w * (k + 1) / nb, xm = (x0 + x1) / 2, col = k % 2 ? cB : cA;
-        m.cyl([x0, by, 0], [xm, by, 0], 0.5, 0.6, seg, col, { open: true }); m.cyl([xm, by, 0], [x1, by, 0], 0.6, 0.5, seg, col, { open: true });
+        const x0 = -hw + w * k / nb, x1 = -hw + w * (k + 1) / nb;
+        for (const zz of [-tw, tw]) { tube([x1, yb, zz], [x1, yt, zz], 0.02); tube([x0, k % 2 ? yb : yt, zz], [x1, k % 2 ? yt : yb, zz], 0.018); }
+        if (!low) tube([x0, yt, -tw], [x1, yt, tw], 0.016);
       }
-      m.box(0, 5.0, 0, bw, bh, 1.3, mulRGB(c1, 0.75));                                       // the banner box (the printed faces are drawn over it)
-      m.box(-hw - 1.7, 0.4, 0.2, 0.9, 0.6, 0.8, [0.9, 0.45, 0.1]);                                // the blower and its hose
-      m.cyl([-hw - 1.25, 0.45, 0.2], [-hw - 0.5, 0.5, 0.1], 0.14, 0.14, 8, [0.2, 0.2, 0.23], { open: true });
-      m.box(hw + 1.8, 0.2, -0.5, 1.3, 0.4, 0.7, [0.55, 0.57, 0.6]);                              // generator / cable box
-      for (let k = 0; k < 5; k++) pennant(-hw + 1.6 + (w - 3.2) * k / 4, by + 0.55, 0, k % 2 ? c2 : opt.checker ? [0.1, 0.1, 0.1] : c1, 0.55);
-      if (opt.checker) for (const sx of [-1, 1]) {                                          // chequered flags on the knuckles
-        const x = sx * hw, y = by + 0.7, fl = 0.9;
+      m.box(0, 5.0, 0, bw, bh, 0.5, mulRGB(c1, 0.75));                                                 // the banner box (the printed faces are drawn over it)
+      for (const sx of [-1, 1]) pennant(sx * hw, H + 0.12, 0, opt.checker ? [0.1, 0.1, 0.1] : c2, sx * 0.7);
+      if (opt.checker) for (const sx of [-1, 1]) {                                                    // chequered flags on the tower tops
+        const x = sx * hw - sx * 0.2, y = H + 0.12, fl = 0.9;
         m.cyl([x, y, 0], [x, y + 2.0, 0], 0.016, 0.013, 4, [0.85, 0.85, 0.88]);
         for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const x0 = x + 0.02 + fl * i / 4, y0 = y + 2.0 - 0.6 * (j + 1) / 3; m.quad([x0, y0, 0.02], [x0 + fl / 4, y0, 0.02], [x0 + fl / 4, y0 + 0.2, 0.02], [x0, y0 + 0.2, 0.02], (i + j) % 2 ? [0.96, 0.96, 0.94] : [0.08, 0.08, 0.09], { two: true }); }
-      } else for (const sx of [-1, 1]) pennant(sx * hw, by + 0.55, 0.0, c2, sx * 0.7);
-      if (opt.lights === 'start') for (const sx of [-1, 1]) {                                // countdown lights on the inner legs
-        const x = sx * (hw - 0.78);
-        m.box(x, 3.5, 0.15, 0.36, 1.1, 0.3, [0.1, 0.1, 0.12]); m.box(x, 3.5, 0.0, 0.1, 0.1, 0.1, [0.1, 0.1, 0.12]);
-        [[1, 0.1, 0.08], [1, 0.7, 0.1], [0.15, 0.9, 0.3]].forEach((c, i) => { bm.sph(x, 3.8 - i * 0.3, 0.32, 0.11, 0.11, 0.06, 8, 5, c); glows.push([x, 3.8 - i * 0.3, 0.4, i === 0 ? 0xff2a20 : i === 1 ? 0xffb020 : 0x30ff70]); });
       }
-      if (opt.lights === 'finish') for (const sx of [-1, 1]) { bm.sph(sx * (hw - 0.1), by + 0.68, 0, 0.16, 0.16, 0.16, 8, 6, [1, 0.8, 0.1]); glows.push([sx * (hw - 0.1), by + 0.68, 0, 0xffc020]); }
-      return { struct: m.geo(), beacons: bm.geo(), bw, bh, bannerY: 5.0, bannerZ: 0.66, glows };
+      let lamps = null;
+      if (opt.lights === 'start') {                                                                   // the start-light box, facing the waiting cars (-z)
+        const ly = 3.62, dk = [0.06, 0.06, 0.07];
+        m.box(0, ly, 0, 2.4, 0.78, 0.46, dk); m.box(0, ly, 0, 2.5, 0.06, 0.5, [0.85, 0.12, 0.1]);
+        for (const hx of [-0.9, 0.9]) m.box(hx, (ly + 0.39 + 5.0 - bh / 2) / 2, 0, 0.06, 5.0 - bh / 2 - ly - 0.39, 0.06, steel);
+        for (const lx of START_LAMP_X) m.box(lx, ly + 0.33, -0.36, 0.6, 0.04, 0.26, dk);                // visors
+        lamps = startLamps(ly, low);
+      }
+      for (const sx of [-1, 1]) { bm.sph(sx * hw, H + 0.3, 0, 0.16, 0.16, 0.16, 8, 6, [1, 0.8, 0.1]); glows.push([sx * hw, H + 0.3, 0, 0xffc020]); }     // amber flashers on the tower tops
+      return { struct: m.geo(), beacons: bm.geo(), lamps, bw, bh, bannerY: 5.0, bannerZ: 0.26, glows };
     }
     // aluminium truss gantry
     const H = 6.4, step = low ? 1.0 : 0.6, tr = 0.26;
@@ -5545,6 +5553,28 @@ function boot() {
     if (opt.lights === 'cp') for (const sx of [-1, 1]) { bm.sph(sx * (hw - 0.3), H + 0.33, 0.2, 0.13, 0.13, 0.13, 8, 5, [1, 0.72, 0.1]); glows.push([sx * (hw - 0.3), H + 0.33, 0.2, 0xffb020]); }
     m.box(0, 5.0, 0, bw, bh, 0.07, dark);
     return { struct: m.geo(), beacons: bm.geo(), bw, bh, bannerY: 5.0, bannerZ: 0.04, glows };
+  }
+
+  /* ----- start lights: three big lamps under the start gantry. Off in the menu, one more red for each count (3, 2, 1), all green at GO
+     and while racing. Their own small mesh; the colours are rewritten only when the step changes (drawn only, reads the countdown). */
+  const START_LAMP_X = [-0.7, 0, 0.7];
+  function startLamps(ly, low) {
+    const lm = modeller();
+    START_LAMP_X.forEach((lx, i) => lm.cyl([lx, ly, -0.24], [lx, ly, -0.29], 0.25, 0.25, low ? 8 : 12, [(i + 1) / 8, 0, 0]));       // marker colour = lamp number
+    const geo = lm.geo(), ca = geo.attributes.color, which = new Int8Array(ca.count);
+    for (let k = 0; k < ca.count; k++) which[k] = Math.round(ca.getX(k) * 8) - 1;
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }));
+    let shown = -1;
+    mesh.onBeforeRender = () => {
+      const step = state === 'menu' ? 0 : state === 'countdown' && countdown > 0.6 ? 4 - Math.ceil(countdown - 0.6) : 4;
+      if (step === shown) return; shown = step;
+      for (let k = 0; k < ca.count; k++) {
+        const c = step === 4 ? [0.3, 1, 0.42] : which[k] < step ? [1, 0.16, 0.1] : [0.24, 0.05, 0.05];
+        ca.setXYZ(k, c[0], c[1], c[2]);
+      }
+      ca.needsUpdate = true;
+    };
+    return mesh;
   }
 
   /* ----- sign boards on posts (chevrons, 100 / 50 m boards) -----
@@ -5642,7 +5672,7 @@ function boot() {
        photographers(list)   a spectator in a hi-vis bib with a big camera at the face (3D person). Extra: kid, shirt (palette number, default hi-vis).
        serviceTents(list)    a 3 x 3 m gazebo with a coloured roof and valance, back and side wall, table with tools, two chairs, tyre stack, fuel cans.
                              Extra: color (roof, default red), w (width 3 or 4.5; stretches the tent).
-       tvTowers(list)        a scaffold tower 2.6 x 2.6 m, 7 m high, ladder, platform with rail and a TV camera on a tripod. Extra: none.
+       tvTowers(list)        the timing hut: a cabin with a big window and a timer board on a 2.6 m scaffold, 2.6 x 2.6 m, 5.3 m high, stairs. Extra: none.
        portaLoos(list)       a portable toilet cabin 1.15 x 1.15 x 2.4 m, door facing local +z. Extra: color (cabin, default light blue).
        parkedCars(list)      a spectator car, 4.2 x 1.7 m. Extra: kind 'hatch' (default) | 'estate' | 'pickup', color (paint, hex; default picked from a palette by position).
        signPosts(list)       a 2.6 m post with a direction board 1.3 x 0.5 m (printed both sides), the arrow points to the RIGHT as you face the board.
@@ -5766,22 +5796,31 @@ function boot() {
   }
 
   function tvTowers(list) {
-    const m = modeller(), low = quality === 'low', S = 1.3, steel = [0.62, 0.64, 0.68], H = 7;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { m.cyl([sx * S, 0.05, sz * S], [sx * S, H, sz * S], 0.045, 0.045, 5, steel); m.box(sx * S, 0.03, sz * S, 0.3, 0.06, 0.3, [0.35, 0.36, 0.4]); }
-    const bay = 1.4;
-    for (let y = 0; y < H - 0.5; y += bay) for (let f = 0; f < 4; f++) {
+    // the stage's timing hut: a white cabin with a big window and a timer board, up on a short scaffold with stairs (+z faces the road)
+    const m = modeller(), low = quality === 'low', S = 1.3, steel = [0.62, 0.64, 0.68], H = 2.6;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { m.cyl([sx * S, 0.05, sz * S], [sx * S, H, sz * S], 0.05, 0.05, 5, steel); m.box(sx * S, 0.03, sz * S, 0.3, 0.06, 0.3, [0.35, 0.36, 0.4]); }
+    for (let f = 0; f < 4; f++) {                                                                             // cross braces
       const a = [[-S, -S], [S, -S], [S, S], [-S, S]][f], b = [[-S, -S], [S, -S], [S, S], [-S, S]][(f + 1) % 4];
-      m.cyl([a[0], y + bay, a[1]], [b[0], y + bay, b[1]], 0.025, 0.025, 4, steel, { open: true });
-      if (f !== 0) { m.cyl([a[0], y, a[1]], [b[0], y + bay, b[1]], 0.018, 0.018, 3, steel, { open: true }); if (!low) m.cyl([b[0], y, b[1]], [a[0], y + bay, a[1]], 0.018, 0.018, 3, steel, { open: true }); }
+      m.cyl([a[0], H - 0.2, a[1]], [b[0], H - 0.2, b[1]], 0.03, 0.03, 4, steel, { open: true });
+      m.cyl([a[0], 0.2, a[1]], [b[0], H - 0.25, b[1]], 0.02, 0.02, 3, steel, { open: true }); if (!low) m.cyl([b[0], 0.2, b[1]], [a[0], H - 0.25, a[1]], 0.02, 0.02, 3, steel, { open: true });
     }
-    for (let y = 0.4; y < H - 0.8; y += low ? 0.7 : 0.35) m.box(0, y, -S - 0.06, 0.5, 0.03, 0.03, steel);                // ladder on the -z face
-    for (const sx of [-0.25, 0.25]) m.box(sx, H / 2, -S - 0.06, 0.04, H - 0.5, 0.04, steel);
-    m.box(0, H - 0.5, 0, 2 * S + 0.3, 0.1, 2 * S + 0.3, [0.66, 0.5, 0.32]);                                          // platform
-    for (const [x, z, w, d] of [[0, S + 0.12, 2 * S + 0.3, 0.04], [-S - 0.12, 0, 0.04, 2 * S + 0.3], [S + 0.12, 0, 0.04, 2 * S + 0.3]]) { m.box(x, H + 0.1, z, w, 0.05, d, steel); m.box(x, H - 0.2, z, w, 0.04, d, steel); }
-    for (const [x, z] of [[-S, S], [S, S]]) m.box(x, H + 0.4, z, 0.06, 0.8, 0.06, steel);
-    for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.5; m.cyl([Math.cos(a) * 0.5, H - 0.4, Math.sin(a) * 0.5], [0, H + 0.45, 0], 0.025, 0.02, 4, [0.1, 0.1, 0.12], { open: true }); }       // tripod
-    m.box(0, H + 0.62, 0.0, 0.42, 0.34, 0.8, [0.9, 0.9, 0.92]); m.cyl([0, H + 0.64, 0.4], [0, H + 0.64, 1.0], 0.12, 0.17, 8, [0.12, 0.12, 0.14]); m.box(0, H + 0.82, -0.1, 0.26, 0.12, 0.3, [0.1, 0.1, 0.12]);
-    m.box(1.0, H + 0.55, -0.3, 0.5, 0.5, 0.45, [0.95, 0.6, 0.1]);                                                   // a flight case
+    for (let k = 0; k < 7; k++) m.box(S + 0.45, 0.2 + k * 0.36, -S + 0.3 + k * 0.32, 0.7, 0.05, 0.3, [0.5, 0.52, 0.56]);        // stairs up the side
+    m.box(S + 0.82, H / 2 + 0.4, -S + 1.2, 0.04, 0.04, 2.6, steel, { rx: -0.84 });
+    m.box(0, H + 0.06, 0, 2 * S + 0.4, 0.12, 2 * S + 0.4, [0.5, 0.52, 0.56]);                                  // deck
+    const cy = H + 0.12, ch = 2.1, wall = [0.94, 0.93, 0.88];
+    m.box(0, cy + ch / 2, -0.1, 2.5, ch, 2.3, wall);                                                         // cabin
+    m.box(0, cy + 0.08, 1.06, 2.52, 0.16, 0.04, [0.82, 0.14, 0.12]); m.box(0, cy + ch - 0.1, 1.06, 2.52, 0.2, 0.04, [0.82, 0.14, 0.12]);       // red trim bands
+    m.box(0, cy + 1.2, 1.07, 2.2, 0.85, 0.04, [0.14, 0.2, 0.28]);                                            // big window onto the road
+    for (const wx of [-0.55, 0.55]) m.box(wx, cy + 1.2, 1.09, 0.05, 0.85, 0.03, wall);
+    m.box(1.26, cy + 0.95, -0.4, 0.04, 1.75, 0.8, [0.3, 0.32, 0.36]);                                        // door (stairs side)
+    m.box(0, cy + ch + 0.06, -0.1, 2.8, 0.12, 2.6, [0.82, 0.14, 0.12]);                                        // flat roof
+    const ty = cy + ch + 0.5;                                                                                // the timer board on the roof edge: four orange digits on black
+    m.box(0, ty, 0.95, 2.1, 0.66, 0.08, [0.98, 0.8, 0.12]); m.box(0, ty, 1.0, 1.86, 0.46, 0.02, [0.06, 0.06, 0.07]);
+    for (const dx of [-0.66, -0.3, 0.3, 0.66]) m.box(dx, ty, 1.02, 0.24, 0.34, 0.01, [1, 0.5, 0.1]);
+    for (const dy of [-0.08, 0.08]) m.box(0, ty + dy, 1.02, 0.06, 0.06, 0.01, [1, 0.5, 0.1]);
+    for (const sx of [-0.8, 0.8]) m.box(sx, ty - 0.45, 0.95, 0.05, 0.3, 0.05, steel);
+    m.cyl([-1.15, cy + ch + 0.1, -1.1], [-1.15, cy + ch + 1.9, -1.1], 0.02, 0.016, 4, [0.85, 0.85, 0.88]);         // flag
+    m.quad([-1.15, cy + ch + 1.9, -1.1], [-1.15, cy + ch + 1.4, -1.1], [-0.35, cy + ch + 1.42, -1.08], [-0.35, cy + ch + 1.88, -1.08], [0.96, 0.78, 0.16], { two: true });
     return instanced(m.geo(), detailMat(), list, dPlace, { shadow: true });
   }
 
@@ -6863,13 +6902,28 @@ function boot() {
   }
 
   /* ---------- trackside: spectators behind tape and sponsor boards (all brands invented) ---------- */
-  const SPONSORS = [['ROTOR OIL', '#d32f2f', '#ffffff'], ['KAISER TYRES', '#ffd600', '#111111'], ['NOVA FUEL', '#1565c0', '#ffffff'], ['GRIPMAX', '#111111', '#ffd600'],
-    ['SOLARIS', '#ef6c00', '#ffffff'], ['TURBO COLA', '#c62828', '#ffe082'], ['VELOCE', '#2e7d32', '#ffffff'], ['ZENITH WATCHES', '#283593', '#ffd54f']];
+  // the same made-up companies that sponsor the cars (art/car-livery.js); each board: flat colour, two rules, a simple badge, heavy italic name
+  const SPONSORS = [['ROTOR OIL', '#d32f2f', '#ffffff', 'disc'], ['TAMARACK TYRES', '#ffd600', '#111111', 'tread'], ['HALCYON FILM', '#1565c0', '#ffffff', 'sun'], ['AUROC PLUGS', '#111111', '#ffd600', 'bolt'],
+    ['KETTLE CO-OP', '#ef6c00', '#ffffff', 'ring'], ['RIDGE COLA', '#c62828', '#ffe082', 'diamond'], ['NORTHGATE RADIO', '#2e7d32', '#ffffff', 'bars'], ['BRINDLE BANK', '#283593', '#ffd54f', 'chevron']];
+  function sponsorBadge(g, kind, x, y, r, fg, bg) {
+    g.fillStyle = fg; g.strokeStyle = fg; g.lineWidth = r * 0.28; g.beginPath();
+    if (kind === 'disc') { g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = bg; g.beginPath(); g.arc(x, y, r * 0.45, 0, 7); g.fill(); }
+    else if (kind === 'tread') { for (let i = -2; i <= 2; i++) g.fillRect(x + i * r * 0.42 - r * 0.12, y - r, r * 0.24, r * 2); }
+    else if (kind === 'sun') { g.arc(x, y, r * 0.55, 0, 7); g.fill(); for (let a = 0; a < 8; a++) { g.save(); g.translate(x, y); g.rotate(a * Math.PI / 4); g.fillRect(r * 0.7, -r * 0.1, r * 0.3, r * 0.2); g.restore(); } }
+    else if (kind === 'bolt') { g.moveTo(x + r * 0.3, y - r); g.lineTo(x - r * 0.5, y + r * 0.1); g.lineTo(x, y + r * 0.1); g.lineTo(x - r * 0.3, y + r); g.lineTo(x + r * 0.5, y - r * 0.1); g.lineTo(x, y - r * 0.1); g.closePath(); g.fill(); }
+    else if (kind === 'ring') { g.arc(x, y, r * 0.8, 0, 7); g.stroke(); g.fillRect(x - r * 0.2, y - r * 0.2, r * 0.4, r * 0.4); }
+    else if (kind === 'diamond') { g.moveTo(x, y - r); g.lineTo(x + r * 0.8, y); g.lineTo(x, y + r); g.lineTo(x - r * 0.8, y); g.closePath(); g.fill(); }
+    else if (kind === 'bars') { for (let i = 0; i < 3; i++) g.fillRect(x - r + i * r * 0.75, y + r - r * (0.8 + i * 0.6), r * 0.5, r * (0.8 + i * 0.6)); }
+    else { for (const dx of [-0.45, 0.25]) { g.beginPath(); g.moveTo(x + (dx - 0.3) * r, y - r * 0.8); g.lineTo(x + (dx + 0.3) * r, y); g.lineTo(x + (dx - 0.3) * r, y + r * 0.8); g.lineTo(x + (dx - 0.05) * r, y + r * 0.8); g.lineTo(x + (dx + 0.55) * r, y); g.lineTo(x + (dx - 0.05) * r, y - r * 0.8); g.closePath(); g.fill(); } }
+  }
   let sponsorMats = null;
   function getSponsorMats() {
-    if (!sponsorMats) sponsorMats = SPONSORS.map(([txt, bg, fg]) => lit({ map: canvasTex(512, 96, (g, w, h) => {
+    if (!sponsorMats) sponsorMats = SPONSORS.map(([txt, bg, fg, badge]) => lit({ map: canvasTex(512, 96, (g, w, h) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.fillRect(0, 6, w, 4); g.fillRect(0, h - 10, w, 4);
-      g.font = 'italic 900 58px "Arial Black", "Saira Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(txt, w / 2, h / 2 + 2);
+      sponsorBadge(g, badge, 58, h / 2, 26, fg, bg);
+      g.font = 'italic 900 58px "Arial Black", "Saira Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
+      const tw = g.measureText(txt).width, room = w - 130, k = Math.min(1, room / tw);
+      g.save(); g.translate(104 + room / 2, h / 2 + 2); g.scale(k, 1); g.fillText(txt, 0, 0); g.restore();
     }) }));
     for (const m of sponsorMats) { m.userData.keep = true; m.map.userData.keep = true; }     // cached for every stage: the stage dispose leaves them
     return sponsorMats;
@@ -8100,19 +8154,19 @@ function boot() {
     for (const g of groups) spectatorGroup(g, { tag: g.tag, n: g.n, width: 5 });
     if (night) {                                                            // lit tents and towers: warm glows (night.js)
       for (const t of L.tents) glowSpots.push({ x: t.x, y: t.y + 2.9, z: t.z, c: 0xffd9a0, size: 2.2 });
-      for (const t of L.towers) glowSpots.push({ x: t.x, y: t.y + 7.8, z: t.z, c: 0xfff2d0, size: 2.4 });
+      for (const t of L.towers) glowSpots.push({ x: t.x, y: t.y + 4.0, z: t.z, c: 0xfff2d0, size: 2.4 });          // the timing hut's window (art/details.js tvTowers)
       for (const m of L.marshals) glowSpots.push({ x: m.x, y: m.y + 2.4, z: m.z, c: 0xff9a40, size: 0.5 });
     }
     return L;
   }
   /* ---------- gates: start, checkpoints, finish ---------- */
-  // draws one 512 x 64 gate / barrier label at the canvas origin (the caller may translate first)
+  // draws one 512 x 64 gate / barrier label at the canvas origin (the caller may translate first): flat colour, two thin rules, heavy italic text
   function drawLabel(g, text, bg, fg, checker) {
     if (checker) { for (let x = 0; x < 32; x++) for (let y = 0; y < 4; y++) { g.fillStyle = (x + y) % 2 ? '#111' : '#f5f5f5'; g.fillRect(x * 16, y * 16, 16, 16); } }
-    else { g.fillStyle = bg; g.fillRect(0, 0, 512, 64); }
+    else { g.fillStyle = bg; g.fillRect(0, 0, 512, 64); g.fillStyle = fg; g.fillRect(0, 5, 512, 3); g.fillRect(0, 56, 512, 3); }
     if (text) {
-      g.font = '800 44px "Saira Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      if (checker) { g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(150, 6, 212, 52); }
+      g.font = 'italic 800 46px "Saira Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      if (checker) { g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(140, 6, 232, 52); }
       g.fillStyle = fg; g.fillText(text, 256, 34);
     }
   }
@@ -8123,6 +8177,7 @@ function boot() {
     const M = gateModel(look.kind, w, { c1: cssRGB(bg), c2: cssRGB(fg), checker, lights: look.lights });
     const body = new THREE.Mesh(M.struct, structMat()); body.castShadow = body.receiveShadow = true; g.add(body);
     g.add(new THREE.Mesh(M.beacons, beaconMat()));
+    if (M.lamps) g.add(M.lamps);                                             // the start lights (art/structures.js startLamps)
     const mat = new THREE.MeshBasicMaterial({ map: labelTexture(text, bg, fg, checker), side: THREE.FrontSide, fog: true });
     const front = new THREE.Mesh(new THREE.PlaneGeometry(M.bw, M.bh), mat); front.position.set(0, M.bannerY, M.bannerZ);
     const back = front.clone(); back.rotation.y = Math.PI; back.position.z = -M.bannerZ;
@@ -8133,7 +8188,7 @@ function boot() {
   }
 
   /* ---------- run-in / run-out props (ST.context): ROAD CLOSED barrier, signposts ----------
-     Visual only: no collision, nothing the clock or the bot can see. Placeholder look (art may restyle).
+     Visual only: no collision, nothing the clock or the bot can see.
      ST.context.signs: [{ s, side, kind: 'entry' | 'direction', lines: ['ALDERBY'], off }]   s may be < 0 or > length; names and km from docs/region.md. */
   // a signboard (blue direction board or black entry board) drawn at the canvas origin, 440 x (56 per line + 24)
   function drawBoard(g, lines, kind) {
@@ -8163,12 +8218,18 @@ function boot() {
       box(posts, F, -0.07, 0.07, 0, ph, -0.07, 0.07, col(0x6b6b70));
       plate(F, 0, 2.2 + h / 2, 0.09, w, h, { lines: sg.lines, kind: sg.kind, px: 440, py: 56 * sg.lines.length + 24 });
     }
-    // a barrier across the road end: two striped bars on two posts with a ROAD CLOSED board. facing: +1 = seen by a driver going forward (run-out), -1 = seen from the start looking back (run-in)
+    // a barrier across the road end: a red / white striped boom on a pivot post with a counterweight, resting in a fork, a ROAD CLOSED board on top.
+    // facing: +1 = seen by a driver going forward (run-out), -1 = seen from the start looking back (run-in)
     const closed = (p, facing) => {
       const hw = half + 0.9, y = Math.max(terrain.heightAt(p.x, p.z), terrain.heightAt(p.x - Math.cos(p.th) * hw, p.z + Math.sin(p.th) * hw));
-      const F = frame(p.x, y, p.z, p.th + (facing > 0 ? Math.PI : 0)), red = col('#d02a22'), white = col('#f2f2f2');
-      for (const by of [1.0, 0.62]) for (let i = 0; i < 8; i++) box(posts, F, -hw + hw * 2 * i / 8, -hw + hw * 2 * (i + 1) / 8, by - 0.12, by + 0.12, -0.05, 0.05, i % 2 ? white : red);
-      for (const px of [-hw, hw]) box(posts, F, px - 0.08, px + 0.08, 0, 1.3, -0.08, 0.08, col(0xe8e8e8));
+      const F = frame(p.x, y, p.z, p.th + (facing > 0 ? Math.PI : 0)), red = col('#d02a22'), white = col('#f2f2f2'), grey = col(0x55585e), by = 1.0, n = Math.max(6, Math.round(hw * 2 / 0.8));
+      for (let i = 0; i < n; i++) box(posts, F, -hw + hw * 2 * i / n, -hw + hw * 2 * (i + 1) / n, by - 0.08, by + 0.08, -0.08, 0.08, i % 2 ? white : red);       // the boom
+      box(posts, F, -hw - 0.17, -hw + 0.17, 0, by + 0.24, -0.17, 0.17, grey);                                    // pivot post and housing
+      box(posts, F, -hw - 0.95, -hw - 0.17, by - 0.07, by + 0.07, -0.06, 0.06, red);                              // counterweight arm and weight
+      box(posts, F, -hw - 1.15, -hw - 0.8, by - 0.32, by + 0.08, -0.15, 0.15, grey);
+      box(posts, F, hw - 0.06, hw + 0.06, 0, by - 0.08, -0.06, 0.06, white);                                     // rest post with a fork
+      for (const fz of [-0.11, 0.11]) box(posts, F, hw - 0.03, hw + 0.03, by - 0.1, by + 0.14, fz - 0.025, fz + 0.025, white);
+      for (const rx of [-0.6, 0.6]) box(posts, F, rx - 0.02, rx + 0.02, by + 0.08, 1.31, -0.02, 0.02, grey);     // the board's two rods
       plate(F, 0, 1.55, 0.07, 1.9, 0.5, { label: 'ROAD CLOSED', px: 512, py: 64 });
     };
     if (track.ends.lead && track.ends.lead.end === 'gate') closed(track.ends.lead.p, -1);

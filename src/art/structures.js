@@ -22,8 +22,9 @@
   };
 
   /* ----- gates -----
-     gateModel(kind, w, opt) -> { struct, beacons, bw, bh, bannerY, bannerZ }
-       kind 'arch'  = inflatable arch (start, finish): chambered legs and beam, knuckles, sandbags, blower, guy ropes, pennants, lights
+     gateModel(kind, w, opt) -> { struct, beacons, lamps, bw, bh, bannerY, bannerZ }
+       kind 'arch'  = steel gantry (start, finish, practice sections): lattice towers with a sponsor wrap, box-truss beam, banner box, pennants, lights;
+                      at the start a light box over the road (lamps = its own mesh that counts down, see startLamps)
        kind 'truss' = aluminium truss gantry (checkpoints): box-truss columns and beam, foam pads, ballast, outriggers, spot lamps, flags
        w = distance between the two legs (the old gate width), opt.c1 / opt.c2 = main and second colour (display rgb), opt.checker, opt.lights = 'start' | 'finish' | 'cp'
        struct = lit vertex-coloured geometry, beacons = unlit bright bits (lamps, light discs). bw x bh = banner size, bannerZ = how far the banner planes stand out, glows = [[x, y, z, 0xcolour], ...] lamp positions for the night glow. */
@@ -34,42 +35,49 @@
     const stake = (x, z) => { m.cyl([x, 0.32, z], [x, -0.05, z], 0.035, 0.02, 4, [0.6, 0.6, 0.62]); };
     const pennant = (x, y, z, col, len) => { m.cyl([x, y, z], [x, y + 1.0, z], 0.013, 0.011, 4, [0.85, 0.85, 0.88], { open: true }); m.tri([x, y + 1.0, z], [x, y + 0.62, z], [x + len, y + 0.81, z + 0.02], col, { two: true }); };
     if (kind === 'arch') {
-      const seg = low ? 8 : 12, ch = 0.9, N = 6, cA = opt.checker ? [0.08, 0.08, 0.09] : c1, cB = opt.checker ? [0.96, 0.96, 0.94] : [0.96, 0.96, 0.94];
+      // late-90s steel gantry (start, finish, practice sections): two lattice towers with a sponsor wrap at the foot, a box-truss beam,
+      // a deep banner box under it; at the start a light box hangs over the road and counts down with the race (startLamps below)
+      const H = 6.4, tw = 0.36, rung = low ? 1.6 : 0.8, steel = [0.72, 0.74, 0.78], cA = opt.checker ? [0.08, 0.08, 0.09] : c1, white = [0.96, 0.96, 0.94];
+      const tube = (a, b, r) => m.cyl(a, b, r, r, 4, steel, { open: true });
       for (const sx of [-1, 1]) {
-        const x = sx * hw;
-        m.cyl([x, 0, 0], [x, 0.16, 0], 0.9, 0.86, 14, dark, {});
-        for (let k = 0; k < N; k++) {
-          const y0 = 0.16 + k * ch, col = k % 2 ? cB : cA, mid = y0 + ch / 2;
-          m.cyl([x, y0, 0], [x, mid, 0], 0.5, 0.62, seg, col, { open: true }); m.cyl([x, mid, 0], [x, y0 + ch, 0], 0.62, 0.5, seg, col, { open: true });
+        const x = sx * hw, y0 = 2.7;
+        m.box(x, 0.15, 0, 1.4, 0.3, 1.4, [0.62, 0.61, 0.58]);                                         // concrete foot
+        m.box(x, 1.5, 0, 2 * tw + 0.14, 2.4, 2 * tw + 0.14, cA);                                      // sponsor wrap: gate colour, a white band, a dark foot
+        m.box(x, 2.15, 0, 2 * tw + 0.16, 0.36, 2 * tw + 0.16, opt.checker ? [0.96, 0.78, 0.16] : white);
+        m.box(x, 0.48, 0, 2 * tw + 0.16, 0.36, 2 * tw + 0.16, [0.1, 0.1, 0.12]);
+        for (const cx of [-tw, tw]) for (const cz of [-tw, tw]) m.box(x + cx, (y0 + H) / 2, cz, 0.09, H - y0, 0.09, steel);       // corner posts above the wrap
+        const n = Math.max(1, Math.round((H - y0) / rung));
+        for (let k = 0; k <= n; k++) {
+          const y = y0 + (H - y0) * k / n, y1 = y0 + (H - y0) * (k + 1) / n;
+          for (const cz of [-tw, tw]) { tube([x - tw, y, cz], [x + tw, y, cz], 0.025); if (k < n) tube([x - tw, k % 2 ? y : y1, cz], [x + tw, k % 2 ? y1 : y, cz], 0.018); }
+          for (const cx of [-tw, tw]) { tube([x + cx, y, -tw], [x + cx, y, tw], 0.025); if (k < n && !low) tube([x + cx, k % 2 ? y1 : y, -tw], [x + cx, k % 2 ? y : y1, tw], 0.018); }
         }
-        m.sph(x, 0.16 + N * ch + 0.05, 0, 0.7, 0.62, 0.7, seg, 6, cA, {});
-        for (const sz of [-1, 1]) {                                                          // ballast bags and a stake with a guy rope
-          m.box(x - sx * 0.1, 0.16, sz * 0.95, 0.9, 0.3, 0.5, [0.2, 0.26, 0.42], { ry: sx * 0.2 }); m.box(x + sx * 0.5, 0.16, sz * 0.95, 0.6, 0.28, 0.46, [0.2, 0.26, 0.42], { ry: -sx * 0.3 });
-          const gx = x + sx * 1.9, gz = sz * 2.6; stake(gx, gz); m.cyl([gx, 0.3, gz], [x, 5.7, sz * 0.2], 0.011, 0.011, 3, [0.9, 0.88, 0.8], { open: true });
-        }
+        m.box(x, H + 0.06, 0, 2 * tw + 0.2, 0.12, 2 * tw + 0.2, steel);
       }
-      const by = 0.16 + N * ch + 0.05, nb = Math.ceil(w / ch);                                // the beam: chambers across, same fat tube
+      const yb = 5.86, yt = 6.36, nb = Math.ceil(w / rung);                                            // the beam: a box truss from tower to tower
+      for (const yy of [yb, yt]) for (const zz of [-tw, tw]) tube([-hw, yy, zz], [hw, yy, zz], 0.04);
       for (let k = 0; k < nb; k++) {
-        const x0 = -hw + w * k / nb, x1 = -hw + w * (k + 1) / nb, xm = (x0 + x1) / 2, col = k % 2 ? cB : cA;
-        m.cyl([x0, by, 0], [xm, by, 0], 0.5, 0.6, seg, col, { open: true }); m.cyl([xm, by, 0], [x1, by, 0], 0.6, 0.5, seg, col, { open: true });
+        const x0 = -hw + w * k / nb, x1 = -hw + w * (k + 1) / nb;
+        for (const zz of [-tw, tw]) { tube([x1, yb, zz], [x1, yt, zz], 0.02); tube([x0, k % 2 ? yb : yt, zz], [x1, k % 2 ? yt : yb, zz], 0.018); }
+        if (!low) tube([x0, yt, -tw], [x1, yt, tw], 0.016);
       }
-      m.box(0, 5.0, 0, bw, bh, 1.3, mulRGB(c1, 0.75));                                       // the banner box (the printed faces are drawn over it)
-      m.box(-hw - 1.7, 0.4, 0.2, 0.9, 0.6, 0.8, [0.9, 0.45, 0.1]);                                // the blower and its hose
-      m.cyl([-hw - 1.25, 0.45, 0.2], [-hw - 0.5, 0.5, 0.1], 0.14, 0.14, 8, [0.2, 0.2, 0.23], { open: true });
-      m.box(hw + 1.8, 0.2, -0.5, 1.3, 0.4, 0.7, [0.55, 0.57, 0.6]);                              // generator / cable box
-      for (let k = 0; k < 5; k++) pennant(-hw + 1.6 + (w - 3.2) * k / 4, by + 0.55, 0, k % 2 ? c2 : opt.checker ? [0.1, 0.1, 0.1] : c1, 0.55);
-      if (opt.checker) for (const sx of [-1, 1]) {                                          // chequered flags on the knuckles
-        const x = sx * hw, y = by + 0.7, fl = 0.9;
+      m.box(0, 5.0, 0, bw, bh, 0.5, mulRGB(c1, 0.75));                                                 // the banner box (the printed faces are drawn over it)
+      for (const sx of [-1, 1]) pennant(sx * hw, H + 0.12, 0, opt.checker ? [0.1, 0.1, 0.1] : c2, sx * 0.7);
+      if (opt.checker) for (const sx of [-1, 1]) {                                                    // chequered flags on the tower tops
+        const x = sx * hw - sx * 0.2, y = H + 0.12, fl = 0.9;
         m.cyl([x, y, 0], [x, y + 2.0, 0], 0.016, 0.013, 4, [0.85, 0.85, 0.88]);
         for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) { const x0 = x + 0.02 + fl * i / 4, y0 = y + 2.0 - 0.6 * (j + 1) / 3; m.quad([x0, y0, 0.02], [x0 + fl / 4, y0, 0.02], [x0 + fl / 4, y0 + 0.2, 0.02], [x0, y0 + 0.2, 0.02], (i + j) % 2 ? [0.96, 0.96, 0.94] : [0.08, 0.08, 0.09], { two: true }); }
-      } else for (const sx of [-1, 1]) pennant(sx * hw, by + 0.55, 0.0, c2, sx * 0.7);
-      if (opt.lights === 'start') for (const sx of [-1, 1]) {                                // countdown lights on the inner legs
-        const x = sx * (hw - 0.78);
-        m.box(x, 3.5, 0.15, 0.36, 1.1, 0.3, [0.1, 0.1, 0.12]); m.box(x, 3.5, 0.0, 0.1, 0.1, 0.1, [0.1, 0.1, 0.12]);
-        [[1, 0.1, 0.08], [1, 0.7, 0.1], [0.15, 0.9, 0.3]].forEach((c, i) => { bm.sph(x, 3.8 - i * 0.3, 0.32, 0.11, 0.11, 0.06, 8, 5, c); glows.push([x, 3.8 - i * 0.3, 0.4, i === 0 ? 0xff2a20 : i === 1 ? 0xffb020 : 0x30ff70]); });
       }
-      if (opt.lights === 'finish') for (const sx of [-1, 1]) { bm.sph(sx * (hw - 0.1), by + 0.68, 0, 0.16, 0.16, 0.16, 8, 6, [1, 0.8, 0.1]); glows.push([sx * (hw - 0.1), by + 0.68, 0, 0xffc020]); }
-      return { struct: m.geo(), beacons: bm.geo(), bw, bh, bannerY: 5.0, bannerZ: 0.66, glows };
+      let lamps = null;
+      if (opt.lights === 'start') {                                                                   // the start-light box, facing the waiting cars (-z)
+        const ly = 3.62, dk = [0.06, 0.06, 0.07];
+        m.box(0, ly, 0, 2.4, 0.78, 0.46, dk); m.box(0, ly, 0, 2.5, 0.06, 0.5, [0.85, 0.12, 0.1]);
+        for (const hx of [-0.9, 0.9]) m.box(hx, (ly + 0.39 + 5.0 - bh / 2) / 2, 0, 0.06, 5.0 - bh / 2 - ly - 0.39, 0.06, steel);
+        for (const lx of START_LAMP_X) m.box(lx, ly + 0.33, -0.36, 0.6, 0.04, 0.26, dk);                // visors
+        lamps = startLamps(ly, low);
+      }
+      for (const sx of [-1, 1]) { bm.sph(sx * hw, H + 0.3, 0, 0.16, 0.16, 0.16, 8, 6, [1, 0.8, 0.1]); glows.push([sx * hw, H + 0.3, 0, 0xffc020]); }     // amber flashers on the tower tops
+      return { struct: m.geo(), beacons: bm.geo(), lamps, bw, bh, bannerY: 5.0, bannerZ: 0.26, glows };
     }
     // aluminium truss gantry
     const H = 6.4, step = low ? 1.0 : 0.6, tr = 0.26;
@@ -101,6 +109,28 @@
     if (opt.lights === 'cp') for (const sx of [-1, 1]) { bm.sph(sx * (hw - 0.3), H + 0.33, 0.2, 0.13, 0.13, 0.13, 8, 5, [1, 0.72, 0.1]); glows.push([sx * (hw - 0.3), H + 0.33, 0.2, 0xffb020]); }
     m.box(0, 5.0, 0, bw, bh, 0.07, dark);
     return { struct: m.geo(), beacons: bm.geo(), bw, bh, bannerY: 5.0, bannerZ: 0.04, glows };
+  }
+
+  /* ----- start lights: three big lamps under the start gantry. Off in the menu, one more red for each count (3, 2, 1), all green at GO
+     and while racing. Their own small mesh; the colours are rewritten only when the step changes (drawn only, reads the countdown). */
+  const START_LAMP_X = [-0.7, 0, 0.7];
+  function startLamps(ly, low) {
+    const lm = modeller();
+    START_LAMP_X.forEach((lx, i) => lm.cyl([lx, ly, -0.24], [lx, ly, -0.29], 0.25, 0.25, low ? 8 : 12, [(i + 1) / 8, 0, 0]));       // marker colour = lamp number
+    const geo = lm.geo(), ca = geo.attributes.color, which = new Int8Array(ca.count);
+    for (let k = 0; k < ca.count; k++) which[k] = Math.round(ca.getX(k) * 8) - 1;
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }));
+    let shown = -1;
+    mesh.onBeforeRender = () => {
+      const step = state === 'menu' ? 0 : state === 'countdown' && countdown > 0.6 ? 4 - Math.ceil(countdown - 0.6) : 4;
+      if (step === shown) return; shown = step;
+      for (let k = 0; k < ca.count; k++) {
+        const c = step === 4 ? [0.3, 1, 0.42] : which[k] < step ? [1, 0.16, 0.1] : [0.24, 0.05, 0.05];
+        ca.setXYZ(k, c[0], c[1], c[2]);
+      }
+      ca.needsUpdate = true;
+    };
+    return mesh;
   }
 
   /* ----- sign boards on posts (chevrons, 100 / 50 m boards) -----
