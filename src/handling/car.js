@@ -37,7 +37,7 @@ class Car {
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
     this.beta = 0; this.grounded = 1; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.kickS = 9;
     // drivetrain (Car.drivetrain): wheelspin of the rear / front wheels (m/s), limiter cut and kick-down timers, time since the gas was last under half
-    this.spinR = 0; this.spinF = 0; this.cutS = 0; this.revCut = false; this.kickHold = 0; this.liftS = 9; this.driveR = 0; this.gasAvg = 0;
+    this.spinR = 0; this.spinF = 0; this.cutS = 0; this.revCut = false; this.kickHold = 0; this.liftS = 9; this.offS = 0; this.offWas = 0; this.driveR = 0; this.gasAvg = 0;
     this.lastVel = new THREE.Vector3(); this.vis = { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false };   // visual body attitude
     this.dbg = { gripUse: 0, traction: 1, yawT: 0, yawNow: 0, drift: false };
     this.prevPos = new THREE.Vector3(); this.prevQ = new THREE.Quaternion();      // for smooth rendering between physics steps
@@ -51,7 +51,7 @@ class Car {
     this.gear = 1; this.steer = 0; this.shiftTimer = 0; this.brakeIn = 0;
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
     this.beta = 0; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.kickS = 9;
-    this.spinR = 0; this.spinF = 0; this.cutS = 0; this.revCut = false; this.kickHold = 0; this.liftS = 9; this.driveR = 0; this.gasAvg = 0; this.rpm = CONFIG.engine.idleRpm;
+    this.spinR = 0; this.spinF = 0; this.cutS = 0; this.revCut = false; this.kickHold = 0; this.liftS = 9; this.offS = 0; this.offWas = 0; this.driveR = 0; this.gasAvg = 0; this.rpm = CONFIG.engine.idleRpm;
     this.lastVel.set(0, 0, 0); Object.assign(this.vis, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false });
   }
 
@@ -625,8 +625,9 @@ class Car {
     const v = Math.max(0, vF), road = gr => v * G[gr - 1] * E.finalDrive * K;   // revs at this road speed in gear gr, no wheelspin
     if (this.shiftTimer > 0) this.shiftTimer -= dt;
     if (this.kickHold > 0) this.kickHold -= dt;
-    const lifted = this.liftS < GB.kickLift;                           // the gas was under half a moment ago
-    this.liftS = throttle < 0.5 ? 0 : this.liftS + dt;
+    // the gas pressed again after a real lift (off at least kickOff s, not feathering): the moment for a kick-down
+    if (throttle < 0.5) { this.offS += dt; this.liftS = 0; } else { if (this.liftS === 0) this.offWas = this.offS; this.offS = 0; this.liftS += dt; }
+    const lifted = this.liftS <= GB.kickLift && this.offWas >= GB.kickOff;
     this.gasAvg += (throttle - this.gasAvg) * Math.min(1, dt / GB.gasLag);   // how hard the gas has been pressed lately
     // --- gearbox (forward gears; reverse is picked in step())
     if (this.gear > G.length) this.gear = G.length;
@@ -644,8 +645,8 @@ class Car {
         const upAt = GB.upLight + (E.shiftUpRpm - GB.upLight) * smoothstep(clamp((this.gasAvg - 0.3) / 0.6, 0, 1));
         if (this.gear < G.length && (now > GB.upSlide || pinned || (!sliding && this.kickHold <= 0 && now > upAt))) shift(1);
         else if (this.gear > 1 && throttle > 0.9 && lifted && now < GB.kick && road(this.gear - 1) < GB.kickMax) { shift(-1); this.kickHold = GB.kickHold; }
-        // down when the revs fall (the real revs, wheelspin included: a power slide keeps its gear)
-        else if (this.gear > 1 && this.rpm < E.shiftDownRpm && now < E.shiftDownRpm && road(this.gear - 1) < E.shiftUpRpm - 400) shift(-1);
+        // down when the revs fall (the real revs, wheelspin included: a power slide keeps its gear); in a slide only when they are really low
+        else if (this.gear > 1 && this.rpm < (sliding ? GB.downSlide : E.shiftDownRpm) && now < (sliding ? GB.downSlide : E.shiftDownRpm) && road(this.gear - 1) < E.shiftUpRpm - 400) shift(-1);
       }
     }
     // --- revs from the driven wheels (wheelspin included); pulling away, the clutch lets them rise with the gas

@@ -157,6 +157,7 @@ const CONFIG = {
       slideDeg: 9,                // ° of slide that counts as "in a slide": the box holds its gear (no change up mid-drift)...
       upSlide: 7000,              // ...unless the road speed alone needs this many revs in this gear (it can't hold any more)...
       upPinned: 6000,             // ...or the wheelspin has the revs on the limiter with the road speed alone past this (no room left to spin)
+      downSlide: 2800,            // in a slide it changes down only below these revs (shiftDownRpm otherwise): the gear holds through the drift
       upLight: 5600,              // on light gas it changes up at these revs instead of shiftUpRpm (full gas), so cruising leaves room to spin
       gasLag: 0.4,                // s: how long "the gas lately" (for upLight) takes to follow the pedal
       kick: 4300,                 // floored after a lift with the revs below this: change down one gear for more pull (more wheelspin)...
@@ -204,7 +205,7 @@ const CONFIG = {
       brakeLift: 0.2,             // ...and keeps auto gas off this long after it (s). Higher = a tap rotates the car more
       keepGasSlide: 36,           // ° of slide: past this when the brake goes on, auto gas stays down through the brake (no lift),
                                   // like holding gas on keys. Lower = calmer big slides, less rotation from a tap mid-drift
-      handbrakeLift: 0.25,        // s auto gas stays off after the handbrake (it is always off while held). Higher = more rotation
+      handbrakeLift: 0.4,         // s auto gas stays off after the handbrake (it is always off while held). Higher = more rotation
     },
     drift: {
       minSpeed: 9,                // m/s (≈32 km/h): slower than this the car never counts as drifting
@@ -212,7 +213,7 @@ const CONFIG = {
       off: 7,                     // ...and the drift ends below this
       handbrakeDecel: 4,          // m/s² while the handbrake is held
       // drift memory (handbrake pull or brake tap while steering): for that slide the rear is looser and the slide may grow bigger
-      looser: 0.3,                // share of rear grip taken away while it lasts. Higher = tarmac drifts hold longer on the throttle
+      looser: 0.4,                // share of rear grip taken away while it lasts. Higher = tarmac drifts hold longer on the throttle
       holdExtra: 14,              // ° added to where a held key settles the slide (× car drift). Higher = bigger deliberate drifts
       release: 0.32,              // s of neutral steering (or countersteer) that ends it
     },
@@ -281,7 +282,7 @@ const CONFIG = {
     //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; still slower than a clean line, rule 5)
     //   slideFrom / slideFull   its own speeds (m/s) where the rear's looseness fades in (here: fully loose from 54 km/h)
     { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.04, turn: 1.05, rear: 0.85, rearDrive: 1.15,
-      slideBite: 4, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 8, slideFull: 15, holdBase: 0.65, spinFull: 0.12,
+      slideBite: 4, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 1.0, slideFrom: 8, slideFull: 15, holdBase: 0.65, spinFull: 0.12,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
         { id: 'nj-dusk',  name: 'Dusk',      design: 'dusk',    base: 0x14161c, a: 0xff8a1e, b: 0xf4f6f8, c: 0x14161c, wheel: 0xff8a1e, numBg: 0xff8a1e, numFg: 0x14161c, plate: 'NJ 09-KR', wing: 0xff8a1e, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'HALCYON'], number: '9' },
