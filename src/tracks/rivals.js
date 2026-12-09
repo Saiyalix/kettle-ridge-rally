@@ -59,7 +59,7 @@
   let startOrder = [];
   function setupRivals(order) {
     startOrder = order || defaultOrder();
-    if (ST.practice) { for (const r of rivals) { r.tab = null; r.stageTime = null; r.g.visible = false; } return; }     // practice stage: nobody else on the road
+    if (ST.practice || mara) { for (const r of rivals) { r.tab = null; r.stageTime = null; r.g.visible = false; } return; }     // practice stage and Marathon: nobody else on the road
     const slotOf = name => startOrder.indexOf(name);
     const me = slotOf('You');
     for (const r of rivals) {

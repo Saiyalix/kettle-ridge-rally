@@ -7,6 +7,7 @@
   try { const q = localStorage.getItem('rallyQualityV2') || (isTouch ? null : localStorage.getItem('rallyQuality')); quality = q === 'low' ? 'low' : 'high'; } catch (e) { /* ignore */ }
   if (GFX_PC) quality = 'high';
   function togglePause() {
+    if (mara && (mara.phase === 'swap' || mara.veilHold > 0)) return;            // not while the Marathon swaps stages under the dust
     if (state === 'paused') { state = pausedFrom; pausedFrom = null; $('pauseMenu').hidden = true; canvas.focus(); return; }
     pausedFrom = state; state = 'paused'; for (const kk in keys) keys[kk] = false;
     if (synth) synth.cancel();
@@ -23,6 +24,7 @@
     resize(); updatePauseLabels();
   }
   function quickRestart() {
+    if (mara) { if (mara.phase !== 'swap') restartMarathon(); return; }
     $('pauseMenu').hidden = true; pausedFrom = null;
     startStage(raceOrder); countdown = 2.6;        // short countdown when you restart
   }
@@ -44,7 +46,7 @@
   function autoQualityTick(dtCapped, fakeMs) {
     const nowMs = performance.now(), wall = agPrev ? Math.min(1, (nowMs - agPrev) / 1000) : dtCapped; agPrev = nowMs;   // wall-clock: the game's own dt is capped at 0.1 s, which would stretch the timers when frames are very slow
     const dtReal = wall, ms = fakeMs || Math.min(100, wall * 1000);   // one long hitch (shader build, tab switch) counts as at most 100 ms, so it cannot drag the average over the line on its own
-    if (state !== 'running' || countdown > -0.6) { agSlowS = 0; agRunS = 0; return; }   // not driving (menu, loading, countdown, pause, replay)
+    if (state !== 'running' || countdown > -0.6 || (mara && (mara.phase === 'swap' || mara.veilHold > 0))) { agSlowS = 0; agRunS = 0; return; }   // (and the Marathon's stage swap)   // not driving (menu, loading, countdown, pause, replay)
     agRunS += dtReal;
     agSmooth += (ms - agSmooth) * 0.05;
     if (!AUTO_GFX.on || quality !== 'high' || agRunS < AUTO_GFX.warmS) { agSlowS = 0; return; }
