@@ -36,7 +36,8 @@
     m.castShadow = opts.shadow !== false; m.receiveShadow = true;
     add(m); return m;
   }
-  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return srgb(t); };
+  // boards, signs, labels: painted at w x h, shown at half that with square texels (art/renderer.js pixelTex)
+  const canvasTex = (w, h, draw, f = 2) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return pixelTex(srgb(t), f); };
 
   /* ---------- ground ---------- */
   // the ground in pieces (a Marathon swap builds it a few pieces per frame under the dust: core/marathon.js); buildGround = all at once, the same ground

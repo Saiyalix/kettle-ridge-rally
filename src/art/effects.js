@@ -12,10 +12,21 @@
     transparent: true, depthWrite: false,
     uniforms: { uScale: { value: 400 } },
     vertexShader: `attribute float aAlpha; attribute float aSize; attribute vec3 aColor; uniform float uScale;
-      varying float vA; varying vec3 vC;
-      void main(){ vA = aAlpha; vC = aColor; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = aSize * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `varying float vA; varying vec3 vC;
-      void main(){ float d = length(gl_PointCoord - 0.5); if (d > 0.5) discard; gl_FragColor = vec4(pow(vC, vec3(2.2)), vA * (1.0 - d * 2.0) * 1.2); }`,
+      varying float vA; varying vec3 vC; varying float vS;
+      void main(){ vA = aAlpha; vC = aColor; vS = float(gl_VertexID) * 1.7; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = aSize * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
+    // sprite puffs of the era: a flat body lit from the upper left in three bands, and a ragged edge drawn with the 4x4 dither pattern
+    // (fixed to the picture's pixels, so it stays crisp at the low resolution) instead of a soft fade
+    fragmentShader: `varying float vA; varying vec3 vC; varying float vS;
+      float bayer2(vec2 a) { a = floor(a); return fract(dot(a, vec2(0.5, a.y * 0.75))); }
+      void main(){
+        vec2 p = gl_PointCoord - 0.5; float an = atan(p.y, p.x);
+        float d = length(p) / (0.84 + 0.16 * sin(an * 3.0 + vS) * cos(an * 2.0 + vS * 0.6));   // a lumpy cloud outline, different per puff
+        if (d > 0.5) discard;
+        float edge = 1.0 - smoothstep(0.2, 0.5, d);
+        if (edge < bayer2(0.5 * gl_FragCoord.xy) * 0.25 + bayer2(gl_FragCoord.xy) + 0.03) discard;
+        float lit = floor(clamp(0.55 - (p.x + p.y) * 1.1, 0.0, 0.99) * 3.0) / 2.0;
+        gl_FragColor = vec4(pow(vC * (0.76 + 0.24 * lit), vec3(2.2)), clamp(vA * 0.62, 0.0, 1.0));
+      }`,
   });
   const points = new THREE.Points(pGeo, pMat);
   points.frustumCulled = false;
@@ -101,7 +112,7 @@
   }
 
   /* ---------- damage looks (drawn only, no physics): scuffs and scrapes at the spots that were hit, dirt on the paint ----------
-     One extra mesh (a pooled ring of 14 flat marks, one draw call, hidden until the first hit); dirt is a tint on the paint colour (no draw call).
+     One extra mesh (a pooled ring of 14 flat marks, one draw call, hidden until the first hit); dirt is blocky mud in the paint shader (no draw call).
      Reset when a stage starts (countdown). A rescue keeps the marks: you did hit that wall. */
   const SCUFF_N = 14, scPos = new Float32Array(SCUFF_N * 12), scCol = new Float32Array(SCUFF_N * 12);
   const scGeo = new THREE.BufferGeometry();
@@ -110,8 +121,8 @@
   { const idx = []; for (let q = 0; q < SCUFF_N; q++) idx.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3); scGeo.setIndex(idx); }
   const scMesh = new THREE.Mesh(scGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   scMesh.frustumCulled = false; scMesh.visible = false; scMesh.renderOrder = 1; carGroup.add(scMesh);
-  let scNext = 0, damage = 0, dirt = 0, dirtApplied = -1, dirtMat = null;
-  const _v = new THREE.Vector3(), DIRT_COL = new THREE.Color(0x7a5a38), WHITE = new THREE.Color(1, 1, 1);
+  let scNext = 0, damage = 0, dirt = 0;
+  const _v = new THREE.Vector3();
   let scSeed = 7;
   const scRnd = () => { scSeed = (scSeed * 16807) % 2147483647; return scSeed / 2147483647; };      // own random numbers: the bot's seeded Math.random must not change
   function addScuff(wx, wz, big) {
@@ -135,9 +146,7 @@
       const w0 = car.wheels[2]; const sf = w0 && w0.contact ? CONFIG.surfaces[w0.surface] : null;
       if (sf && sf.dust) dirt = Math.min(1, dirt + dt * car.speed * 0.0012 * (w0.surface === 'grass' ? 2 : 1));
     }
-    const d = Math.round(dirt * 40) / 40;
-    const pm = carMatsLive.find(m => m.map === carTex) || null;
-    if (pm && (d !== dirtApplied || pm !== dirtMat)) { dirtApplied = d; dirtMat = pm; pm.color.copy(WHITE).lerp(DIRT_COL, d * 0.9); }     // also after the car is rebuilt (new paint material)
+    MUD.uMud.value = Math.round(dirt * 60) / 60;                     // the paint shader draws the mud (art/car-model.js muddy)
   }
 
   /* ---------- hits: sound, camera shake, sparks or splinters ---------- */
