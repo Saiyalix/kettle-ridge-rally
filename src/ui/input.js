@@ -21,7 +21,7 @@
     if (e.code === 'Enter') {
       if (state === 'menu' && document.activeElement && document.activeElement.tagName === 'BUTTON') return;
       if (state === 'menu') { champ = null; startStage(null); }
-      else if ((state === 'finished' || state === 'gameover') && !$('finishScreen').hidden && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) { if (!$('nextBtn').hidden) nextChampStage(); else startStage(raceOrder); }
+      else if ((state === 'finished' || state === 'gameover') && !$('finishScreen').hidden && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) { if (!$('nextBtn').hidden) nextChampStage(); else if (mara) restartMarathon(); else startStage(raceOrder); }
     }
   });
   window.addEventListener('keyup', e => { if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = false; e.preventDefault(); } });

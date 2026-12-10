@@ -25,8 +25,8 @@
     setText(elTime, 't', fmtTime(raceTime));
     if (state !== 'menu') {
       const onStage = state === 'running' && P[progIdx].s > startS + 15;
-      const pos = state === 'finished' ? finishPos : onStage || state === 'gameover' ? racePosition() : (raceOrder ? raceOrder.indexOf('You') + 1 : 8);
-      setText(elPos, 'pos', ST.practice ? '-' : String(pos));
+      const pos = mara ? mara.leg : state === 'finished' ? finishPos : onStage || state === 'gameover' ? racePosition() : (raceOrder ? raceOrder.indexOf('You') + 1 : 8);
+      setText(elPos, 'pos', ST.practice ? '-' : String(pos));                // a Marathon shows the leg here (ui/marathon-hud.js)
       const tl = Math.max(0, timeLeft);
       setText(elClock, 'clk', ST.practice ? '--' : state === 'countdown' ? String(ST.timeStart) : String(Math.ceil(tl - 1e-6)));
       elClockBox.classList.toggle('low', state === 'running' && tl < 10);
@@ -70,6 +70,7 @@
       if (lastHud.ak !== ak) { lastHud.ak = ak; elArrow.setAttribute('d', ARROWS[ak]); $('paceArrowBack').setAttribute('d', ARROWS[ak]); }
       if (state === 'running' && note !== lastNote && note.s - s < callAhead + (note.lead || 0)) { lastNote = note; say(note.text.replace(', careful!', '. Careful!')); }
     } else elPace.hidden = true;
+    if (mara) maraHudFrame(dt);                                              // the fork call (ui/marathon-hud.js)
 
     // minimap
     // on phones (low quality) the minimap is redrawn every other frame
@@ -89,7 +90,9 @@
 
     // stuck / flipped hint
     if (state === 'running') {
-      const dRoad = terrain.distAt(car.pos.x, car.pos.z), dropBelow = P[progIdx].y - car.pos.y;
+      let dRoad = terrain.distAt(car.pos.x, car.pos.z), dropBelow = P[progIdx].y - car.pos.y;
+      const mr = mara ? maraRoadAt(car.pos.x, car.pos.z) : null;          // Marathon: its run-in, run-out straight and fork are road too
+      if (mr && mr.d < dRoad) { dRoad = mr.d; dropBelow = mr.y - car.pos.y; }
       if (dRoad < half + 0.4 && car.grounded > 0 && car.up.y > 0.8 && Math.abs(dropBelow) < 2) { lastGoodS = P[progIdx].s; lastGoodSpeed = Math.max(0, car.vForward); }
       if (dropBelow > 4.5 && dRoad > half - 0.5) fallTimer += dt; else fallTimer = 0;     // went over the edge
       if (car.up.y < 0.35 || (car.speed < 1 && dRoad > half + 6 && !keys.up)) stuckTimer += dt; else stuckTimer = 0;

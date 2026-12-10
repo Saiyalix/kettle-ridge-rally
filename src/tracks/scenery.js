@@ -54,7 +54,7 @@
   // Run-in / run-out (ST.context): the stage's own road, houses and fences decide where scenery goes as ever. A tree or rock that falls on the
   // run-in road or in a run-in house is shrunk to nothing (scale 0.001, no collision) instead of removed: it still costs the same random numbers, so no other tree, rock or board in the stage moves.
   let ctxHouses = [];                                                // [{x, z, r}] run-in / run-out houses (not in frameHouses: that would change which spots pass)
-  const ctxBlocked = (x, z) => !!ST.context && ((terrain.distVAt(x, z) < half + 3 && terrain.distVAt(x, z) < terrain.distAt(x, z) - 0.5) || ctxHouses.some(h => (x - h.x) * (x - h.x) + (z - h.z) * (z - h.z) < h.r * h.r));
+  const ctxBlocked = (x, z) => !!ST.context && ((terrain.distVAt(x, z) < half + 3 && terrain.distVAt(x, z) < terrain.distAt(x, z) - 0.5) || ctxHouses.some(h => (x - h.x) * (x - h.x) + (z - h.z) * (z - h.z) < h.r * h.r) || maraKeepOut(x, z));   // (Marathon road: tracks/marathon-road.js)
   function scatter(rng, count, tries, accept) {
     const out = [], B = terrain.base;
     let n = 0;

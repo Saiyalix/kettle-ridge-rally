@@ -23,7 +23,7 @@ module.exports = async function mobileTest({ browser, base, expected, shot }) {
 
   // ---- menu
   await shot(g.page, 'mobile-menu.png');
-  const menu = await rectsOf(g.page, ['.logo', '.stage-card', '#stageBlurb', '.car-chip', '#carBlurb', '#startBtn', '#champBtn', '.toggle']);
+  const menu = await rectsOf(g.page, ['.logo', '.stage-card', '#stageBlurb', '.car-chip', '#carBlurb', '#startBtn', '#champBtn', '#maraBtn', '.toggle']);
   const mo = pairs(menu);
   checks.push({ name: 'menu: items do not overlap', pass: mo.length === 0, detail: mo.length ? mo.join(', ') : `${menu.length} items checked` });
   const wide = menu.filter(r => r.x < -1 || r.x + r.w > vw + 1).map(r => r.name);
@@ -150,6 +150,25 @@ module.exports = async function mobileTest({ browser, base, expected, shot }) {
   await gb.page.evaluate(() => { document.getElementById('finishScreen').hidden = false; });
   await shot(gb.page, 'mobile-best-finish.png');
   await gb.ctx.close();
+
+  // ---- Marathon: the fork call (a card for each road, at the sides) stays on screen and clear of the touch controls, the HUD and the middle of the screen
+  const gm = await openGame(browser, base, { probe: true, viewport: V, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  await gm.page.tap('#maraBtn');
+  await gm.page.waitForFunction(() => window.__probe.flow.info().state === 'running', null, { timeout: 90000, polling: 200 });
+  await gm.page.evaluate(() => { window.__probe.flow.toNearFinish(60); return window.__probe.flow.maraDrive(-90); });
+  await gm.page.waitForFunction(() => !document.getElementById('forkCall').hidden, null, { timeout: 30000, polling: 100 });
+  await gm.page.waitForTimeout(400);
+  await shot(gm.page, 'mobile-marathon-fork.png');
+  const fk = await rectsOf(gm.page, ['#fkL', '#fkR']);
+  const mOther = (await rectsOf(gm.page, ['.tc-steer', '.tc-brake', '.tc-hb', '.tc-gas', '.tc-mini'])).concat(await rectsOf(gm.page, ['#timing', '#clock', '#mapwrap', '#dash']));
+  const fkBand = fk.map(r => { const bx = [vw * .3, vw * .7], by = [vh * .3, vh * .7], w = Math.max(0, Math.min(r.x + r.w, bx[1]) - Math.max(r.x, bx[0])), h = Math.max(0, Math.min(r.y + r.h, by[1]) - Math.max(r.y, by[0])); return +(100 * w * h / ((bx[1] - bx[0]) * (by[1] - by[0]))).toFixed(1); });
+  const fkMax = expected.mobile.maxCentreCoveragePct.fork;
+  const fkBad = [...fk.flatMap(a => mOther.filter(b => overlap(a, b)).map(b => `${a.name} × ${b.name}`)), ...fk.filter(r => !inside(r)).map(r => r.name + ' off screen'), ...fk.filter((r, k) => fkBand[k] > fkMax).map((r, k) => `${r.name} covers ${fkBand[k]}% of the middle`)];
+  checks.push({ name: `Marathon: fork call cards on screen, clear of the touch controls and the HUD, middle clear (≤ ${fkMax}%)`, pass: fk.length === 2 && fkBad.length === 0,
+    detail: fk.length !== 2 ? `found ${fk.length} cards` : fkBad.length ? fkBad.join(', ') : fk.map((r, k) => `${r.name} ${r.w.toFixed(0)}x${r.h.toFixed(0)} at ${r.x.toFixed(0)},${r.y.toFixed(0)} (middle ${fkBand[k]}%)`).join(', ') });
+  const mErrs = gm.errors();
+  await gm.ctx.close();
+  checks.push({ name: 'Marathon on the phone: no console errors', pass: mErrs.length === 0, detail: mErrs.length ? mErrs.slice(0, 5).join(' | ') : '0 errors' });
 
   checks.push({ name: 'phone: no console errors', pass: errs.length === 0, detail: errs.length ? errs.slice(0, 5).join(' | ') : '0 errors' });
   return checks;

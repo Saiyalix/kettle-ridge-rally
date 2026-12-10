@@ -103,6 +103,42 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ink); 
 #banner.over { color: var(--hot); font-size: var(--d-goal); }
 #banner .sub { display: block; font-style: normal; font-size: var(--d-sub); letter-spacing: .05em; color: #fff; margin-top: 2px; }
 
+/* Marathon: the fork call, one card per road on its own side of the screen (the middle stays clear: the sign gantry over the road is there),
+   and the dust that covers the screen while the next stage is swapped in (under the HUD) */
+#forkCall[hidden], .fk-card[hidden] { display: none; }
+.fk-card { top: calc(var(--stack) + 8px + env(safe-area-inset-top, 0px)); display: grid; row-gap: 1px; padding: 3px 10px 4px; max-width: 34vw; background: rgba(8, 14, 34, .78);
+  font-family: var(--f-display); font-weight: 800; font-style: italic; text-transform: uppercase; }
+.fk-l { left: calc(var(--edge) + env(safe-area-inset-left, 0px)); border-left: 4px solid #ffd21f; justify-items: start; text-align: left; }
+.fk-r { right: calc(var(--edge) + var(--mini) + 12px + env(safe-area-inset-right, 0px)); border-right: 4px solid #ffd21f; justify-items: end; text-align: right; }
+.fk-head { display: flex; gap: 8px; font-family: var(--f-arcade); font-style: normal; font-weight: 400; font-size: calc(var(--d-lbl) + 2px); letter-spacing: .12em; color: #ffd21f; }
+.fk-d { color: #fff; }
+.fk-d:empty { display: none; }
+.fk-name { font-size: var(--d-note); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fk-name b { color: #ffd21f; }
+.fk-town { font-size: calc(var(--d-lbl) + 1px); font-style: normal; font-weight: 700; letter-spacing: .14em; color: #bcd4ff; }
+.fk-card.next { border-color: #7be07b; }
+.fk-card.next .fk-head { color: #7be07b; }
+body.touch .fk-card { top: calc(var(--stack) + 20px + env(safe-area-inset-top, 0px)); }
+#maraVeil { position: fixed; inset: 0; pointer-events: none; overflow: hidden; display: grid; place-items: center; opacity: 0; visibility: hidden;
+  background: radial-gradient(ellipse 110% 85% at 50% 58%, var(--va, #efdcb8) 0%, var(--vb, #bf9a66) 55%, var(--vc, #6b4c2c) 100%);
+  transition: opacity .28s ease-in, visibility 0s linear .28s; }
+#maraVeil.on { opacity: 1; visibility: visible; transition: opacity .28s ease-in; }
+#maraVeil.out { transition: opacity .5s ease-out, visibility 0s linear .5s; }
+#maraVeil::before, #maraVeil::after { content: ''; position: absolute; inset: -30%; pointer-events: none; will-change: transform;
+  background: radial-gradient(circle at 28% 38%, rgba(255, 255, 255, .28) 0, rgba(255, 255, 255, 0) 22%), radial-gradient(circle at 68% 62%, rgba(255, 255, 255, .2) 0, rgba(255, 255, 255, 0) 26%),
+    radial-gradient(circle at 46% 82%, rgba(0, 0, 0, .16) 0, rgba(0, 0, 0, 0) 24%), radial-gradient(circle at 82% 24%, rgba(0, 0, 0, .12) 0, rgba(0, 0, 0, 0) 20%);
+  animation: veilDrift 2.6s linear infinite alternate; }
+#maraVeil::after { background: radial-gradient(circle at 64% 30%, rgba(255, 255, 255, .22) 0, rgba(255, 255, 255, 0) 24%), radial-gradient(circle at 22% 70%, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, 0) 28%),
+    radial-gradient(circle at 78% 78%, rgba(0, 0, 0, .14) 0, rgba(0, 0, 0, 0) 22%); animation-duration: 3.7s; animation-direction: alternate-reverse; }
+@keyframes veilDrift { from { transform: translate3d(-7%, 2%, 0) scale(1.05); } to { transform: translate3d(7%, -3%, 0) scale(1.2); } }
+.mv-card { position: relative; text-align: center; color: #fff; text-shadow: var(--outline); transform: skewX(-8deg); }
+#maraVeil.on .mv-card { animation: mvIn .5s .1s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes mvIn { from { opacity: 0; transform: skewX(-8deg) translate3d(-70px, 0, 0); } to { opacity: 1; transform: skewX(-8deg) translate3d(0, 0, 0); } }
+.mv-leg { font-family: var(--f-arcade); font-size: calc(var(--d-lbl) * 1.7); letter-spacing: .2em; color: #ffd21f; }
+.mv-name { font-family: var(--f-arcade); font-style: italic; font-size: var(--d-goal); line-height: 1.05; text-transform: uppercase; margin: 2px 0; }
+#mvCode { color: #ffd21f; }
+.mv-town { font-family: var(--f-display); font-weight: 800; font-size: calc(var(--d-sub) * 1.35); letter-spacing: .14em; text-transform: uppercase; }
+
 /* Minimap, right edge under the position */
 #mapwrap { top: calc(var(--top) + var(--d-pos) + 14px + env(safe-area-inset-top, 0px)); right: calc(var(--edge) + env(safe-area-inset-right, 0px)); }
 #minimap { width: var(--mini); height: var(--mini); display: block; filter: drop-shadow(1px 2px 0 rgba(0, 0, 0, .55)); }

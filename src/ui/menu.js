@@ -60,7 +60,7 @@
     loadStage(i);
   }
   function setMenuBusy(on) {
-    $('startBtn').disabled = on; $('champBtn').disabled = on;
+    $('startBtn').disabled = on; $('champBtn').disabled = on; $('maraBtn').disabled = on;
     $('menuStatus').textContent = on ? 'Building stage…' : '';
   }
   function onStageLoaded() {
