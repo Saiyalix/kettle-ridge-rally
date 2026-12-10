@@ -117,7 +117,7 @@
   function ghostFrame() {
     const lbl = 'Ghost: ' + (gOn ? 'On' : 'Off'); if (lbl !== ghostLbl) { ghostLbl = lbl; ghostBtn.textContent = lbl; }
     const live = state === 'running' || state === 'countdown' || state === 'paused';     // not in the menu, replays or after the finish
-    if (!live) { ghostMesh.visible = false; gapBox.hidden = true; return; }
+    if (!live || mara) { ghostMesh.visible = false; gapBox.hidden = true; return; }      // no ghost in a Marathon
     if (state === 'countdown') ghostLoadPlay();
     const g = gPlay;
     if (g && gOn) {

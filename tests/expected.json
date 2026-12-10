@@ -299,7 +299,8 @@
     "maxCentreCoveragePct": {
       "pace": 5,
       "banner": 45,
-      "msg": 10
+      "msg": 10,
+      "fork": 3
     }
   },
   "knownIssues": {},

@@ -138,6 +138,31 @@ function buildTrack(ST = CONFIG.stage) {
   if (tail.length && ctx.tail.end === 'tee') tees.push(teeFor(tail[tail.length - 1], ctx.tail, 1));
   if (lead.length) ends.lead = { end: ctx.lead.end || 'none', p: lead[0] };
   if (tail.length) ends.tail = { end: ctx.tail.end || 'none', p: tail[tail.length - 1] };
+  // Marathon fork (ST.context.fork: only the Marathon mode builds one, tracks/marathon-route.js). At the end of the run-out the road splits in two
+  // branches, or runs on as one. Visual road like the run-out (v: true, not in `samples`). { branches: [{ side: 1 = left, -1 = right, 0 = straight on, to: stage index }],
+  // angle: deg each branch turns away, curve: m it takes to turn, len: m of each branch }. Both branches have the same height at the same distance u from the split, so the junction is level.
+  let fork = null;
+  if (ctx.fork) {
+    const F = ctx.fork, e = tail.length ? tail[tail.length - 1] : pts[n - 1], FS = 2, ang = (F.angle || 24) * D2R, Lc = F.curve || 40, m = Math.round((F.len || 110) / FS), g0 = ghFn(e.x, e.z);
+    fork = { at: e, branches: [], gore: 0, lockU: 0 };
+    for (const b of F.branches) {
+      const out = [];
+      let x = e.x, z = e.z, th = e.th;
+      for (let i = 1; i <= m; i++) {
+        const u = i * FS, dth = u <= Lc + 1e-6 ? b.side * ang * FS / Lc : 0;
+        th += dth * 0.5; x += Math.sin(th) * FS; z += Math.cos(th) * FS; th += dth * 0.5;
+        const y = ST.elevation ? ST.elevation(e.s + u) : e.y + clamp((ghFn(x, z) - g0) * smoothstep(clamp((u - 20) / 60, 0, 1)), -0.06 * u, 0.06 * u);
+        const q = { x, z, th, s: e.s + u, y, surface: e.surface, v: true, u, side: b.side };
+        if (cs) { q.upL = b.side < 0 ? 0.5 : e.upL; q.upR = b.side > 0 ? 0.5 : e.upR; q.wall = e.wall; q.drop = e.drop; }     // cliff ground between two branches: the same gentle bank from both
+        out.push(q);
+      }
+      fork.branches.push({ side: b.side, to: b.to, pts: out });
+    }
+    // the split: where the two inner road edges part. That is where the choice locks; one branch: a few metres past the end of the run-out
+    const [A, B] = fork.branches;
+    if (B) { let k = 0; while (k < A.pts.length - 1 && Math.hypot(A.pts[k].x - B.pts[k].x, A.pts[k].z - B.pts[k].z) < 2 * ST.roadHalfWidth) k++; fork.gore = A.pts[k].u; }
+    fork.lockU = B ? fork.gore : 8;
+  }
   if (cs) for (const nt of notes) {           // warn about corners with a drop on the outside
     if (nt.kind === 'jump') continue;
     const p = pts[clamp(Math.round(nt.s / step) + 8, 0, n - 1)];
@@ -176,7 +201,8 @@ function buildTrack(ST = CONFIG.stage) {
   const turnNote = new Map(notes.filter(nt => nt.kind !== 'jump').map(nt => [Math.round(nt.s), nt]));
   for (const t of turns) { const nt = turnNote.get(Math.round(t.s0)); t.blind = !!(nt && nt.blind); t.note = nt ? nt.text : ''; }
   notes.sort((a, b) => a.s - b.s);
-  return { samples: pts, notes, turns, length, finishS, cityStart, flatZones, step, lead, tail, tees, ends, visual: lead.concat(pts, tail, arms) };
+  const visual = fork ? lead.concat(pts, tail, arms, ...fork.branches.map(b => b.pts)) : lead.concat(pts, tail, arms);
+  return { samples: pts, notes, turns, length, finishS, cityStart, flatZones, step, lead, tail, tees, ends, fork, visual };
 }
 
 /* =====================================================================
@@ -185,6 +211,13 @@ function buildTrack(ST = CONFIG.stage) {
    'cliff': shaped around the road: a rock wall on the uphill side, a drop on the other.
    ===================================================================== */
 function buildTerrain(track, ST = CONFIG.stage) {
+  const it = terrainSteps(track, ST);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
+}
+// the same build in small steps (it yields every few rows), so the Marathon can make the next stage's ground a little per frame while you drive
+function* terrainSteps(track, ST = CONFIG.stage) {
   const P = track.samples, V = track.visual || P, half = ST.roadHalfWidth, cliff = ST.terrain === 'cliff', ctx = ST.context || {};
   const cell = ST.cell || 4, margin = ctx.margin || (cliff ? 260 : 200);
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -253,8 +286,10 @@ function buildTerrain(track, ST = CONFIG.stage) {
     let best = 1e18, bi = 0;
     for (let j = 0; j < P.length; j += 4) { const dx = P[j].x - x, dz = P[j].z - z, d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = j; } }
     coarseI[cz * cnx + cx] = bi; coarseD[cz * cnx + cx] = Math.sqrt(best);
+    if (cx === cnx - 1 && (cz & 7) === 7) yield;
   }
   for (let iz = 0; iz < nz; iz++) {
+    if (iz) yield;
     for (let ix = 0; ix < nx; ix++) {
       const x = minX + ix * cell, z = minZ + iz * cell, k = iz * nx + ix;
       const hx = Math.floor(x / HC), hz = Math.floor(z / HC);

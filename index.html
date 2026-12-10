@@ -113,6 +113,42 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ink); 
 #banner.over { color: var(--hot); font-size: var(--d-goal); }
 #banner .sub { display: block; font-style: normal; font-size: var(--d-sub); letter-spacing: .05em; color: #fff; margin-top: 2px; }
 
+/* Marathon: the fork call, one card per road on its own side of the screen (the middle stays clear: the sign gantry over the road is there),
+   and the dust that covers the screen while the next stage is swapped in (under the HUD) */
+#forkCall[hidden], .fk-card[hidden] { display: none; }
+.fk-card { top: calc(var(--stack) + 8px + env(safe-area-inset-top, 0px)); display: grid; row-gap: 1px; padding: 3px 10px 4px; max-width: 34vw; background: rgba(8, 14, 34, .78);
+  font-family: var(--f-display); font-weight: 800; font-style: italic; text-transform: uppercase; }
+.fk-l { left: calc(var(--edge) + env(safe-area-inset-left, 0px)); border-left: 4px solid #ffd21f; justify-items: start; text-align: left; }
+.fk-r { right: calc(var(--edge) + var(--mini) + 12px + env(safe-area-inset-right, 0px)); border-right: 4px solid #ffd21f; justify-items: end; text-align: right; }
+.fk-head { display: flex; gap: 8px; font-family: var(--f-arcade); font-style: normal; font-weight: 400; font-size: calc(var(--d-lbl) + 2px); letter-spacing: .12em; color: #ffd21f; }
+.fk-d { color: #fff; }
+.fk-d:empty { display: none; }
+.fk-name { font-size: var(--d-note); line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fk-name b { color: #ffd21f; }
+.fk-town { font-size: calc(var(--d-lbl) + 1px); font-style: normal; font-weight: 700; letter-spacing: .14em; color: #bcd4ff; }
+.fk-card.next { border-color: #7be07b; }
+.fk-card.next .fk-head { color: #7be07b; }
+body.touch .fk-card { top: calc(var(--stack) + 20px + env(safe-area-inset-top, 0px)); }
+#maraVeil { position: fixed; inset: 0; pointer-events: none; overflow: hidden; display: grid; place-items: center; opacity: 0; visibility: hidden;
+  background: radial-gradient(ellipse 110% 85% at 50% 58%, var(--va, #efdcb8) 0%, var(--vb, #bf9a66) 55%, var(--vc, #6b4c2c) 100%);
+  transition: opacity .28s ease-in, visibility 0s linear .28s; }
+#maraVeil.on { opacity: 1; visibility: visible; transition: opacity .28s ease-in; }
+#maraVeil.out { transition: opacity .5s ease-out, visibility 0s linear .5s; }
+#maraVeil::before, #maraVeil::after { content: ''; position: absolute; inset: -30%; pointer-events: none; will-change: transform;
+  background: radial-gradient(circle at 28% 38%, rgba(255, 255, 255, .28) 0, rgba(255, 255, 255, 0) 22%), radial-gradient(circle at 68% 62%, rgba(255, 255, 255, .2) 0, rgba(255, 255, 255, 0) 26%),
+    radial-gradient(circle at 46% 82%, rgba(0, 0, 0, .16) 0, rgba(0, 0, 0, 0) 24%), radial-gradient(circle at 82% 24%, rgba(0, 0, 0, .12) 0, rgba(0, 0, 0, 0) 20%);
+  animation: veilDrift 2.6s linear infinite alternate; }
+#maraVeil::after { background: radial-gradient(circle at 64% 30%, rgba(255, 255, 255, .22) 0, rgba(255, 255, 255, 0) 24%), radial-gradient(circle at 22% 70%, rgba(255, 255, 255, .16) 0, rgba(255, 255, 255, 0) 28%),
+    radial-gradient(circle at 78% 78%, rgba(0, 0, 0, .14) 0, rgba(0, 0, 0, 0) 22%); animation-duration: 3.7s; animation-direction: alternate-reverse; }
+@keyframes veilDrift { from { transform: translate3d(-7%, 2%, 0) scale(1.05); } to { transform: translate3d(7%, -3%, 0) scale(1.2); } }
+.mv-card { position: relative; text-align: center; color: #fff; text-shadow: var(--outline); transform: skewX(-8deg); }
+#maraVeil.on .mv-card { animation: mvIn .5s .1s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes mvIn { from { opacity: 0; transform: skewX(-8deg) translate3d(-70px, 0, 0); } to { opacity: 1; transform: skewX(-8deg) translate3d(0, 0, 0); } }
+.mv-leg { font-family: var(--f-arcade); font-size: calc(var(--d-lbl) * 1.7); letter-spacing: .2em; color: #ffd21f; }
+.mv-name { font-family: var(--f-arcade); font-style: italic; font-size: var(--d-goal); line-height: 1.05; text-transform: uppercase; margin: 2px 0; }
+#mvCode { color: #ffd21f; }
+.mv-town { font-family: var(--f-display); font-weight: 800; font-size: calc(var(--d-sub) * 1.35); letter-spacing: .14em; text-transform: uppercase; }
+
 /* Minimap, right edge under the position */
 #mapwrap { top: calc(var(--top) + var(--d-pos) + 14px + env(safe-area-inset-top, 0px)); right: calc(var(--edge) + env(safe-area-inset-right, 0px)); }
 #minimap { width: var(--mini); height: var(--mini); display: block; filter: drop-shadow(1px 2px 0 rgba(0, 0, 0, .55)); }
@@ -373,6 +409,7 @@ body.touch #mapwrap { top: calc(54px + env(safe-area-inset-top, 0px)); }
 
 
 <canvas id="scene" tabindex="0"></canvas>
+<div id="maraVeil" aria-hidden="true"><div class="mv-card"><div class="mv-leg" id="mvLeg">LEG 2 / 5</div><div class="mv-name"><span id="mvCode">SS2</span> <span id="mvName">Vulture Ledge</span></div><div class="mv-town" id="mvTown">Skarnfell</div></div></div>
 
 <div class="hud" id="progress" aria-hidden="true"><span class="pl">START</span><div class="bar"><i id="progFill"></i></div><span class="pr">GOAL</span></div>
 
@@ -394,6 +431,11 @@ body.touch #mapwrap { top: calc(54px + env(safe-area-inset-top, 0px)); }
   </div>
   <div class="hud" id="msg" hidden></div>
   <div class="hud" id="banner" hidden></div>
+</div>
+
+<div id="forkCall" hidden>
+  <div class="hud fk-card fk-l" id="fkL"><div class="fk-head"><span id="fkLh">◀ LEFT</span><span class="fk-d" id="fkLd"></span></div><div class="fk-name" id="fkLn"></div><div class="fk-town" id="fkLt"></div></div>
+  <div class="hud fk-card fk-r" id="fkR"><div class="fk-head"><span class="fk-d" id="fkRd"></span><span id="fkRh">RIGHT ▶</span></div><div class="fk-name" id="fkRn"></div><div class="fk-town" id="fkRt"></div></div>
 </div>
 
 <div class="hud" id="mapwrap">
@@ -466,6 +508,7 @@ body.touch #mapwrap { top: calc(54px + env(safe-area-inset-top, 0px)); }
     <div class="menu-actions">
       <button class="go" id="startBtn">Race</button>
       <button class="ghost" id="champBtn">Championship</button>
+      <button class="ghost" id="maraBtn" title="All five stages back to back on one clock: pick the next one at the fork">Marathon</button>
       <span class="menu-status" id="menuStatus" role="status"></span>
     </div>
     <label class="toggle"><input type="checkbox" id="voiceToggle" checked> Co-driver voice</label>
@@ -1466,6 +1509,31 @@ function buildTrack(ST = CONFIG.stage) {
   if (tail.length && ctx.tail.end === 'tee') tees.push(teeFor(tail[tail.length - 1], ctx.tail, 1));
   if (lead.length) ends.lead = { end: ctx.lead.end || 'none', p: lead[0] };
   if (tail.length) ends.tail = { end: ctx.tail.end || 'none', p: tail[tail.length - 1] };
+  // Marathon fork (ST.context.fork: only the Marathon mode builds one, tracks/marathon-route.js). At the end of the run-out the road splits in two
+  // branches, or runs on as one. Visual road like the run-out (v: true, not in `samples`). { branches: [{ side: 1 = left, -1 = right, 0 = straight on, to: stage index }],
+  // angle: deg each branch turns away, curve: m it takes to turn, len: m of each branch }. Both branches have the same height at the same distance u from the split, so the junction is level.
+  let fork = null;
+  if (ctx.fork) {
+    const F = ctx.fork, e = tail.length ? tail[tail.length - 1] : pts[n - 1], FS = 2, ang = (F.angle || 24) * D2R, Lc = F.curve || 40, m = Math.round((F.len || 110) / FS), g0 = ghFn(e.x, e.z);
+    fork = { at: e, branches: [], gore: 0, lockU: 0 };
+    for (const b of F.branches) {
+      const out = [];
+      let x = e.x, z = e.z, th = e.th;
+      for (let i = 1; i <= m; i++) {
+        const u = i * FS, dth = u <= Lc + 1e-6 ? b.side * ang * FS / Lc : 0;
+        th += dth * 0.5; x += Math.sin(th) * FS; z += Math.cos(th) * FS; th += dth * 0.5;
+        const y = ST.elevation ? ST.elevation(e.s + u) : e.y + clamp((ghFn(x, z) - g0) * smoothstep(clamp((u - 20) / 60, 0, 1)), -0.06 * u, 0.06 * u);
+        const q = { x, z, th, s: e.s + u, y, surface: e.surface, v: true, u, side: b.side };
+        if (cs) { q.upL = b.side < 0 ? 0.5 : e.upL; q.upR = b.side > 0 ? 0.5 : e.upR; q.wall = e.wall; q.drop = e.drop; }     // cliff ground between two branches: the same gentle bank from both
+        out.push(q);
+      }
+      fork.branches.push({ side: b.side, to: b.to, pts: out });
+    }
+    // the split: where the two inner road edges part. That is where the choice locks; one branch: a few metres past the end of the run-out
+    const [A, B] = fork.branches;
+    if (B) { let k = 0; while (k < A.pts.length - 1 && Math.hypot(A.pts[k].x - B.pts[k].x, A.pts[k].z - B.pts[k].z) < 2 * ST.roadHalfWidth) k++; fork.gore = A.pts[k].u; }
+    fork.lockU = B ? fork.gore : 8;
+  }
   if (cs) for (const nt of notes) {           // warn about corners with a drop on the outside
     if (nt.kind === 'jump') continue;
     const p = pts[clamp(Math.round(nt.s / step) + 8, 0, n - 1)];
@@ -1504,7 +1572,8 @@ function buildTrack(ST = CONFIG.stage) {
   const turnNote = new Map(notes.filter(nt => nt.kind !== 'jump').map(nt => [Math.round(nt.s), nt]));
   for (const t of turns) { const nt = turnNote.get(Math.round(t.s0)); t.blind = !!(nt && nt.blind); t.note = nt ? nt.text : ''; }
   notes.sort((a, b) => a.s - b.s);
-  return { samples: pts, notes, turns, length, finishS, cityStart, flatZones, step, lead, tail, tees, ends, visual: lead.concat(pts, tail, arms) };
+  const visual = fork ? lead.concat(pts, tail, arms, ...fork.branches.map(b => b.pts)) : lead.concat(pts, tail, arms);
+  return { samples: pts, notes, turns, length, finishS, cityStart, flatZones, step, lead, tail, tees, ends, fork, visual };
 }
 
 /* =====================================================================
@@ -1513,6 +1582,13 @@ function buildTrack(ST = CONFIG.stage) {
    'cliff': shaped around the road: a rock wall on the uphill side, a drop on the other.
    ===================================================================== */
 function buildTerrain(track, ST = CONFIG.stage) {
+  const it = terrainSteps(track, ST);
+  let r = it.next();
+  while (!r.done) r = it.next();
+  return r.value;
+}
+// the same build in small steps (it yields every few rows), so the Marathon can make the next stage's ground a little per frame while you drive
+function* terrainSteps(track, ST = CONFIG.stage) {
   const P = track.samples, V = track.visual || P, half = ST.roadHalfWidth, cliff = ST.terrain === 'cliff', ctx = ST.context || {};
   const cell = ST.cell || 4, margin = ctx.margin || (cliff ? 260 : 200);
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
@@ -1581,8 +1657,10 @@ function buildTerrain(track, ST = CONFIG.stage) {
     let best = 1e18, bi = 0;
     for (let j = 0; j < P.length; j += 4) { const dx = P[j].x - x, dz = P[j].z - z, d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bi = j; } }
     coarseI[cz * cnx + cx] = bi; coarseD[cz * cnx + cx] = Math.sqrt(best);
+    if (cx === cnx - 1 && (cz & 7) === 7) yield;
   }
   for (let iz = 0; iz < nz; iz++) {
+    if (iz) yield;
     for (let ix = 0; ix < nx; ix++) {
       const x = minX + ix * cell, z = minZ + iz * cell, k = iz * nx + ix;
       const hx = Math.floor(x / HC), hz = Math.floor(z / HC);
@@ -1663,6 +1741,65 @@ function makeWorld(track, terrain, ST = CONFIG.stage) {
   };
 }
 
+/* =====================================================================
+   MARATHON ROUTE (game mode): the five race stages back to back on one clock. At the end of each stage's run-out
+   the road forks, and the side you take is your next stage. This file is the route maths only (no drawing):
+   which stages a fork offers, and the Marathon version of a stage (a run-in to arrive on at speed, a short
+   straight after the run-out and the fork). The normal stages (menu, championship, bot) never see any of it.
+   ===================================================================== */
+const MARATHON = {
+  legs: 5,                     // stages in one Marathon: every race stage once (the Test Track is not part of it)
+  first: 0,                    // a Marathon always starts on SS1 at Birkwen, with SS1's own start clock
+  legBonus: 40,                // s added to the clock at the finish line of legs 1-4: the run-out, the fork and the next stage's start. more = easier
+  arriveS: -62,                // where on the next stage's run-in the car comes out of the transition (m before s = 0; the START arch stands at 16 m)
+  arriveKmh: [60, 125],        // the speed you arrive with = your speed going into the transition, kept inside this range (km/h)
+  coverMax: 0.8,               // s the clock may run while the screen is covered for the swap (a slow phone loses no more time than a fast PC)
+  trunk: 30,                   // m of straight road after the end of the run-out, before the fork
+  lead: 130,                   // m of straight run-in for a stage that has no run-in of its own
+  fork: { angle: 24, curve: 40, len: 110 },   // each branch turns `angle`° away over its first `curve` m and is `len` m long (the swap happens well before its end)
+  forkAngle: { redmesa: 16 },  // a narrower fork where the run-out ends in a canyon
+  fadeAfter: 16,               // m past the split where the transition starts (the screen fills with dust, the next stage is swapped in under it)
+  deadBand: 0.35,              // m: a car this close to the middle of the road at the split takes the main road (the nearer stage)
+  // each stage on the island map (docs/region.md, grid units): where it starts and finishes, and the town its fork sign names (its start)
+  map: {
+    kettle: { from: [46, 24], to: [58, 16], town: 'BIRKWEN' },
+    vulture: { from: [70, 36], to: [78, 32], town: 'SKARNFELL' },
+    sakura: { from: [86, 64], to: [90, 72], town: 'SHIMOKAZE' },
+    thornwick: { from: [24, 40], to: [30, 48], town: 'THORNWICK' },
+    redmesa: { from: [42, 82], to: [58, 88], town: 'CINDER WELLS' },
+  },
+};
+
+// The fork after stage `cur` once the stages in `done` are driven: the two stages not yet driven that start nearest to this stage's
+// finish (map distance). The lower stage number goes left. Straight down the middle takes the nearer one (the main road).
+// One stage left: no fork, the road runs straight on into it. Nothing left (the last leg): null.
+function marathonFork(cur, done) {
+  const at = MARATHON.map[STAGES[cur].id].to, open = [];
+  STAGES.forEach((st, i) => { if (!st.practice && MARATHON.map[st.id] && i !== cur && !done.includes(i)) open.push(i); });
+  if (!open.length) return null;
+  const dist = i => { const f = MARATHON.map[STAGES[i].id].from; return Math.hypot(f[0] - at[0], f[1] - at[1]); };
+  open.sort((a, b) => dist(a) - dist(b));
+  if (open.length === 1) return { def: open[0], branches: [{ side: 0, to: open[0] }] };
+  const [l, r] = open.slice(0, 2).sort((a, b) => a - b);
+  return { def: open[0], branches: [{ side: 1, to: l }, { side: -1, to: r }] };
+}
+
+// The Marathon version of stage i: a run-in to arrive on (its own one if it has one), and the fork (`fork` from marathonFork,
+// or null on the last leg: the stage's own run-out) in place of its run-out. Run-out walls, houses and signs past the fork are left out.
+function marathonStage(i, fork) {
+  const base = STAGES[i], c0 = base.context || {}, ctx = Object.assign({}, c0);
+  if (!c0.lead) ctx.lead = { len: MARATHON.lead, curve: 0, end: 'none' };
+  if (fork) {
+    let len = 0; for (const g of base.segments) len += g[0] === 'S' ? g[1] : g[1] * D2R * g[2];
+    const split = len + MARATHON.trunk;
+    ctx.tail = { len: MARATHON.trunk, curve: 0, end: 'fork' };
+    ctx.walls = (c0.walls || []).map(w => Object.assign({}, w, { to: Math.min(w.to, split - 6) })).filter(w => w.to - w.from >= 20);
+    ctx.houses = (c0.houses || []).map(h => Object.assign({}, h, { to: Math.min(h.to, split - 10) })).filter(h => h.to - h.from >= 10);
+    ctx.signs = (c0.signs || []).filter(sg => sg.s < split - 8);
+    ctx.fork = Object.assign({}, MARATHON.fork, { branches: fork.branches }, MARATHON.forkAngle[base.id] != null ? { angle: MARATHON.forkAngle[base.id] } : {});
+  }
+  return Object.assign({}, base, { context: ctx, marathon: true });
+}
 /* =====================================================================
    VEHICLE PHYSICS: rigid body + four raycast wheels
    ===================================================================== */
@@ -3326,7 +3463,9 @@ function boot() {
   const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return srgb(t); };
 
   /* ---------- ground ---------- */
-  function buildGround(rng) {
+  // the ground in pieces (a Marathon swap builds it a few pieces per frame under the dust: core/marathon.js); buildGround = all at once, the same ground
+  function buildGround(rng) { const it = groundSteps(rng); while (!it.next().done); }
+  function* groundSteps(rng) {
     const { nx, nz, cell, minX, minZ, h, dist, nearS } = terrain;
     const L = ST.look, alpine = ST.theme === 'alpine', japan = ST.theme === 'japan', desert = ST.theme === 'desert';
     const snowFrom = ST.snowFrom != null ? ST.snowFrom : Infinity;
@@ -3338,7 +3477,7 @@ function boot() {
       noise[iz * nx + ix] = inOld ? 0 : nrng() * 0.06;
     }
     for (let iz = 0; iz < terrain.nz0; iz++) for (let ix = 0; ix < terrain.nx0; ix++) noise[(iz + terrain.iz0) * nx + ix + terrain.ix0] = rng() * 0.06;
-    for (let iz = 0, k = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++, k++) {
+    for (let iz = 0, k = 0; iz < nz; iz++) { if (iz && iz % 64 === 0) yield; for (let ix = 0; ix < nx; ix++, k++) {
       const x = minX + ix * cell, z = minZ + iz * cell, d = dist[k], s0 = nearS[k], dv = terrain.distV[k];
       pos[k * 3] = x; pos[k * 3 + 1] = h[k]; pos[k * 3 + 2] = z;
       const kx0 = ix > 0 ? k - 1 : k, kx1 = ix < nx - 1 ? k + 1 : k, kz0 = iz > 0 ? k - nx : k, kz1 = iz < nz - 1 ? k + nx : k;
@@ -3388,7 +3527,8 @@ function boot() {
       if (shoulder > 0 && !city) c = mixc(c, sb > 0.5 ? mixc(L.snow, [0, 0, 0], 0.08) : L.dirt, shoulder * 0.8);
       col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2];
       soil[k] = city ? 0 : shoulder;                                    // how much soil texture to blend in (art/textures.js)
-    }
+    } }
+    yield;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -3404,13 +3544,16 @@ function boot() {
       idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d;
     }
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    yield;
     geo.computeVertexNormals();
+    yield;
     // Phone performance: the ground used to be ONE mesh of up to ~750 000 triangles that the GPU had to chew through every frame
     // even when only a tenth of it is on screen. Now it is square tiles of TILE x TILE cells sharing the same vertex data
     // (same picture, same normals), each with its own index list and bounding sphere: three.js skips tiles outside the view, and
     // cullFar (art/sky.js) skips tiles beyond the fog.
     const TILE = 64, mat = groundMaterial(true), Y0 = -0.07;
     for (let tz = 0; tz < nz - 1; tz += TILE) for (let tx = 0; tx < nx - 1; tx += TILE) {
+      if (tx === 0 && tz) yield;
       const x1 = Math.min(tx + TILE, nx - 1), z1 = Math.min(tz + TILE, nz - 1);
       const ti = new Uint32Array((x1 - tx) * (z1 - tz) * 6);
       let n = 0, lo = 1e9, hi = -1e9;
@@ -3596,7 +3739,7 @@ function boot() {
   // Run-in / run-out (ST.context): the stage's own road, houses and fences decide where scenery goes as ever. A tree or rock that falls on the
   // run-in road or in a run-in house is shrunk to nothing (scale 0.001, no collision) instead of removed: it still costs the same random numbers, so no other tree, rock or board in the stage moves.
   let ctxHouses = [];                                                // [{x, z, r}] run-in / run-out houses (not in frameHouses: that would change which spots pass)
-  const ctxBlocked = (x, z) => !!ST.context && ((terrain.distVAt(x, z) < half + 3 && terrain.distVAt(x, z) < terrain.distAt(x, z) - 0.5) || ctxHouses.some(h => (x - h.x) * (x - h.x) + (z - h.z) * (z - h.z) < h.r * h.r));
+  const ctxBlocked = (x, z) => !!ST.context && ((terrain.distVAt(x, z) < half + 3 && terrain.distVAt(x, z) < terrain.distAt(x, z) - 0.5) || ctxHouses.some(h => (x - h.x) * (x - h.x) + (z - h.z) * (z - h.z) < h.r * h.r) || maraKeepOut(x, z));   // (Marathon road: tracks/marathon-road.js)
   function scatter(rng, count, tries, accept) {
     const out = [], B = terrain.base;
     let n = 0;
@@ -8280,38 +8423,248 @@ function boot() {
   }
 
   /* ---------- load a stage: tear down the old world, build the new one ---------- */
-  async function loadStage(i) {
-    if (loading || i === stageIdx) return;
+  // mx = a Marathon build (core/marathon.js): { st: the Marathon version of the stage (tracks/marathon-route.js), key, data: its track / terrain / world if made ahead }.
+  // Without mx it is the normal stage, built exactly as it always was.
+  let stageMara = null;                                // the Marathon build of the loaded stage, null = the normal stage
+  async function loadStage(i, mx) {
+    if (loading || (i === stageIdx && (mx ? stageMara && stageMara.key === mx.key : !stageMara))) return;
     loading = true; setMenuBusy(true);
     await new Promise(r => setTimeout(r, 40));        // let the "building" label paint first
     if (STAGES[i].theme === 'japan') await fontReady;
-    stageIdx = i; ST = STAGES[i]; CONFIG.stage = ST; half = ST.roadHalfWidth;
+    for (const step of stageSteps(i, mx)) { /* all steps at once */ }
+    onStageLoaded();
+    loading = false; setMenuBusy(false);
+  }
+  // The build itself, as steps in a fixed order: loadStage runs them all at once; the Marathon runs a few per frame while its
+  // transition covers the screen (core/marathon.js). The yields change nothing about what is built or in which order.
+  function* stageSteps(i, mx) {
+    stageIdx = i; ST = mx ? mx.st : STAGES[i]; CONFIG.stage = ST; half = ST.roadHalfWidth; stageMara = mx || null;
     if (stageGroup) { scene.remove(stageGroup); disposeTree(stageGroup); }
     stageGroup = new THREE.Group(); scene.add(stageGroup);
-    track = buildTrack(ST); terrain = buildTerrain(track, ST); world = makeWorld(track, terrain, ST); P = track.samples;
+    if (mx && mx.data) ({ track, terrain, world } = mx.data);
+    else if (mx) { track = buildTrack(ST); yield; terrain = yield* terrainSteps(track, ST); world = makeWorld(track, terrain, ST); }
+    else { track = buildTrack(ST); terrain = buildTerrain(track, ST); world = makeWorld(track, terrain, ST); }
+    P = track.samples; progIdx = Math.min(progIdx, P.length - 1);
     obstacles = []; crowdReset();
     castleL = ST.castle ? castleLayout(track, ST) : null;      // SS4: the castle, planned before the ground so the courtyard can be tinted
     const rng = mulberry32(ST.seed);
     const frng = mulberry32(ST.seed * 977 + 13);        // roadside frame has its own generator, so the old scenery stays where it was
     const crng = mulberry32(ST.seed * 131 + 11);       // run-in / run-out dressing (ST.context) has its own generator too
-    buildGround(rng); buildSkirt(); buildRoad(); planHouses(frng); planContext(crng); worldPlan();
+    yield;
+    yield* groundSteps(rng); yield;
+    buildSkirt(); buildRoad(); yield;
+    planHouses(frng); planContext(crng); worldPlan(); yield;
     if (ST.theme === 'alpine') sceneryAlpine(rng); else if (ST.theme === 'japan') sceneryJapan(rng); else if (ST.theme === 'castle') sceneryCastle(rng); else if (ST.theme === 'desert') sceneryDesert(rng); else if (ST.theme === 'test') sceneryTest(rng); else sceneryForest(rng);
-    trackside(rng); buildRoadside(frng); buildNature(); contextRoadside(crng); contextProps(); worldBuild();
+    yield;
+    trackside(rng); yield;
+    buildRoadside(frng); yield;
+    buildNature(); yield;
+    contextRoadside(crng); contextProps(); worldBuild(); yield;
     if (ST.id === 'test') settleDemo();                                    // art's settlement-kit showcase (see art/settlement.js); delete this line to remove it
     for (const g of ST.signs || []) makeGate(g.s, g.text, g.bg, g.fg, false, { kind: 'arch', lights: 'cp' });      // practice stage: a big banner over the road at the start of each section
     makeGate(16, ST.code + '  START', '#1f8a4c', '#ffffff', false, { kind: 'arch', lights: 'start' });
     ST.checkpoints.forEach((s, k) => makeGate(s, 'CHECKPOINT ' + (k + 1), '#ffc928', '#0d1216', false, { kind: 'truss', lights: 'cp' }));
     makeGate(track.finishS, 'FINISH', '#111', '#ffc928', true, { kind: 'arch', lights: 'finish' });
+    yield;
     if (!ST.practice) eventDetail();                                      // own generator: start / finish areas, marshals, photographers, hay
-    crowdBuild();
+    yield;
+    crowdBuild(); yield;
     worldSolids();
+    if (mx) { maraRoadBuild(); yield; }                  // the Marathon's fork, its sign gantry and the road lookups (tracks/marathon-road.js)
     hashObstacles();
-    buildMinimap();
+    buildMinimap(); yield;
     applyLook(ST.look);
-    onStageLoaded();
-    loading = false; setMenuBusy(false);
   }
 
+  /* ---------- Marathon road (tracks): the fork at the end of the run-out, its sign gantry, and the lookups for the Marathon-only road ----------
+     Built only for the Marathon version of a stage (ST.marathon, tracks/marathon-route.js), after everything else of the stage, so nothing
+     of the stage itself moves. The run-in and the straight after the run-out are drawn with the stage road (buildRoad); this adds the fork:
+     a wide junction (one road between the outer edges of the two branches, up to the split), the two branches, and the gantry over it. */
+  let maraRoad = null;                         // every Marathon-only road point (run-in, run-out straight, fork, T arms), 1 m apart, in a grid
+  function maraRoadBuild() {
+    maraRoadIndex();
+    world = maraWorld(world);
+    buildForkRoad(); buildGantry();
+    // anything solid that landed on the Marathon road (and is nearer to it than to the stage road) goes: the stage road keeps all of its own
+    const hit = (x, z) => { const r = maraRoadAt(x, z); return !!r && r.d < half + 1.6 && r.d < terrain.distAt(x, z) - 0.5; };
+    obstacles = obstacles.filter(o => o.bx === undefined ? !hit(o.x, o.z) : !(hit(o.ax, o.az) || hit(o.bx, o.bz) || hit((o.ax + o.bx) / 2, (o.az + o.bz) / 2)));
+  }
+  function maraRoadIndex() {
+    maraRoad = null;
+    if (!ST.marathon) return;
+    const MH = 8, grid = new Map();
+    const put = q => { const k = Math.floor(q.x / MH) * 92821 + Math.floor(q.z / MH); let l = grid.get(k); if (!l) grid.set(k, l = []); l.push(q); };
+    const line = arr => {
+      for (let i = 0; i + 1 < arr.length; i++) {
+        const a = arr[i], b = arr[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z)));
+        for (let k = 0; k <= n; k++) { const t = k / n; put({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y + (b.y - a.y) * t, surface: a.surface }); }
+      }
+    };
+    if (track.lead.length) line(track.lead.concat([P[0]]));
+    if (track.tail.length) line([P[P.length - 1]].concat(track.tail));
+    for (const t of track.tees) line(t);
+    if (track.fork) for (const b of track.fork.branches) line([track.fork.at].concat(b.pts));
+    maraRoad = { grid, MH };
+  }
+  // the nearest Marathon-only road point within about 8 m: { d (m), y (road height), surface }, or null
+  const maraHit = { d: 0, y: 0, surface: 'gravel' };
+  function maraRoadAt(x, z) {
+    if (!maraRoad) return null;
+    const { grid, MH } = maraRoad, cx = Math.floor(x / MH), cz = Math.floor(z / MH);
+    let best = 1e18, bq = null;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const l = grid.get((cx + a) * 92821 + cz + b); if (!l) continue;
+      for (const q of l) { const dx = q.x - x, dz = q.z - z, d2 = dx * dx + dz * dz; if (d2 < best) { best = d2; bq = q; } }
+    }
+    if (!bq) return null;
+    maraHit.d = Math.sqrt(best); maraHit.y = bq.y; maraHit.surface = bq.surface;
+    return maraHit;
+  }
+  // Scenery keep-out (tracks/scenery.js, ctxBlocked): a spot within 8.6 m of the edge of the road a Marathon car drives on (the run-in
+  // from where it arrives, the straight after the run-out, the fork) and nearer to it than to the stage road. A tree or rock there is
+  // shrunk to nothing, like one on a run-in road, so nothing solid stands close to the Marathon road. Never true on a normal stage.
+  let maraKeep = null;
+  function maraKeepOut(x, z) {
+    if (!ST.marathon) return false;
+    if (!maraKeep || maraKeep.track !== track) {
+      const lines = [], segs = [];
+      if (stageIdx !== MARATHON.first && track.lead.length) lines.push(track.lead.filter(q => q.s >= MARATHON.arriveS - 12).concat([P[0]]));
+      if (track.tail.length) lines.push([P[P.length - 1]].concat(track.tail));
+      if (track.fork) for (const b of track.fork.branches) lines.push([track.fork.at].concat(b.pts));
+      let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+      for (const l of lines) for (let i = 0; i + 1 < l.length; i++) {
+        const a = l[i], b = l[i + 1]; segs.push([a.x, a.z, b.x - a.x, b.z - a.z]);
+        x0 = Math.min(x0, a.x, b.x); x1 = Math.max(x1, a.x, b.x); z0 = Math.min(z0, a.z, b.z); z1 = Math.max(z1, a.z, b.z);
+      }
+      const R = half + 8.6 + 1;
+      maraKeep = { track, segs, R, box: [x0 - R, x1 + R, z0 - R, z1 + R] };
+    }
+    const K = maraKeep, B = K.box;
+    if (x < B[0] || x > B[1] || z < B[2] || z > B[3]) return false;
+    let best = 1e18;
+    for (const [ax, az, dx, dz] of K.segs) {
+      const L = dx * dx + dz * dz || 1e-9, t = clamp(((x - ax) * dx + (z - az) * dz) / L, 0, 1), ex = ax + dx * t - x, ez = az + dz * t - z;
+      best = Math.min(best, ex * ex + ez * ez);
+    }
+    const d = Math.sqrt(best);
+    return d < K.R && d < terrain.distAt(x, z) - 0.5;
+  }
+  // the car's world on a Marathon stage: the stage road as ever, and the Marathon-only road drives like road too (not grass)
+  function maraWorld(w) {
+    const stageSurface = w.surfaceAt;
+    return Object.assign({}, w, {
+      surfaceAt(x, z) {
+        const sf = stageSurface(x, z);
+        if (sf !== 'grass') return sf;
+        const r = maraRoadAt(x, z);
+        return r && r.d <= half ? r.surface : sf;
+      },
+    });
+  }
+
+  // the fork road: the junction (from the end of the run-out to the split: one wide road between the outer edges of both branches,
+  // drawn over them), then each branch on its own. Same textures and materials as the stage road (so night lighting treats it the same).
+  function buildForkRoad() {
+    const F = track.fork; if (!F) return;
+    const across = [-ROAD_EXT, -1, -0.7, -0.35, 0.35, 0.7, 1, ROAD_EXT], A = across.length, e = F.at;
+    const strips = [];               // { pts: [{ x, z, th, w: half width, s, surface }], off: polygon offset (more negative = drawn over) }
+    const own = q => ({ x: q.x, z: q.z, th: q.th, w: half, s: q.s, surface: q.surface });
+    if (F.branches.length === 2) {
+      const L = F.branches.find(b => b.side > 0), R = F.branches.find(b => b.side < 0), apron = [own(e)];
+      for (let k = 0; k < L.pts.length && L.pts[k].u <= F.gore + 1; k++) {
+        const a = L.pts[k], b = R.pts[k], [lx, lz] = sideXZ(a, -half), [rx, rz] = sideXZ(b, half);
+        apron.push({ x: (lx + rx) / 2, z: (lz + rz) / 2, th: e.th, w: Math.hypot(rx - lx, rz - lz) / 2, s: a.s, surface: a.surface });
+      }
+      strips.push({ pts: apron, off: -3 });
+      strips.push({ pts: L.pts.filter(q => q.u >= F.gore - 3).map(own), off: -2 });
+      strips.push({ pts: R.pts.filter(q => q.u >= F.gore - 3).map(own), off: -2.3 });
+    } else strips.push({ pts: [e].concat(F.branches[0].pts).map(own), off: -2 });
+    for (const st of strips) {
+      const n = st.pts.length, pos = new Float32Array(n * A * 3), col = new Float32Array(n * A * 3), uv = new Float32Array(n * A * 2), idx = [];
+      st.pts.forEach((p, i) => {
+        for (let j = 0; j < A; j++) {
+          const k = i * A + j, [x, z] = sideXZ(p, across[j] * p.w), shade = Math.abs(across[j]) > 1 ? 0.92 : 1;
+          uv[k * 2] = (across[j] + ROAD_EXT) / (2 * ROAD_EXT); uv[k * 2 + 1] = p.s / ROAD_TILE;
+          pos[k * 3] = x; pos[k * 3 + 1] = terrain.heightAt(x, z) + 0.03; pos[k * 3 + 2] = z;
+          col[k * 3] = shade; col[k * 3 + 1] = shade; col[k * 3 + 2] = shade;
+        }
+      });
+      for (let i = 0; i < n - 1; i++) for (let j = 0; j < A - 1; j++) { const a = i * A + j, b = a + 1, c = a + A, d = c + 1; idx.push(a, b, c, b, d, c); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, lit({ vertexColors: true, map: roadTex(st.pts[0].surface), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: st.off, polygonOffsetUnits: st.off }));
+      m.receiveShadow = true; add(m);
+    }
+    // dashed centre line on tarmac, as on the stage road
+    if (e.surface === 'tarmac') {
+      const dashes = [];
+      for (const b of F.branches) for (const q of b.pts) if (q.u >= (F.branches.length === 2 ? F.gore + 4 : 4) && Math.round(q.u) % 9 === 0) dashes.push(q);
+      const dashGeo = new THREE.PlaneGeometry(0.16, 3); dashGeo.rotateX(-Math.PI / 2);
+      instanced(dashGeo, lit({ color: 0xeeeadc, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), dashes,
+        (o, p) => { o.position.set(p.x, terrain.heightAt(p.x, p.z) + 0.05, p.z); o.rotation.set(0, p.th, 0); o.scale.setScalar(1); }, { shadow: false });
+    }
+  }
+
+  // one fork sign (blue direction board, arrow, stage code, stage name, start town) drawn at the canvas origin, 512 x 232
+  function drawForkBoard(g, b) {
+    const W = 512, H = 232, st = STAGES[b.to], town = (MARATHON.map[st.id] || {}).town || '', ar = b.side > 0 ? 'L' : b.side < 0 ? 'R' : 'S';
+    g.fillStyle = '#1456a8'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#f5f5f5'; g.lineWidth = 7; g.strokeRect(7, 7, W - 14, H - 14);
+    // the arrow: a fat white chevron arrow on the side the branch goes (straight on: pointing up)
+    const ax = ar === 'L' ? 70 : ar === 'R' ? W - 70 : W / 2, ay = ar === 'S' ? 62 : H / 2;
+    g.save(); g.translate(ax, ay); g.rotate(ar === 'L' ? Math.PI : ar === 'R' ? 0 : -Math.PI / 2);
+    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(44, 0); g.lineTo(2, -40); g.lineTo(2, -16); g.lineTo(-42, -16); g.lineTo(-42, 16); g.lineTo(2, 16); g.lineTo(2, 40); g.closePath(); g.fill();
+    g.restore();
+    const tx = ar === 'L' ? 300 : ar === 'R' ? 212 : W / 2, top = ar === 'S' ? 116 : 52;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffd21f'; g.font = '800 42px "Saira Condensed", "Arial Narrow", sans-serif'; g.fillText(st.code, tx, top);
+    g.fillStyle = '#fff'; g.font = '800 50px "Saira Condensed", "Arial Narrow", sans-serif';
+    const name = st.name.toUpperCase(), maxW = ar === 'S' ? 460 : 360;
+    const sc = Math.min(1, maxW / g.measureText(name).width);
+    g.save(); g.translate(tx, top + (ar === 'S' ? 46 : 58)); g.scale(sc, 1); g.fillText(name, 0, 0); g.restore();
+    if (ar !== 'S') { g.font = '700 36px "Saira Condensed", "Arial Narrow", sans-serif'; g.fillStyle = '#d8e6ff'; g.fillText(town, tx, top + 112); }
+    else { g.font = '700 32px "Saira Condensed", "Arial Narrow", sans-serif'; g.fillStyle = '#d8e6ff'; g.fillText(town, tx, top + 88); }
+  }
+  // the gantry over the road just past the end of the run-out: two posts, a beam, one board per branch over its half of the road.
+  // One unlit mesh (an atlas with a white corner for the plain colours). The posts stand 4.6 m off the road and give like the run-out fences.
+  function buildGantry() {
+    const F = track.fork; if (!F) return;
+    const e = F.at, two = F.branches.length === 2, U = 5, fx = Math.sin(e.th), fz = Math.cos(e.th), rx = -fz, rz = fx;
+    const ox = e.x + fx * U, oz = e.z + fz * U, span = half + 4.6, by0 = 4.3, bh = two ? 2.3 : 2.5, bw = two ? bh * 512 / 232 : bh * 512 / 232;
+    const gy = terrain.heightAt(ox, oz);                                   // the road under the middle of the gantry: boards 4.3 m over it
+    const W = (l, y, f) => [ox + rx * l + fx * f, gy + y, oz + rz * l + fz * f];     // l: m to the right, y: up, f: m along the road
+    const gb = geoBuilder(), WH = [0.99, 0.004];
+    const box = (l0, l1, y0, y1, f0, f1, c) => {
+      const v = (l, y, f) => gb.v(...W(l, y, f), WH[0], WH[1], c);
+      const N = (nl, ny, nf) => [rx * nl + fx * nf, ny, rz * nl + fz * nf];
+      gb.quad(v(l0, y0, f0), v(l1, y0, f0), v(l1, y1, f0), v(l0, y1, f0), N(0, 0, -1)); gb.quad(v(l0, y0, f1), v(l1, y0, f1), v(l1, y1, f1), v(l0, y1, f1), N(0, 0, 1));
+      gb.quad(v(l0, y0, f0), v(l0, y0, f1), v(l0, y1, f1), v(l0, y1, f0), N(-1, 0, 0)); gb.quad(v(l1, y0, f0), v(l1, y0, f1), v(l1, y1, f1), v(l1, y1, f0), N(1, 0, 0));
+      gb.quad(v(l0, y1, f0), v(l1, y1, f0), v(l1, y1, f1), v(l0, y1, f1), N(0, 1, 0));
+    };
+    const grey = [0.55, 0.57, 0.6], dark = [0.2, 0.22, 0.26], top = by0 + bh + 0.25;
+    for (const sd of [-1, 1]) {
+      const foot = Math.min(0, terrain.heightAt(ox + rx * sd * span, oz + rz * sd * span) - gy) - 0.4;   // down to the ground beside the road (a drop: a long post)
+      box(sd * span - 0.16, sd * span + 0.16, foot, top + 0.35, -0.16, 0.16, grey);                  // posts
+      obstacles.push({ x: W(sd * span, 0, 0)[0], z: W(sd * span, 0, 0)[2], r: 0.25, mu: 0.2 });      // soft, like the run-out fences
+    }
+    box(-span - 0.2, span + 0.2, top, top + 0.35, -0.2, 0.2, grey);                                  // beam
+    box(-span, span, by0 - 0.12, by0, -0.1, 0.1, dark);                                              // lower rail
+    // boards, facing the driver, each with a dark back
+    const boards = two ? F.branches.slice().sort((a, b) => b.side - a.side) : F.branches;           // left branch's board on the left
+    const centres = two ? [-(bw / 2 + 0.15), bw / 2 + 0.15] : [0];
+    const AH = 512;
+    boards.forEach((b, k) => {
+      const c = centres[k], l0 = c - bw / 2, l1 = c + bw / 2, v0 = 1 - (k * 240 + 232) / AH, v1 = 1 - (k * 240) / AH, f = -0.24;
+      const q = (l, y, u, vv) => gb.v(...W(l, y, f), u, vv);
+      gb.quad(q(l0, by0, 0, v0), q(l1, by0, 1, v0), q(l1, by0 + bh, 1, v1), q(l0, by0 + bh, 0, v1), [-fx, 0, -fz]);
+      box(l0, l1, by0, by0 + bh, f + 0.05, f + 0.14, dark);
+      if (ST.look.night) for (const ll of [l0 + 0.6, l1 - 0.6]) { const p = W(ll, by0 + bh + 0.18, f - 0.25); glowSpots.push({ x: p[0], y: p[1], z: p[2], c: 0xfff2d0, size: 1.1 }); }
+    });
+    const atlas = canvasTex(512, AH, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 512, AH); boards.forEach((b, k) => { g.save(); g.translate(0, k * 240); drawForkBoard(g, b); g.restore(); }); });
+    const mesh = new THREE.Mesh(gb.build(), new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, fog: true }));
+    add(mesh);
+  }
   /* ---------- car geometry helpers (used by art/car-model.js and art/car-livery.js) ----------
      Everything here makes plain "parts": { pos, nor, uv, col } flat arrays, 3 vertices per triangle, that are merged
      by material at the end (few draw calls). Car space: +x = the car's left, +y up, +z forward, origin = centre of mass.
@@ -9796,7 +10149,7 @@ function boot() {
   let startOrder = [];
   function setupRivals(order) {
     startOrder = order || defaultOrder();
-    if (ST.practice) { for (const r of rivals) { r.tab = null; r.stageTime = null; r.g.visible = false; } return; }     // practice stage: nobody else on the road
+    if (ST.practice || mara) { for (const r of rivals) { r.tab = null; r.stageTime = null; r.g.visible = false; } return; }     // practice stage and Marathon: nobody else on the road
     const slotOf = name => startOrder.indexOf(name);
     const me = slotOf('You');
     for (const r of rivals) {
@@ -10487,7 +10840,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     if (e.code === 'Enter') {
       if (state === 'menu' && document.activeElement && document.activeElement.tagName === 'BUTTON') return;
       if (state === 'menu') { champ = null; startStage(null); }
-      else if ((state === 'finished' || state === 'gameover') && !$('finishScreen').hidden && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) { if (!$('nextBtn').hidden) nextChampStage(); else startStage(raceOrder); }
+      else if ((state === 'finished' || state === 'gameover') && !$('finishScreen').hidden && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) { if (!$('nextBtn').hidden) nextChampStage(); else if (mara) restartMarathon(); else startStage(raceOrder); }
     }
   });
   window.addEventListener('keyup', e => { if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = false; e.preventDefault(); } });
@@ -10649,7 +11002,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
   let lastGoodS = 0, lastGoodSpeed = 0, rescueAt = null, rescueTimer = 0;
   const fadeEl = $('fade');
   function rescue(back, keepSpeed) {
-    if (rescueAt) return;
+    if (rescueAt || (mara && mara.phase === 'swap')) return;
     rescueAt = { s: Math.max(startS, lastGoodS - back), v: keepSpeed ? clamp(lastGoodSpeed * 0.6, 0, 14) : 0 };
     rescueTimer = 0.2; fadeEl.classList.add('on');
   }
@@ -10660,8 +11013,8 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
   }
   function startStage(order) {
     if (loading || !track) return;
-    best = loadBest(ST);                                  // the selected car's best (the car can change in the menu after the stage loaded)
-    raceOrder = ST.practice ? ['You'] : order || defaultOrder();       // practice stage: no other crews
+    best = mara ? null : loadBest(ST);                    // the selected car's best (the car can change in the menu after the stage loaded); a Marathon has its own best
+    raceOrder = ST.practice || mara ? ['You'] : order || defaultOrder();       // practice stage and Marathon: no other crews
     initAudio(); if (audio && audio.ctx.state === 'suspended') audio.ctx.resume();
     $('menu').hidden = true; $('finishScreen').hidden = true; document.body.classList.remove('menu-mode');
     placeAt(startS); raceTime = 0; nextCp = 0; splits = []; lastCpS = 0; countdown = 3.6; lastBeep = 9;
@@ -10670,12 +11023,13 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     setupRivals(raceOrder);
     state = 'countdown'; renderSplits();
     const slot = raceOrder.indexOf('You') + 1;
-    showMsg('', false); banner(ST.practice ? 'START' : `START  #${slot}`, 'ext', 3.2);
-    elBannerSub(ST.practice ? 'Test track: no clock, no rivals' : `${slot - 1} crews ahead of you on the road, one every ${START_GAP} s`);
+    showMsg('', false); banner(ST.practice ? 'START' : mara ? 'MARATHON' : `START  #${slot}`, 'ext', 3.2);
+    elBannerSub(ST.practice ? 'Test track: no clock, no rivals' : mara ? `${MARATHON.legs} stages, one clock · pick your road at every fork` : `${slot - 1} crews ahead of you on the road, one every ${START_GAP} s`);
     canvas.focus();
   }
   function goMenu() {
     state = 'menu'; showMsg('', false); champ = null; elBanner.hidden = true;
+    const wasMara = !!stageMara; if (mara) { maraStop(); maraHud(false); maraVeil(false, true); }
     $('pauseMenu').hidden = true; $('replayBar').hidden = true; document.body.classList.remove('replay-mode'); replay = null; pausedFrom = null;
     if (synth) synth.cancel();
     $('finishScreen').hidden = true; $('menu').hidden = false; document.body.classList.add('menu-mode');
@@ -10683,6 +11037,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     setupRivals(null);
     renderMenu();
     const sel = document.querySelector('.stage-card[aria-selected="true"]'); if (sel) sel.focus();
+    if (wasMara) loadStage(menuSel);                       // after a Marathon: the menu shows the normal stage again
   }
   function startChampionship() {
     if (loading) return;
@@ -10706,11 +11061,202 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
   }
   $('startBtn').addEventListener('click', () => { champ = null; startStage(null); });
   $('champBtn').addEventListener('click', startChampionship);
-  $('againBtn').addEventListener('click', () => startStage(raceOrder));
+  $('againBtn').addEventListener('click', () => { if (mara) restartMarathon(); else startStage(raceOrder); });
+  $('maraBtn').addEventListener('click', () => startMarathon());
   $('nextBtn').addEventListener('click', nextChampStage);
   $('menuBtn').addEventListener('click', goMenu);
   $('voiceToggle').addEventListener('change', e => setVoice(e.target.checked));
 
+  /* ---------- Marathon (game mode): the five race stages back to back on one clock ----------
+     Leg 1 is SS1 with SS1's own start clock. The finish line of legs 1-4 adds time and the run-out goes on to a fork
+     (tracks/marathon-route.js, tracks/marathon-road.js): the side you are on when you pass the split is your next stage.
+     A few metres on, dust covers the screen (ui/marathon-hud.js), the next stage is built under it a few pieces per frame, and
+     you come out on its run-in at the speed you went in, with the clock still running. While you drive a leg, the road and ground
+     of both possible next stages are made ahead a little per frame, so the swap itself is short. Finishing leg 5 ends the Marathon. */
+  let mara = null;
+  // { leg (1-5), route: [stage index per leg], legTimes: [s], legT0: raceTime when this leg began (at the previous finish line), fork: marathonFork of this stage,
+  //   phase: 'stage' (on the stage) | 'runout' (past the finish, before the split) | 'locked' (choice made) | 'swap' (screen covered) | 'done',
+  //   choice: branch index, next: stage index, pre: { [stage index]: { st, key, gen, data } } next stages made ahead, u / lat: car vs the split (m), carry: m/s into the swap }
+  let maraFontOk = false; fontReady.then(() => { maraFontOk = true; });
+  let maraSwapIt = null, maraSwapLong = 0;        // the swap in progress (build steps), its longest frame (ms, for the debug overlay and the tests)
+  const maraKey = (i, fork) => 'm' + i + (fork ? ':' + fork.branches.map(b => b.to).join(',') : '');
+  // the Marathon build of stage i on leg `leg` after the stages in `done`: { st, key }
+  function maraSpec(i, done, leg) {
+    const fork = leg < MARATHON.legs ? marathonFork(i, done.concat(i)) : null;
+    return { st: marathonStage(i, fork), key: maraKey(i, fork), fork };
+  }
+  // leave the Marathon (core/game-flow.js, goMenu): a swap cut short (it never is from the game itself: no pause while it runs) gives the stage back to the menu
+  function maraStop() {
+    if (maraSwapIt) { maraSwapIt.return(); maraSwapIt = null; loading = false; }
+    mara = null;
+  }
+  function maraNew() {
+    return { leg: 1, route: [MARATHON.first], legTimes: [], legT0: 0, fork: null, phase: 'stage', choice: -1, next: -1, pre: {}, u: -1e9, lat: 0, carry: 0, coverT: 0, veilT: 0, veilHold: 0 };
+  }
+  function startMarathon() {
+    if (loading) return;
+    champ = null; mara = maraNew();
+    const spec = maraSpec(MARATHON.first, [], 1);
+    mara.fork = spec.fork;
+    maraHud(true);
+    if (stageIdx === MARATHON.first && stageMara && stageMara.key === spec.key) { startStage(null); return; }
+    fadeEl.classList.add('on');
+    loadStage(MARATHON.first, spec).then(() => { fadeEl.classList.remove('on'); if (mara) startStage(null); });
+  }
+  // Restart (pause menu, Backspace, the finish screen): back to SS1 with a fresh clock; SS1 is rebuilt only if another stage is loaded
+  function restartMarathon() {
+    if (loading) return;
+    $('pauseMenu').hidden = true; pausedFrom = null; $('finishScreen').hidden = true;
+    maraVeil(false, true);
+    mara = maraNew();
+    const spec = maraSpec(MARATHON.first, [], 1);
+    mara.fork = spec.fork;
+    maraHud(true);
+    if (stageIdx === MARATHON.first && stageMara && stageMara.key === spec.key) { startStage(null); countdown = 2.6; return; }
+    state = 'finished';                       // still while SS1 is rebuilt (nothing drives, nothing counts)
+    fadeEl.classList.add('on');
+    loadStage(MARATHON.first, spec).then(() => { fadeEl.classList.remove('on'); if (mara) { startStage(null); countdown = 2.6; } });
+  }
+  // the finish line of the current leg (tracks/checkpoints.js)
+  function maraFinishLine() {
+    if (mara.phase !== 'stage') return;
+    const t = raceTime - mara.legT0;
+    mara.legTimes.push(t);
+    if (!track.fork) { finishMarathon(); return; }
+    mara.phase = 'runout'; mara.legT0 = raceTime;
+    timeLeft += MARATHON.legBonus;
+    cue.checkpoint();
+    banner('EXTENDED TIME  +' + MARATHON.legBonus, 'ext', 2.8); elBannerSub(`Leg ${mara.leg} done in ${fmtTime(t)}  ·  pick your road`);
+    say('Extended time. ' + maraForkWords(), true);
+  }
+  // after every physics step (handling/physics-step.js): past the finish, find the split and the side the car is on; then start the swap
+  function maraStep() {
+    if (state !== 'running' || (mara.phase !== 'runout' && mara.phase !== 'locked') || !track.fork) return;
+    const F = track.fork, e = F.at, fx = Math.sin(e.th), fz = Math.cos(e.th), dx = car.pos.x - e.x, dz = car.pos.z - e.z;
+    mara.u = dx * fx + dz * fz; mara.lat = -dx * fz + dz * fx;            // u: m past the end of the run-out straight; lat: m right of its centre line
+    if (mara.phase === 'runout' && mara.u >= F.lockU) {
+      const B = F.branches;
+      let k = 0;
+      if (B.length === 2) k = Math.abs(mara.lat) < MARATHON.deadBand ? B.findIndex(b => b.to === mara.fork.def) : B.findIndex(b => (mara.lat < 0) === (b.side > 0));
+      mara.choice = k; mara.next = B[k].to; mara.phase = 'locked';
+      maraLocked();
+    }
+    if (mara.phase === 'locked' && mara.u >= F.lockU + MARATHON.fadeAfter) {
+      mara.phase = 'swap'; mara.carry = Math.max(0, car.vForward); mara.coverT = 0; mara.veilT = 0.3;
+      maraVeil(true);
+    }
+  }
+  // the road and ground of the next stages, made ahead a little per frame while you drive (both fork choices; after the split only yours)
+  function* stageDataSteps(st) {
+    const tr = buildTrack(st); yield;
+    const te = yield* terrainSteps(tr, st);
+    return { track: tr, terrain: te, world: makeWorld(tr, te, st) };
+  }
+  function maraPrepJob(i) {
+    let job = mara.pre[i];
+    if (!job) { const sp = maraSpec(i, mara.route, mara.leg + 1); job = mara.pre[i] = { st: sp.st, key: sp.key, fork: sp.fork, gen: stageDataSteps(sp.st), data: null }; }
+    return job;
+  }
+  function maraPrep(budgetMs) {
+    if (!mara.fork || mara.phase === 'swap' || mara.phase === 'done') return;
+    const list = mara.phase === 'locked' ? [mara.next] : [mara.fork.def].concat(mara.fork.branches.map(b => b.to).filter(i => i !== mara.fork.def));
+    const t0 = performance.now();
+    for (const i of list) {
+      const job = maraPrepJob(i);
+      while (!job.data) {
+        if (performance.now() - t0 >= budgetMs) return;
+        const r = job.gen.next(); if (r.done) { job.data = r.value; job.gen = null; }
+      }
+    }
+  }
+  // once per frame (core/main-loop.js), before the physics: true while the stage swap holds the game (nothing else runs that frame)
+  function maraFrame(dt) {
+    if (!mara) return false;
+    if (mara.phase === 'swap') {
+      if (mara.veilT > 0) { mara.veilT -= dt; return false; }          // the dust is still coming in: keep driving
+      const a = Math.min(dt, MARATHON.coverMax - mara.coverT);          // the clock runs on under the cover, at most coverMax s in all
+      if (a > 0) { mara.coverT += a; raceTime += a; timeLeft = Math.max(0.05, timeLeft - a); }
+      maraSwapFrame();
+      maraHudFrame(dt);
+      return true;
+    }
+    if (mara.veilHold > 0 && --mara.veilHold === 0) maraArrived();
+    if (state === 'running' && mara.fork) maraPrep(quality === 'low' ? 1.5 : 2.5);
+    return false;
+  }
+  // a few build steps per frame under the cover (about 24 ms of work, then the frame ends; a step that sends work to the graphics card ends it too)
+  function maraSwapFrame() {
+    const t0 = performance.now();
+    if (!maraSwapIt) {
+      if (STAGES[mara.next].theme === 'japan' && !maraFontOk) return;
+      const job = maraPrepJob(mara.next), spec = { st: job.st, key: job.key };
+      maraSwapLong = 0; loading = true;
+      maraSwapIt = (function* () {
+        if (!job.data) { while (job.gen) { const r = job.gen.next(); if (r.done) { job.data = r.value; job.gen = null; } else yield; } }
+        spec.data = job.data;
+        yield* stageSteps(mara.next, spec);
+        mara.forkNext = job.fork; maraPlace(); yield;
+        yield* maraWarm();
+      })();
+    }
+    let r;
+    do r = maraSwapIt.next(); while (!r.done && r.value !== 'frame' && performance.now() - t0 < 24);
+    maraSwapLong = Math.max(maraSwapLong, performance.now() - t0);
+    if (r.done) { maraSwapIt = null; loading = false; mara.phase = 'stage'; mara.veilHold = 2; }      // the dust lifts two frames later
+  }
+  // the new stage's shaders and its geometry go to the graphics card while the dust still covers the screen: the shaders first (in the
+  // background where the browser can), then the stage is drawn into a small hidden picture, a third of it per frame. The first frame drawn
+  // after the swap then has little new to send (otherwise it would all land in that one frame: art/post-process.js, prewarm).
+  let maraWarmRT = null;
+  function* maraWarm() {
+    let ready = false;
+    renderer.setRenderTarget(rtColor); renderer.compileAsync(scene, camera).then(() => { ready = true; }, () => { ready = true; }); renderer.setRenderTarget(null);
+    prewarmFor = stageGroup; prewarmQ = quality;                         // done here (no rival is shown in a Marathon, so none is dressed)
+    const t0 = performance.now(); while (!ready && performance.now() - t0 < 1500) yield 'frame';
+    if (!maraWarmRT || maraWarmRT.samples !== rtColor.samples) { if (maraWarmRT) maraWarmRT.dispose(); maraWarmRT = new THREE.WebGLRenderTarget(64, 32, { type: rtColor.texture.type, samples: rtColor.samples }); }   // same kind of picture as the real one (the graphics card prepares its programs for that)
+    if (envDirty && envPM && quality === 'high') { envPMREM(); yield 'frame'; }    // the car paint's reflection of the new sky (art/post-process.js does it in the first frame otherwise)
+    updateViewPose(1); updateCamera(1 / 60);                               // the camera where the first frame will see from
+    const kids = stageGroup.children.slice(), vis = kids.map(o => o.visible), B = Math.ceil(kids.length / 3);
+    try {
+      for (let k = 0; k < kids.length; k += B) {
+        kids.forEach((o, j) => { o.visible = vis[j] && j >= k && j < k + B; });
+        renderer.setRenderTarget(maraWarmRT); renderer.render(scene, camera); renderer.setRenderTarget(null);
+        yield 'frame';
+      }
+    } finally { kids.forEach((o, j) => { o.visible = vis[j]; }); }
+  }
+  // the new stage is built: the car comes out on its run-in at speed, the clock still running (still under the cover: maraSwapFrame ends the swap)
+  function maraPlace() {
+    mara.leg++; mara.route.push(stageIdx); mara.fork = mara.forkNext; mara.choice = -1; mara.next = -1; mara.pre = {}; mara.u = -1e9;
+    const p = sampleV(MARATHON.arriveS), v = clamp(mara.carry, MARATHON.arriveKmh[0] / 3.6, MARATHON.arriveKmh[1] / 3.6);
+    car.reset(p.x, terrain.heightAt(p.x, p.z) + 0.75, p.z, p.th);
+    car.vel.set(Math.sin(p.th) * v, 0, Math.cos(p.th) * v); for (const w of car.wheels) w.omega = v / CONFIG.wheels.radius;
+    progIdx = 0; fallTimer = 0; stuckTimer = 0; lastGoodS = startS; rescueAt = null;
+    camInit = false; rallyDir.set(Math.sin(p.th), 0, Math.cos(p.th));
+    nextCp = 0; splits = []; lastCpS = 0; lastNote = null; lastWarn = 99; renderSplits();
+    rec = []; recTick = 0;                                                // the replay keeps the latest leg
+    $('stageLbl').textContent = ST.code + ' · ' + ST.name;
+    computeCurvature(); setupRivals(null);
+    for (let k = 0; k < 24; k++) physicsStep();                           // settle the suspension at speed, still under the cover
+    acc = 0;
+  }
+  function maraArrived() {
+    maraVeil(false);
+    banner(`LEG ${mara.leg} / ${MARATHON.legs}`, 'ext', 2.8); elBannerSub(`${ST.code} ${ST.name}  ·  ${(MARATHON.map[ST.id] || {}).town || ''}`);
+    say(ST.name + '.', true);
+  }
+  function finishMarathon() {
+    state = 'finished'; mara.phase = 'done';
+    const total = raceTime, key = 'rallyMarathon_' + CONFIG.cars[CONFIG.carIndex].id;
+    let prev = null; try { prev = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { /* storage unavailable */ }
+    if (prev && typeof prev.time !== 'number') prev = null;
+    const isBest = !prev || total < prev.time;
+    if (isBest) try { localStorage.setItem(key, JSON.stringify({ time: total, route: mara.route.map(i => STAGES[i].id), legs: mara.legTimes })); } catch (e) { /* storage unavailable */ }
+    mara.result = { total, prev, isBest };
+    banner('GOAL!', 'goal', 2.6); elBannerSub(`Marathon complete  ·  ${fmtTime(total)}`);
+    cue.goal(); say('Goal! Marathon complete!', true);
+    setTimeout(() => { if (state === 'finished' && mara && mara.phase === 'done') maraShowResults(); }, 2400);
+  }
   /* ---------- main menu: stage cards over a live preview of the selected stage ---------- */
   let menuSel = 0;
   const SURF_CHIP = { tarmac: ['Tarmac', '#7d848a'], gravel: ['Gravel', '#c49a62'], snow: ['Snow', '#e8eef4'], dirt: ['Dirt', '#a8754a'] };
@@ -10773,7 +11319,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     loadStage(i);
   }
   function setMenuBusy(on) {
-    $('startBtn').disabled = on; $('champBtn').disabled = on;
+    $('startBtn').disabled = on; $('champBtn').disabled = on; $('maraBtn').disabled = on;
     $('menuStatus').textContent = on ? 'Building stage…' : '';
   }
   function onStageLoaded() {
@@ -10856,6 +11402,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     banner('GAME OVER', 'over', 5); cue.over(); say('Game over. Yeah!', true);
     setTimeout(() => {
       if (state !== 'gameover') return;
+      if (mara) { maraShowOver(); return; }
       lastClass = classify(null);
       const me = lastClass.find(r => r.you);
       $('resEyebrow').textContent = (champ ? `Championship · stage ${champ.idx + 1} · ${ST.name}` : ST.code + ' · ' + ST.name) + ' · out of time';
@@ -10878,15 +11425,15 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     if (bestD < 35 * 35) progIdx = bi;
     const s = P[progIdx].s;
     if (state === 'running') {
-      ghostRecord();
+      if (!mara) ghostRecord();
       if (nextCp < ST.checkpoints.length && s >= ST.checkpoints[nextCp]) {
         const ext = ST.timeExt[nextCp];
         timeLeft += ext;
         splits.push(raceTime); lastCpS = ST.checkpoints[nextCp]; nextCp++; renderSplits();
-        const cpd = ST.checkpoints[nextCp - 1], sp = racePosition(cpd, raceTime), gap = splitGap(cpd, raceTime);
-        banner('EXTENDED TIME  +' + ext, 'ext', 2.4); elBannerSub(`Split P${sp}  ${gap <= 0 ? 'fastest' : '+' + gap.toFixed(1) + ' s'}`);
+        const cpd = ST.checkpoints[nextCp - 1], sp = mara ? 0 : racePosition(cpd, raceTime), gap = mara ? 0 : splitGap(cpd, raceTime);
+        banner('EXTENDED TIME  +' + ext, 'ext', 2.4); elBannerSub(mara ? `Leg ${mara.leg} / ${MARATHON.legs}  ·  ${fmtTime(raceTime - mara.legT0)}` : `Split P${sp}  ${gap <= 0 ? 'fastest' : '+' + gap.toFixed(1) + ' s'}`);
         cue.checkpoint(); say('Extended time');
-      } else if (nextCp === ST.checkpoints.length && s >= track.finishS) { ghostFinish(raceTime); finishStage(); }
+      } else if (nextCp === ST.checkpoints.length && s >= track.finishS) { if (mara) maraFinishLine(); else { ghostFinish(raceTime); finishStage(); } }
     }
     return s;
   }
@@ -11036,7 +11583,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
   function ghostFrame() {
     const lbl = 'Ghost: ' + (gOn ? 'On' : 'Off'); if (lbl !== ghostLbl) { ghostLbl = lbl; ghostBtn.textContent = lbl; }
     const live = state === 'running' || state === 'countdown' || state === 'paused';     // not in the menu, replays or after the finish
-    if (!live) { ghostMesh.visible = false; gapBox.hidden = true; return; }
+    if (!live || mara) { ghostMesh.visible = false; gapBox.hidden = true; return; }      // no ghost in a Marathon
     if (state === 'countdown') ghostLoadPlay();
     const g = gPlay;
     if (g && gOn) {
@@ -11156,6 +11703,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
   try { const q = localStorage.getItem('rallyQualityV2') || (isTouch ? null : localStorage.getItem('rallyQuality')); quality = q === 'low' ? 'low' : 'high'; } catch (e) { /* ignore */ }
   if (GFX_PC) quality = 'high';
   function togglePause() {
+    if (mara && (mara.phase === 'swap' || mara.veilHold > 0)) return;            // not while the Marathon swaps stages under the dust
     if (state === 'paused') { state = pausedFrom; pausedFrom = null; $('pauseMenu').hidden = true; canvas.focus(); return; }
     pausedFrom = state; state = 'paused'; for (const kk in keys) keys[kk] = false;
     if (synth) synth.cancel();
@@ -11172,6 +11720,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     resize(); updatePauseLabels();
   }
   function quickRestart() {
+    if (mara) { if (mara.phase !== 'swap') restartMarathon(); return; }
     $('pauseMenu').hidden = true; pausedFrom = null;
     startStage(raceOrder); countdown = 2.6;        // short countdown when you restart
   }
@@ -11193,7 +11742,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
   function autoQualityTick(dtCapped, fakeMs) {
     const nowMs = performance.now(), wall = agPrev ? Math.min(1, (nowMs - agPrev) / 1000) : dtCapped; agPrev = nowMs;   // wall-clock: the game's own dt is capped at 0.1 s, which would stretch the timers when frames are very slow
     const dtReal = wall, ms = fakeMs || Math.min(100, wall * 1000);   // one long hitch (shader build, tab switch) counts as at most 100 ms, so it cannot drag the average over the line on its own
-    if (state !== 'running' || countdown > -0.6) { agSlowS = 0; agRunS = 0; return; }   // not driving (menu, loading, countdown, pause, replay)
+    if (state !== 'running' || countdown > -0.6 || (mara && (mara.phase === 'swap' || mara.veilHold > 0))) { agSlowS = 0; agRunS = 0; return; }   // not driving (menu, loading, countdown, pause, replay, the Marathon's stage swap)
     agRunS += dtReal;
     agSmooth += (ms - agSmooth) * 0.05;
     if (!AUTO_GFX.on || quality !== 'high' || agRunS < AUTO_GFX.warmS) { agSlowS = 0; return; }
@@ -11272,6 +11821,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
       if (timeLeft <= 0) { timeLeft = 0; gameOver(); }
     }
     updateProgress();
+    if (mara) maraStep();
     if ((state === 'running' || state === 'finished' || state === 'gameover') && (recTick++ & 1) === 0) recordFrame();
   }
 
@@ -11397,8 +11947,8 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     setText(elTime, 't', fmtTime(raceTime));
     if (state !== 'menu') {
       const onStage = state === 'running' && P[progIdx].s > startS + 15;
-      const pos = state === 'finished' ? finishPos : onStage || state === 'gameover' ? racePosition() : (raceOrder ? raceOrder.indexOf('You') + 1 : 8);
-      setText(elPos, 'pos', ST.practice ? '-' : String(pos));
+      const pos = mara ? mara.leg : state === 'finished' ? finishPos : onStage || state === 'gameover' ? racePosition() : (raceOrder ? raceOrder.indexOf('You') + 1 : 8);
+      setText(elPos, 'pos', ST.practice ? '-' : String(pos));                // a Marathon shows the leg here (ui/marathon-hud.js)
       const tl = Math.max(0, timeLeft);
       setText(elClock, 'clk', ST.practice ? '--' : state === 'countdown' ? String(ST.timeStart) : String(Math.ceil(tl - 1e-6)));
       elClockBox.classList.toggle('low', state === 'running' && tl < 10);
@@ -11442,6 +11992,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
       if (lastHud.ak !== ak) { lastHud.ak = ak; elArrow.setAttribute('d', ARROWS[ak]); $('paceArrowBack').setAttribute('d', ARROWS[ak]); }
       if (state === 'running' && note !== lastNote && note.s - s < callAhead + (note.lead || 0)) { lastNote = note; say(note.text.replace(', careful!', '. Careful!')); }
     } else elPace.hidden = true;
+    if (mara) maraHudFrame(dt);                                              // the fork call (ui/marathon-hud.js)
 
     // minimap
     // on phones (low quality) the minimap is redrawn every other frame
@@ -11461,7 +12012,9 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
 
     // stuck / flipped hint
     if (state === 'running') {
-      const dRoad = terrain.distAt(car.pos.x, car.pos.z), dropBelow = P[progIdx].y - car.pos.y;
+      let dRoad = terrain.distAt(car.pos.x, car.pos.z), dropBelow = P[progIdx].y - car.pos.y;
+      const mr = mara ? maraRoadAt(car.pos.x, car.pos.z) : null;          // Marathon: its run-in, run-out straight and fork are road too
+      if (mr && mr.d < dRoad) { dRoad = mr.d; dropBelow = mr.y - car.pos.y; }
       if (dRoad < half + 0.4 && car.grounded > 0 && car.up.y > 0.8 && Math.abs(dropBelow) < 2) { lastGoodS = P[progIdx].s; lastGoodSpeed = Math.max(0, car.vForward); }
       if (dropBelow > 4.5 && dRoad > half - 0.5) fallTimer += dt; else fallTimer = 0;     // went over the edge
       if (car.up.y < 0.35 || (car.speed < 1 && dRoad > half + 6 && !keys.up)) stuckTimer += dt; else stuckTimer = 0;
@@ -11475,6 +12028,107 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
     }
   }
 
+  /* ---------- Marathon HUD (ui): leg counter, total time, the fork call, the dust transition, the end screens ----------
+     The game flow is core/marathon.js. In a Marathon the position box shows the leg ("LEG 2/5") and the race time box the total time;
+     the countdown clock is the same one, carried from stage to stage. */
+  const elFork = $('forkCall'), fkCards = ['L', 'R'].map(k => ({ el: $('fk' + k), head: $('fk' + k + 'h'), dist: $('fk' + k + 'd'), name: $('fk' + k + 'n'), town: $('fk' + k + 't'), key: 'fk' + k }));
+  const elVeil = $('maraVeil'), elPosLbl = document.querySelector('.poslbl'), elPosOf = document.querySelector('.posof'), elTimeLbl = document.querySelector('.stime .lbl');
+  const hudDefaults = { pos: elPosLbl.textContent, of: elPosOf.textContent, time: elTimeLbl.textContent, restart: $('restartBtn').innerHTML, quit: $('quitBtn').textContent };
+  let forkKey = '';
+  // the dust colour of the transition: the road you are leaving
+  const VEIL_TINT = { gravel: ['#efdcb8', '#bf9a66', '#6b4c2c'], dirt: ['#f0c79c', '#bb7a4c', '#5e3420'], snow: ['#f7fbff', '#cfdced', '#8394ad'], tarmac: ['#8d95b8', '#3f4668', '#141829'] };
+  function maraHud(on) {
+    document.body.classList.toggle('marathon', on);
+    elPosLbl.textContent = on ? 'LEG' : hudDefaults.pos;
+    elPosOf.textContent = on ? '/' + MARATHON.legs : hudDefaults.of;
+    elTimeLbl.textContent = on ? 'TOTAL' : hudDefaults.time;
+    $('restartBtn').innerHTML = on ? 'Restart Marathon <kbd class="key-only">⌫</kbd>' : hudDefaults.restart;
+    $('quitBtn').textContent = on ? 'Quit to menu' : hudDefaults.quit;
+    if (!on) $('replayBtn').hidden = false;                                  // the Marathon's end screens hide it (maraButtons); normal races show it
+    lastHud.pos = null; forkKey = ''; elFork.hidden = true;
+  }
+  const stageWords = i => STAGES[i].name;
+  // one fork card: which way (head), the stage (code and name) and the town it starts from
+  function forkCard(c, head, i, cls) {
+    c.el.hidden = false; c.el.classList.toggle('next', cls === 'next');
+    c.head.textContent = head; c.name.innerHTML = `<b>${STAGES[i].code}</b> ${STAGES[i].name}`; c.town.textContent = (MARATHON.map[STAGES[i].id] || {}).town || '';
+  }
+  // what the co-driver says at the finish line of legs 1-4
+  function maraForkWords() {
+    const F = track.fork; if (!F) return '';
+    if (F.branches.length === 1) return `One stage to go. Straight on for ${stageWords(F.branches[0].to)}.`;
+    const L = F.branches.find(b => b.side > 0), R = F.branches.find(b => b.side < 0);
+    return `Fork ahead. Left for ${stageWords(L.to)}, right for ${stageWords(R.to)}.`;
+  }
+  function maraLocked() { forkKey = ''; cue.beep(); }
+  // the fork call: from the finish line to the split, a card for each road on its side of the screen (with the metres to the split), then the one you took
+  function maraHudFrame(dt) {
+    if (mara.phase === 'swap' && mara.veilT <= 0) {                          // under the cover only the clocks move
+      setText(elTime, 't', fmtTime(raceTime)); setText(elClock, 'clk', String(Math.ceil(Math.max(0, timeLeft) - 1e-6)));
+    }
+    const F = track.fork, show = !!F && (mara.phase === 'runout' || mara.phase === 'locked' || (mara.phase === 'swap' && mara.veilT > 0));
+    if (!show) { if (!elFork.hidden) elFork.hidden = true; return; }
+    const key = mara.phase === 'runout' ? 'r' : 'k' + mara.next, [cL, cR] = fkCards;
+    if (key !== forkKey) {
+      forkKey = key;
+      const L = F.branches.find(b => b.side > 0), R = F.branches.find(b => b.side < 0), b = F.branches[mara.choice] || F.branches[0];
+      cL.el.hidden = cR.el.hidden = true;
+      if (mara.phase === 'runout') {
+        if (L && R) { forkCard(cL, '◀ LEFT', L.to); forkCard(cR, 'RIGHT ▶', R.to); }
+        else forkCard(cL, '▲ LAST STAGE', F.branches[0].to);
+      } else if (b.side < 0) forkCard(cR, 'NEXT ▶', b.to, 'next');
+      else forkCard(cL, b.side > 0 ? '◀ NEXT' : '▲ NEXT', b.to, 'next');
+    }
+    const toSplit = mara.u > -1e8 ? F.lockU - mara.u : (track.length - P[progIdx].s) + MARATHON.trunk + F.lockU;
+    const dist = mara.phase === 'runout' && toSplit > 0 ? Math.max(10, Math.round(toSplit / 10) * 10) + ' m' : '';
+    for (const c of fkCards) setText(c.dist, c.key, dist);
+    if (elFork.hidden) elFork.hidden = false;
+  }
+  // the dust: on = cover the screen (the card names the stage you are going to), off = lift it (instant: no fade)
+  function maraVeil(on, instant) {
+    if (on) {
+      const i = mara.next, tint = VEIL_TINT[(P[P.length - 1] || {}).surface] || VEIL_TINT.gravel;
+      elVeil.style.setProperty('--va', tint[0]); elVeil.style.setProperty('--vb', tint[1]); elVeil.style.setProperty('--vc', tint[2]);
+      $('mvLeg').textContent = `LEG ${mara.leg + 1} / ${MARATHON.legs}`; $('mvCode').textContent = STAGES[i].code; $('mvName').textContent = STAGES[i].name;
+      $('mvTown').textContent = ((MARATHON.map[STAGES[i].id] || {}).town || '') + '  ·  ' + (stageLen(STAGES[i]) / 1000).toFixed(2) + ' km';
+      elVeil.classList.remove('out'); elVeil.classList.add('on');
+    } else {
+      elVeil.classList.toggle('out', !instant); elVeil.classList.remove('on');
+    }
+  }
+  // the end screens (the finish screen, Marathon version)
+  function maraRouteHtml(upTo) {
+    let html = '<div class="tbl-title">Your route</div><div class="classif mara-route"><span class="h">Leg</span><span class="h">Stage</span><span class="h">Time</span><span class="h"></span>';
+    mara.route.slice(0, upTo).forEach((i, k) => {
+      const t = mara.legTimes[k];
+      html += `<span>${k + 1}</span><span>${STAGES[i].code} ${STAGES[i].name}</span><span>${t != null ? fmtTime(t) : '–'}</span><span></span>`;
+    });
+    return html + '</div>';
+  }
+  function maraButtons() {
+    $('nextBtn').hidden = true; $('replayBtn').hidden = true; $('againBtn').hidden = false;
+  }
+  function maraShowResults() {
+    const R = mara.result;
+    $('resEyebrow').textContent = `Marathon · ${CONFIG.cars[CONFIG.carIndex].name}`;
+    $('resPos').textContent = 'Complete'; $('resPos').className = 'big pos p1';
+    $('finalTime').innerHTML = fmtTime(R.total) + (R.isBest ? '<span class="pb">NEW BEST' + (R.prev ? ' −' + (R.prev.time - R.total).toFixed(2) + ' s' : '') + '</span>' : '') +
+      `<span class="left">all ${MARATHON.legs} stages · ${Math.max(0, timeLeft).toFixed(1)} s left on the clock</span>`;
+    $('bestLine').textContent = R.prev ? (R.isBest ? `Your best Marathon with this car, ${(R.prev.time - R.total).toFixed(2)} s quicker.` : `Your best Marathon with this car is ${fmtTime(R.prev.time)}.`) : 'First Marathon recorded with this car.';
+    $('resultTable').innerHTML = maraRouteHtml(MARATHON.legs);
+    maraButtons(); $('againBtn').textContent = 'Run it again';
+    $('finishScreen').hidden = false; $('againBtn').focus();
+  }
+  function maraShowOver() {
+    $('resEyebrow').textContent = `Marathon · leg ${mara.leg} of ${MARATHON.legs} · ${ST.name} · out of time`;
+    $('resPos').textContent = 'Game over'; $('resPos').className = 'big pos over';
+    const onStage = Math.min(Math.max(0, P[progIdx].s), track.finishS);
+    $('finalTime').innerHTML = `Leg ${mara.leg} / ${MARATHON.legs}<span class="left">${(onStage / 1000).toFixed(2)} km into ${ST.code} ${ST.name} · total ${fmtTime(raceTime)}</span>`;
+    $('bestLine').textContent = 'The clock ran out. Every checkpoint and every finish line adds time, so carry speed and keep it on the road.';
+    $('resultTable').innerHTML = maraRouteHtml(mara.leg);
+    maraButtons(); $('againBtn').textContent = 'Try again';
+    $('finishScreen').hidden = false; $('againBtn').focus();
+  }
   /* ---------- post-process, console style ----------
      The scene renders at a lower internal resolution and is scaled up, with a soft bloom on bright areas,
      a little extra saturation and contrast, a vignette, and radial motion blur at high speed. */
@@ -11605,6 +12259,7 @@ const ENGINE_SAMPLES = { sr: 12000, loops: [
       countdown -= dt; if (countdown <= 0 && elMsg.textContent === 'GO') showMsg('', false);
     }
     if (!track) { requestAnimationFrame(frame); return; }
+    if (maraFrame(dt)) { requestAnimationFrame(frame); return; }    // Marathon: the next stage is being swapped in under the dust (core/marathon.js)
     let steps = 0;
     if (state === 'replay') { stepReplay(dt); updateViewPose(1); }
     else if (state === 'paused') { updateViewPose(1); }

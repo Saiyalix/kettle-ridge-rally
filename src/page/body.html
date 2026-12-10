@@ -4,6 +4,7 @@
 
 
 <canvas id="scene" tabindex="0"></canvas>
+<div id="maraVeil" aria-hidden="true"><div class="mv-card"><div class="mv-leg" id="mvLeg">LEG 2 / 5</div><div class="mv-name"><span id="mvCode">SS2</span> <span id="mvName">Vulture Ledge</span></div><div class="mv-town" id="mvTown">Skarnfell</div></div></div>
 
 <div class="hud" id="progress" aria-hidden="true"><span class="pl">START</span><div class="bar"><i id="progFill"></i></div><span class="pr">GOAL</span></div>
 
@@ -25,6 +26,11 @@
   </div>
   <div class="hud" id="msg" hidden></div>
   <div class="hud" id="banner" hidden></div>
+</div>
+
+<div id="forkCall" hidden>
+  <div class="hud fk-card fk-l" id="fkL"><div class="fk-head"><span id="fkLh">◀ LEFT</span><span class="fk-d" id="fkLd"></span></div><div class="fk-name" id="fkLn"></div><div class="fk-town" id="fkLt"></div></div>
+  <div class="hud fk-card fk-r" id="fkR"><div class="fk-head"><span class="fk-d" id="fkRd"></span><span id="fkRh">RIGHT ▶</span></div><div class="fk-name" id="fkRn"></div><div class="fk-town" id="fkRt"></div></div>
 </div>
 
 <div class="hud" id="mapwrap">
@@ -97,6 +103,7 @@
     <div class="menu-actions">
       <button class="go" id="startBtn">Race</button>
       <button class="ghost" id="champBtn">Championship</button>
+      <button class="ghost" id="maraBtn" title="All five stages back to back on one clock: pick the next one at the fork">Marathon</button>
       <span class="menu-status" id="menuStatus" role="status"></span>
     </div>
     <label class="toggle"><input type="checkbox" id="voiceToggle" checked> Co-driver voice</label>

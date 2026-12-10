@@ -97,35 +97,56 @@
   }
 
   /* ---------- load a stage: tear down the old world, build the new one ---------- */
-  async function loadStage(i) {
-    if (loading || i === stageIdx) return;
+  // mx = a Marathon build (core/marathon.js): { st: the Marathon version of the stage (tracks/marathon-route.js), key, data: its track / terrain / world if made ahead }.
+  // Without mx it is the normal stage, built exactly as it always was.
+  let stageMara = null;                                // the Marathon build of the loaded stage, null = the normal stage
+  async function loadStage(i, mx) {
+    if (loading || (i === stageIdx && (mx ? stageMara && stageMara.key === mx.key : !stageMara))) return;
     loading = true; setMenuBusy(true);
     await new Promise(r => setTimeout(r, 40));        // let the "building" label paint first
     if (STAGES[i].theme === 'japan') await fontReady;
-    stageIdx = i; ST = STAGES[i]; CONFIG.stage = ST; half = ST.roadHalfWidth;
+    for (const step of stageSteps(i, mx)) { /* all steps at once */ }
+    onStageLoaded();
+    loading = false; setMenuBusy(false);
+  }
+  // The build itself, as steps in a fixed order: loadStage runs them all at once; the Marathon runs a few per frame while its
+  // transition covers the screen (core/marathon.js). The yields change nothing about what is built or in which order.
+  function* stageSteps(i, mx) {
+    stageIdx = i; ST = mx ? mx.st : STAGES[i]; CONFIG.stage = ST; half = ST.roadHalfWidth; stageMara = mx || null;
     if (stageGroup) { scene.remove(stageGroup); disposeTree(stageGroup); }
     stageGroup = new THREE.Group(); scene.add(stageGroup);
-    track = buildTrack(ST); terrain = buildTerrain(track, ST); world = makeWorld(track, terrain, ST); P = track.samples;
+    if (mx && mx.data) ({ track, terrain, world } = mx.data);
+    else if (mx) { track = buildTrack(ST); yield; terrain = yield* terrainSteps(track, ST); world = makeWorld(track, terrain, ST); }
+    else { track = buildTrack(ST); terrain = buildTerrain(track, ST); world = makeWorld(track, terrain, ST); }
+    P = track.samples; progIdx = Math.min(progIdx, P.length - 1);
     obstacles = []; crowdReset();
     castleL = ST.castle ? castleLayout(track, ST) : null;      // SS4: the castle, planned before the ground so the courtyard can be tinted
     const rng = mulberry32(ST.seed);
     const frng = mulberry32(ST.seed * 977 + 13);        // roadside frame has its own generator, so the old scenery stays where it was
     const crng = mulberry32(ST.seed * 131 + 11);       // run-in / run-out dressing (ST.context) has its own generator too
-    buildGround(rng); buildSkirt(); buildRoad(); planHouses(frng); planContext(crng); worldPlan();
+    yield;
+    yield* groundSteps(rng); yield;
+    buildSkirt(); buildRoad(); yield;
+    planHouses(frng); planContext(crng); worldPlan(); yield;
     if (ST.theme === 'alpine') sceneryAlpine(rng); else if (ST.theme === 'japan') sceneryJapan(rng); else if (ST.theme === 'castle') sceneryCastle(rng); else if (ST.theme === 'desert') sceneryDesert(rng); else if (ST.theme === 'test') sceneryTest(rng); else sceneryForest(rng);
-    trackside(rng); buildRoadside(frng); buildNature(); contextRoadside(crng); contextProps(); worldBuild();
+    yield;
+    trackside(rng); yield;
+    buildRoadside(frng); yield;
+    buildNature(); yield;
+    contextRoadside(crng); contextProps(); worldBuild(); yield;
     if (ST.id === 'test') settleDemo();                                    // art's settlement-kit showcase (see art/settlement.js); delete this line to remove it
     for (const g of ST.signs || []) makeGate(g.s, g.text, g.bg, g.fg, false, { kind: 'arch', lights: 'cp' });      // practice stage: a big banner over the road at the start of each section
     makeGate(16, ST.code + '  START', '#1f8a4c', '#ffffff', false, { kind: 'arch', lights: 'start' });
     ST.checkpoints.forEach((s, k) => makeGate(s, 'CHECKPOINT ' + (k + 1), '#ffc928', '#0d1216', false, { kind: 'truss', lights: 'cp' }));
     makeGate(track.finishS, 'FINISH', '#111', '#ffc928', true, { kind: 'arch', lights: 'finish' });
+    yield;
     if (!ST.practice) eventDetail();                                      // own generator: start / finish areas, marshals, photographers, hay
-    crowdBuild();
+    yield;
+    crowdBuild(); yield;
     worldSolids();
+    if (mx) { maraRoadBuild(); yield; }                  // the Marathon's fork, its sign gantry and the road lookups (tracks/marathon-road.js)
     hashObstacles();
-    buildMinimap();
+    buildMinimap(); yield;
     applyLook(ST.look);
-    onStageLoaded();
-    loading = false; setMenuBusy(false);
   }
 
