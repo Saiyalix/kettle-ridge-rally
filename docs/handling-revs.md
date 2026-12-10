@@ -31,7 +31,7 @@ Example: 1st gear at 6000 rpm: 455 Nm × 2.94 × 4.9 × 0.88 ÷ 0.32 = **about 1
 | 5th | 1.04 | 175 km/h | 4,300 N | 6,400 N |
 | 6th | 0.89 | 205 km/h | 3,700 N | 5,500 N |
 
-A low gear multiplies the most: same revs, three times the push of 6th. That is why a low gear "pulls hard" and runs out of
+A low gear multiplies the most: same revs, over three times the push of 6th. That is why a low gear "pulls hard" and runs out of
 revs early.
 
 ### What a tyre can hold
@@ -101,9 +101,9 @@ the nose turn in. Lifting is how a driver tightens the line in a drift.
 1. **Punchy, never bogged down.** The push is 85% of the real force, and spinning wheels still push the car: 85% of what the
    tyres can't hold still drives it forward. Full gas in a low gear lights up the wheels *and* goes forward hard.
 2. **The gas sets the size of the slide, the key sets the direction.** Wheelspin counts from 0 (gripping) to full (the
-   wheels turning 20% faster than the road, at least 2 m/s; the Nightjar 12%). With a key held, the slide settles at an
-   angle between half its full size (wheels gripping) and its full size (full wheelspin). The full size is set by surface and
-   car, as before: tarmac stays small, loose surfaces go wide.
+   wheels turning 20% faster than the road, or at least 2 m/s faster at low speed; the Nightjar 12%). With a key held, the
+   slide settles at an angle between half its full size (wheels gripping) and its full size (full wheelspin). The full size
+   is set by surface and car, as before: tarmac stays small, loose surfaces go wide.
 3. **Gas off = the car mostly grips.** No wheelspin, so a held key gives a small, tidy slide (Kestrel and Strada on gravel
    about 5°; the Nightjar keeps about 19°, its long drift). Lifting in a drift tucks the nose in within half a second.
 4. **Never a spin.** Wheelspin only takes the rear's side grip while the key turns the car into the slide. Countersteer or
