@@ -14,6 +14,7 @@
     elTimeLbl.textContent = on ? 'TOTAL' : hudDefaults.time;
     $('restartBtn').innerHTML = on ? 'Restart Marathon <kbd class="key-only">⌫</kbd>' : hudDefaults.restart;
     $('quitBtn').textContent = on ? 'Quit to menu' : hudDefaults.quit;
+    if (!on) $('replayBtn').hidden = false;                                  // the Marathon's end screens hide it (maraButtons); normal races show it
     lastHud.pos = null; forkKey = ''; elFork.hidden = true;
   }
   const stageWords = i => STAGES[i].name;

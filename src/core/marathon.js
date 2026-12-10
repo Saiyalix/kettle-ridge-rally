@@ -39,12 +39,12 @@
     if (loading) return;
     $('pauseMenu').hidden = true; pausedFrom = null; $('finishScreen').hidden = true;
     maraVeil(false, true);
-    const keep = mara; mara = maraNew();
+    mara = maraNew();
     const spec = maraSpec(MARATHON.first, [], 1);
     mara.fork = spec.fork;
     maraHud(true);
     if (stageIdx === MARATHON.first && stageMara && stageMara.key === spec.key) { startStage(null); countdown = 2.6; return; }
-    state = 'finished'; void keep;            // still while SS1 is rebuilt (nothing drives, nothing counts)
+    state = 'finished';                       // still while SS1 is rebuilt (nothing drives, nothing counts)
     fadeEl.classList.add('on');
     loadStage(MARATHON.first, spec).then(() => { fadeEl.classList.remove('on'); if (mara) { startStage(null); countdown = 2.6; } });
   }
