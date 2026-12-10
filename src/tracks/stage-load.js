@@ -6,7 +6,7 @@
     if (text) {
       g.font = 'italic 800 46px "Saira Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       if (checker) { g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(140, 6, 232, 52); }
-      g.fillStyle = fg; g.fillText(text, 256, 34);
+      g.fillStyle = fg; g.fillText(text, 256, 34, checker ? 220 : 476);          // long names are squeezed to fit the banner
     }
   }
   function labelTexture(text, bg, fg, checker) { return canvasTex(512, 64, (g) => drawLabel(g, text, bg, fg, checker)); }

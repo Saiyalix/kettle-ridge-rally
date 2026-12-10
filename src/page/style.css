@@ -376,11 +376,11 @@ button.ghost { background: var(--rx-card) !important; border-color: rgba(244, 24
 /* result and pause cards: the same flat field with a cut corner */
 .card { background: var(--rx-field) !important; backdrop-filter: none; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 28px), calc(100% - 28px) 100%, 0 100%); }
 @media (max-height: 420px) and (orientation: landscape) {
-  :root { --rx-pw: min(560px, 100%); --rx-cut: 26px; }
+  :root { --rx-pw: min(600px, 100%); --rx-cut: 26px; }           /* wide enough for three buttons in a row (RACE, CHAMPIONSHIP and a third one) */
   .menu-panel { width: var(--rx-pw); padding-right: calc(var(--rx-cut) + 8px) !important; }
 }
 @media (max-width: 640px) {
-  .menu-panel { clip-path: none; padding-right: max(20px, env(safe-area-inset-right, 0px)) !important; }
+  .menu-panel { width: 100%; clip-path: none; padding-right: max(20px, env(safe-area-inset-right, 0px)) !important; }
   .menu::before, .menu::after { display: none; }
 }
 /* HUD numbers: chunky pixel outline and a hard drop */

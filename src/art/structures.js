@@ -113,7 +113,7 @@
 
   /* ----- start lights: three big lamps under the start gantry. Off in the menu, one more red for each count (3, 2, 1), all green at GO
      and while racing. Their own small mesh; the colours are rewritten only when the step changes (drawn only, reads the countdown). */
-  const START_LAMP_X = [-0.7, 0, 0.7];
+  const START_LAMP_X = [0.7, 0, -0.7];                 // +x is the waiting driver's left: the lamps light from left to right
   function startLamps(ly, low) {
     const lm = modeller();
     START_LAMP_X.forEach((lx, i) => lm.cyl([lx, ly, -0.24], [lx, ly, -0.29], 0.25, 0.25, low ? 8 : 12, [(i + 1) / 8, 0, 0]));       // marker colour = lamp number
