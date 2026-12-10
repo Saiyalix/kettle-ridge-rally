@@ -766,7 +766,8 @@ const CONFIG = {
     // Driving stats (handling): accel = engine power (× CONFIG.arcade.power), top = top speed, grip = tyre grip (side and along the car),
     // drift = × the surfaces' slide angle, turn = rotation, rear = rear side grip vs front, rearDrive = × CONFIG.arcade.rearDrive (share of the
     // engine's force at the rear wheels: higher = more of the wheelspin at the rear, so the gas swings the tail out more).
-    // Kestrel: planted all-wheel drive (near 50/50, its wheelspin is spread over all four wheels); Strada: rear-biased and punchy, loves a slide.
+    // Kestrel: planted all-wheel drive (near 50/50, its wheelspin is spread over all four wheels); Strada: rear-biased and punchy, loves a slide
+    // (its rear wheelspin already widens its drifts, so its drift is below 1 and the Nightjar stays the widest: 7° more, CLAUDE.md).
     { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.85, turn: 1.0, rear: 1.0, rearDrive: 0.85,
       paint: 0xf4f6f8, stripe: 0xffc928, skirt: 0x1f4fa3, number: '7',
       liveries: [
@@ -775,7 +776,7 @@ const CONFIG = {
         { id: 'magma',     name: 'Magma',       design: 'magma',     base: 0x17181c, a: 0xff4a12, b: 0xffb81c, c: 0x2a1208, wheel: 0xff4a12, numBg: 0xffb81c, numFg: 0x17181c, plate: 'MG 66-HT', pod: true, wing: 0xff4a12, spons: ['TAMARACK', 'NORTHGATE', 'ROTOR OIL'], number: '66' },
         { id: 'mint',      name: 'Alpine Mint', design: 'mint',      base: 0x35d6a4, a: 0x3a1a6b, b: 0xf4f6f8, c: 0x1a0d36, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x3a1a6b, plate: 'AM 12-IN', wing: 0x3a1a6b, spons: ['BRINDLE BANK', 'HALCYON', 'PIKE RACING'], number: '12' },
       ] },
-    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 0.9, turn: 1.12, rear: 0.95, rearDrive: 1.15,
+    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 0.88, turn: 1.12, rear: 0.95, rearDrive: 1.15,
       paint: 0xd8342c, stripe: 0xf4f6f8, skirt: 0x1b1d20, number: '4',
       liveries: [
         { id: 'signal',  name: 'Signal Red',   design: 'signal', base: 0xd8342c, a: 0xf4f6f8, b: 0x1b1d20, c: 0x1b1d20, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x1b1d20, plate: 'SR 04-HF', wing: 0x1b1d20, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'BRINDLE'] },
@@ -793,6 +794,8 @@ const CONFIG = {
     //   slideCatch  its own CONFIG.arcade.slideCatch for slides from steering alone (higher = calmer swing-out, steadier drift)
     //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; still slower than a clean line, rule 5)
     //   slideFrom / slideFull   its own speeds (m/s) where the rear's looseness fades in (here: fully loose from 54 km/h)
+    //   holdBase / spinFull     its own CONFIG.arcade.wheelspin.holdBase / full: keeps more of its drift with the gas off (its long
+    //               drifts) and reaches the full drift with less wheelspin
     { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.04, turn: 1.05, rear: 0.85, rearDrive: 1.15,
       slideBite: 4, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 1.0, slideFrom: 8, slideFull: 15, holdBase: 0.65, spinFull: 0.12,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',

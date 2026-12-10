@@ -5,6 +5,119 @@ Values measured from the game on 2026-11-04 (`main` at commit 26e2180, three.js 
 
 ---
 
+### 2026-12-09 · Handling: revs, gears and wheelspin drive the drift (PROPOSAL, owner to try the test page)
+**Request (owner, 2026-12-09):** "At this point I dont like how the drifting goes. I want drifting to be controlled with the amount
+of gas the car has. Take into account how much RPM the car has and the amount of wheelspin it gets from those higher RPM's, more RPM
+is more powerful. Depending on the gear ofcourse. Analyse thoroughly how that works. I want the game to feel like a proper arcade
+rally style racer." This changes handling rules 2 and 4 and the measured targets, so it goes live only after the owner has tried
+it on a test page and said yes in chat (`CLAUDE.md`, pull request rules 5 and 7).
+
+**Analysis:** `docs/handling-revs.md`, in plain words: push at the wheels = torque at these revs × gear × final drive; a low gear
+and high revs spin the wheels; spinning tyres lose side grip, so the tail steps out; a high gear only spins on loose ground at
+full gas; the limiter cuts the power and the tyres bite; lifting stops the spin and the nose tucks in; four-wheel drive vs
+rear-biased; how the game turns all this into arcade driving.
+
+**Cause (before):** the gas only nudged the angle a held key settled at (×0.7 lifted to ×1.3 full, entry 2026-11-12). The gear and
+the revs were for the dashboard only (a fixed arcade push, gears picked by speed), so they changed nothing, and on loose surfaces
+the tail let go by itself (`surfaces.rear` 0.56–0.6), gas or not.
+
+**Change:**
+- `src/handling/car.js`, new `Car.drivetrain`: revs from the driven wheels, wheelspin included, capped at the 7400 rpm limiter.
+  Push = torque at those revs × gear × final drive × gas × `CONFIG.arcade.power` 0.85 (× car accel), split per car (Kestrel 51% to
+  the rear, Strada and Nightjar 69%). What each driven axle's tyres can't hold (surface `trac` × car grip × load) spins its wheels;
+  85% of it still pushes the car (`wheelspin.push`). At the gear's top speed the power cuts for 0.05 s (the limiter bounce).
+- `Car.arcadeForces`: wheelspin, not a fixed loose-surface rule, lets the tail out. A spinning rear tyre loses up to 85% of its side grip
+  (`wheelspin.side`), only while the key turns the car into the slide (`gateDeg` 4°): countersteer or no key and it keeps its
+  side grip (rule 1). A held slide settles between half its full angle (wheels gripping; Nightjar 65%) and the full angle (full
+  wheelspin). Drift memory (handbrake pull, brake tap) also halves the rear's drive grip (`drift.spinLoose` 0.5), so the gas keeps
+  a deliberate drift going. The old gas nudge (`gasWide`, `gasTuck`, `gasLow`, `gasHigh`, per car `gasDrift`) is gone.
+- `CONFIG.engine`: torque curve that rises to the top (180 Nm at 1000 rpm … 470 at 6500, 462 at 7400; was 500 at 5500 falling to
+  395); six gears 2.94 / 2.07 / 1.58 / 1.26 / 1.04 / 0.89 × final drive 4.9 (62 / 88 / 115 / 145 / 175 / 205 km/h at the limiter).
+  Surfaces: new `trac` (tarmac 0.65, gravel 0.35, dirt 0.33, snow 0.25, grass 0.35), `rear` 1.0 on gravel, dirt and snow (was
+  0.56–0.6), grass 0.85 (was 0.7) with half the wheelspin effect (`spin` 0.5).
+- Automatic gearbox (`CONFIG.arcade.gearbox`): holds its gear in a slide; kicks down one gear when floored after a real lift (gas
+  off ≥ 0.3 s) with the revs under 4300; changes up at 6900 rpm on full gas, 5600 on light gas; down below 3700 (2800 in a slide).
+- Manual gears (`src/ui/input.js`, `src/page/`): pause menu "Gears: Automatic / Manual", saved on the device (`rallyGears`);
+  keys E up, Q down (shown in the controls help and the pause tip); on the phone two 44 px + / − buttons above HB (beside BRAKE / HB
+  with auto gas), only with manual gears on; an M by the gear readout. A change down that would over-rev is refused.
+- Per car: Strada `drift` 1.05 → 0.88 (its rear wheelspin already widens its drifts; keeps the Nightjar the widest), Nightjar
+  `slideKeep` 0.9 → 1.0 (its long drift keeps its speed), own `holdBase` 0.65 and `spinFull` 0.12. Phone `handbrakeLift`
+  0.25 → 0.4 s (the auto gas handbrake turn stays inside 1.2 s).
+- Show and hear: the rev counter and gear readout use the real revs and gear (red zone from the 7400 limiter); wheels turn at road
+  speed plus their wheelspin, and wheelspin adds to the dust, stones and tyre sound; the engine sound follows `car.rpm` (flare and
+  limiter bounce included; sixth-gear whine added in `src/audio/audio.js`, limiter sound unchanged).
+- Tests: `tests/lib/skidpad.js` (new "power" mode: a held key at a fixed gas; any mode can run in a fixed manual gear),
+  `tests/handling.test.js` (the new checks below), `tests/mobile.test.js` (gear buttons hidden by default; with manual gears on:
+  shown, ≥ 40 px, on screen, no overlaps, both with the GAS button and with auto gas).
+
+**Targets changed (`CLAUDE.md`, `tests/expected.json`, `tests/handling.test.js`):**
+- Held-key slide with the gas just holding the speed: gravel, dirt and snow 12–32° → 5–34° (how wide now depends on the wheelspin).
+- New "gas and wheelspin" (key held 2.5 s at a fixed gas, 50–140 km/h): gas off ≤ 10° on loose surfaces, ≤ 6° on tarmac; full gas
+  12–34° on loose surfaces (at least 12° from 50 and 80 km/h), ≤ 15° on tarmac; letting go straightens the car on either.
+- New "gears": at 60 km/h on gravel and dirt, 3rd spins the wheels ≥ 2.5× as hard as 5th and slides ≥ 8° (Kestrel), 4° (Strada),
+  2° (Nightjar) more. New "tarmac in a high gear": 5th at 120 km/h, full gas, 0–6°.
+- Spin test also in 2nd from 60, 3rd from 90 and 4th from 120 km/h.
+- Gas control: full gas vs lifted ≥ Kestrel 4° → 8°, Strada 6° → 12°, Nightjar 9° (same); new: half gas sits between them (±1°);
+  the order Kestrel < Strada < Nightjar → Kestrel < Strada. With real wheelspin the rear-biased Strada reacts most to the gas;
+  the Nightjar stays sideways even off the gas (its long-drift character), so its gas-on minus gas-off gap is smaller than the
+  Strada's. **Owner to confirm**: making the Nightjar react most would cost its gas-off long drift.
+- Nightjar block: own gas-and-wheelspin ranges (gas off ≤ 24°, full gas 26–38° on loose surfaces, tarmac 8–24°).
+
+**Measured (flat skid pad, before → after):**
+
+| | Kestrel GT4 | Strada HF | Nightjar KR |
+|---|---|---|---|
+| Gravel 80 km/h, key held 2.5 s: gas off / half / full | 13.0 / 14.6 / 17.1 → 4.7 / 5.3 / 17.3 | 18.8 / 20.7 / 27.5 → 5.4 / 22.2 / 24.2 | 20.5 / 31.2 / 32.1 → 18.5 / 29.9 / 32.4 |
+| Dirt, same | 14.1 / 16.3 / 18.5 → 5.4 / 6.5 / 21.9 | 19.1 / 22.2 / 28.0 → 6.1 / 25.8 / 25.3 | 20.7 / 31.8 / 32.7 → 18.6 / 32.3 / 32.5 |
+| Snow, same | 15.5 / 19.2 / 21.1 → 5.8 / 18.3 / 24.4 | 19.6 / 23.8 / 28.6 → 6.5 / 27.3 / 25.8 | 20.8 / 32.5 / 33.7 → 18.9 / 33.0 / 32.7 |
+| Tarmac, same | 2.5 / 2.1 / 2.0 → 2.2 / 2.2 / 2.2 | 3.5 / 2.6 / 2.5 → 2.7 / 2.8 / 4.7 | 9.7 / 3.5 / 3.1 → 9.8 / 12.0 / 13.9 |
+| Gravel 60 km/h full gas, 3rd vs 5th (before: same in any gear) | 20.8 → 22.3 vs 4.7 | 28.7 → 23.4 vs 17.3 | 31.8 → 31.4 vs 27.2 |
+| Wheelspin 3rd vs 5th (gravel, m/s) | – → 8.1 vs 1.3 | – → 10.0 vs 2.0 | – → 9.5 vs 1.2 |
+| Gas control gravel / dirt: full gas minus lifted | +5.0 / +6.2 → +12.0 / +17.1 | +7.3 / +10.0 → +19.2 / +20.4 | +10.6 / +11.1 → +13.7 / +13.7 |
+| Lifting tucks in, gravel (0.5 s after lifting) | −7.6° → −11.2° | −6.2° → −11.8° | −5.6° → −8.9° |
+| Held-key slide, gas holding the speed, gravel / dirt average | 16.5 / 18.1 → 9.1 / 14.5 | 22.6 / 23.7 → 20.7 / 25.5 | 31.4 / 32.1 → 31.2 / 33.5 |
+| Spin test (auto box), worst on any surface | 35° → 35° | 40° → 36° | 36° → 36° |
+| Spin test in 2nd / 3rd / 4th gear, worst | – → 34° | – → 36° | – → 36° |
+| Letting go, slowest back under 5° (not grass / grass) | 0.63 / 0.91 s → 0.47 / 0.57 s | 0.67 / 1.03 s → 0.48 / 0.57 s | 0.65 / 1.05 s → 0.57 / 0.65 s |
+| Handbrake 55 km/h gravel, 90° at (keys / phone auto gas) | 1.10 / 1.09 s → 1.03 / 1.18 s | 1.03 / 1.13 s → 1.05 / 1.16 s | 0.91 / 0.97 s → 0.99 / 1.08 s |
+| Long drift (gravel 80, gas off): angle, speed kept | – | – | 20.8° ±1.4, 69.2% → 18.9° ±2.0, 75.7% (better of the others 71.0%) |
+
+(The "key held 2.5 s at a steady gas" rows use the new test kit's skid pad on the old code too, so both sides are measured the
+same way.) No spin test goes past 45°, automatic or low gears, full gas or not.
+
+**Bot times (s), before → after (`node tests/run.js bot --record`):**
+
+| Stage | Kestrel GT4 | Strada HF | Nightjar KR |
+|---|---|---|---|
+| SS1 Kettle Ridge | 90.53 → 91.91 (+1.5%) | 89.94 → 91.57 (+1.8%) | 91.38 → 92.24 (+0.9%) |
+| SS2 Vulture Ledge | 87.37 → 88.58 (+1.4%) | 86.93 → 88.23 (+1.5%) | 89.38 → 88.81 (−0.6%) |
+| SS3 Sakura Touge | 88.22 → 89.51 (+1.5%) | 87.87 → 90.14 (+2.6%) | 88.43 → 90.55 (+2.4%) |
+| SS4 Thornwick Keep | 94.05 → 95.00 (+1.0%) | 93.74 → 96.49 (+2.9%) | 93.95 → 98.21 (+4.5%) |
+| SS5 Red Mesa Run | 88.37 → 90.14 (+2.0%) | 87.54 → 89.58 (+2.3%) | 93.64 → 90.21 (−3.7%) |
+
+Every stage and car: finishes, 0 spins, 0 rescues, the clock holds (tightest margin 8.3 s, SS3 Strada). Off road: Nightjar SS4
+3.3 s, Strada SS4 1.6 s, everything else 0.0 s (before: Nightjar SS5 3.7 s). Rule 5 holds: the Nightjar is slower than the faster
+of the other two on every stage, by +0.58 s (SS2) to +3.21 s (SS4). The bot is 1–3% slower almost everywhere: it drives with on/off
+gas, and wheelspin costs some push (straight line, Kestrel: 0–60 km/h 1.92 → 1.84 s, 0–100 tarmac 3.52 → 3.56 s, gravel
+3.72 → 4.02 s, 0–140 gravel 6.84 → 7.79 s; top speed 182 → 186 km/h). Two moves are over 3%, so they are difficulty changes for
+the Nightjar: SS4 +4.5% (on one fast gravel S-bend 1.4 km in, at 115 km/h in 4th on full gas, the bot's drift swings from one side to
+the other and runs 1 m wide for 3.3 s) and SS5 −3.7% (it no longer leaves the road there).
+
+**Risks and open points:**
+- The owner has not driven it yet. The numbers say the gas now makes the drift; whether it *feels* right is the owner's call on
+  the test page.
+- On keys and the phone's GAS button the gas is on or off: "half gas" only comes from feathering (short lifts). The wheelspin
+  builds and dies in about a tenth of a second, so feathering works, but there is no gas pedal travel to hold a half drift.
+- The Kestrel only drifts wide with full gas in a low gear (its four-wheel drive spreads the push); at 110–140 km/h its full-gas
+  slide on gravel is 11–17°. It feels planted, which matches "grips hard", but some players may find it reluctant.
+- The gas-control order changes from Kestrel < Strada < Nightjar to Kestrel < Strada (see above): owner to confirm.
+- With the gas just holding the speed, a held key slides much less than before (Kestrel gravel 16.5° → 9.1°), so a player who
+  never touches the gas gets tidier, less sideways driving than today.
+- Auto gas on the phone is full gas all the time, so on loose surfaces a held tilt or button goes straight to the full drift
+  (as before); lifting is by the brake tap or the handbrake as before.
+- On grass at full gas the Kestrel wiggles up to 4.3° past straight when letting go (limit there 6°; 3° with the gas holding
+  the speed, as before).
+
 ### 2026-11-26 · Handling: the gas-steered drift goes live (owner approved)
 **Decision:** the owner tried the gas-steered drift on the test page and approved it in chat on 2026-11-26: "Go on. Make all your changes live"
 (passed on by the main session). That approves the rule 2 and rule 4 wording and the gas-control targets already in `CLAUDE.md`

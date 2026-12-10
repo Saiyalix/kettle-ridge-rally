@@ -151,20 +151,21 @@ Before, the gas only nudged the angle (×0.7 lifted to ×1.3 full). Now the gas 
 | Kestrel, dirt | 14.1 / 16.3 / 18.5 | 5.4 / 6.5 / 21.9 |
 | Kestrel, snow | 15.5 / 19.2 / 21.1 | 5.8 / 18.3 / 24.4 |
 | Kestrel, grass | 7.4 / 21.9 / 26.9 | 6.2 / 15.3 / 27.4 |
-| Strada, tarmac | 3.5 / 2.6 / 2.5 | 2.7 / 2.8 / 4.8 |
-| Strada, gravel | 18.8 / 20.7 / 27.5 | 5.4 / 22.4 / 24.7 |
-| Strada, dirt | 19.1 / 22.2 / 28.0 | 6.1 / 26.1 / 25.7 |
-| Strada, snow | 19.6 / 23.8 / 28.6 | 6.6 / 27.6 / 26.3 |
-| Strada, grass | 8.9 / 26.5 / 34.1 | 7.2 / 8.8 / 26.0 |
+| Strada, tarmac | 3.5 / 2.6 / 2.5 | 2.7 / 2.8 / 4.7 |
+| Strada, gravel | 18.8 / 20.7 / 27.5 | 5.4 / 22.2 / 24.2 |
+| Strada, dirt | 19.1 / 22.2 / 28.0 | 6.1 / 25.8 / 25.3 |
+| Strada, snow | 19.6 / 23.8 / 28.6 | 6.5 / 27.3 / 25.8 |
+| Strada, grass | 8.9 / 26.5 / 34.1 | 7.2 / 9.4 / 24.4 |
 | Nightjar, tarmac | 9.7 / 3.5 / 3.1 | 9.8 / 12.0 / 13.9 |
 | Nightjar, gravel | 20.5 / 31.2 / 32.1 | 18.5 / 29.9 / 32.4 |
 | Nightjar, dirt | 20.7 / 31.8 / 32.7 | 18.6 / 32.3 / 32.5 |
 | Nightjar, snow | 20.8 / 32.5 / 33.7 | 18.9 / 33.0 / 32.7 |
 | Nightjar, grass | 10.7 / 28.7 / 35.0 | 11.3 / 14.9 / 34.8 |
 
-Read it like this: the Kestrel needs full gas to slide (half gas barely spins its four wheels), the Strada is fully
-sideways from half gas on, and the Nightjar holds a big drift even with the gas off. On the keyboard and the phone's GAS
-button the gas is on or off, so "half gas" is what feathering (short lifts) gives you.
+Read it like this: the Kestrel needs full gas to slide (half gas barely spins its four wheels), the Strada slides wide on
+half gas already in a low gear (at 50–80 km/h in 2nd or 3rd: 22–24°; in 5th at 110–140 km/h half gas gives only 8–9°), and
+the Nightjar holds a big drift even with the gas off. On the keyboard and the phone's GAS button the gas is on or off,
+so "half gas" is what feathering (short lifts) gives you.
 
 ### Low gear vs high gear
 
@@ -177,10 +178,10 @@ Before, the gear did not change the driving at all (the gear was only shown on t
 | Kestrel, dirt | 23.5 | 23.9 (8.7, 6880) | 5.8 (1.3, 3130) |
 | Kestrel, snow | 26.3 | 26.5 (10.9, 7230) | 15.5 (3.0, 3230) |
 | Kestrel, tarmac | 1.2 | 1.3 (2.7, 6410) | 1.1 (0.7, 3220) |
-| Strada, gravel | 28.7 | 23.9 (10.0, 7290) | 17.4 (2.0, 3080) |
-| Strada, dirt | 30.1 | 25.7 (10.8, 7310) | 20.1 (2.3, 3010) |
-| Strada, snow | 33.5 | 28.7 (12.0, 7370) | 28.9 (4.5, 3160) |
-| Strada, tarmac | 1.8 | 11.3 (3.2, 6430) | 2.0 (0.9, 3280) |
+| Strada, gravel | 28.7 | 23.4 (10.0, 7300) | 17.3 (2.0, 3090) |
+| Strada, dirt | 30.1 | 25.1 (10.7, 7320) | 20.1 (2.3, 3020) |
+| Strada, snow | 33.5 | 27.7 (11.8, 7370) | 27.9 (4.7, 3220) |
+| Strada, tarmac | 1.8 | 11.1 (3.2, 6440) | 2.0 (0.9, 3280) |
 | Nightjar, gravel | 31.8 | 31.4 (9.5, 6970) | 27.2 (1.2, 2840) |
 | Nightjar, dirt | 32.3 | 31.5 (10.4, 7110) | 29.0 (1.2, 2760) |
 | Nightjar, snow | 33.0 | 31.6 (12.0, 7380) | 32.4 (3.3, 3010) |
