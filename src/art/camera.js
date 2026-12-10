@@ -7,6 +7,17 @@
   const REDUCED_MOTION = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   let camSpd = 0;
   let orbitA = 0.6;
+  // where the car should sit on the menu screen, as an offset from the middle (-1 left edge .. 1 right edge): the middle of the
+  // part the menu panel leaves free, when that part is wide enough. Measured again after a resize.
+  let menuU = null;
+  addEventListener('resize', () => { menuU = null; });
+  function menuFrame() {
+    if (menuU == null) {
+      const el = document.querySelector('.menu-panel'), W = innerWidth, pr = el ? Math.min(W, el.getBoundingClientRect().right) : 0;
+      menuU = W - pr > W * 0.22 ? ((pr + W) / 2) / W * 2 - 1 : 0;
+    }
+    return menuU;
+  }
   // interpolated pose: physics runs at 120 Hz, the screen at whatever rate it has; drawing the car between
   // its last two physics states removes the stutter you get when the two rates don't line up
   const vPos = new THREE.Vector3(), vQ = new THREE.Quaternion(), vFwd = new THREE.Vector3(), vUp = new THREE.Vector3();
@@ -17,12 +28,17 @@
   function updateCamera(dt) {
     const CC = CONFIG.camera;
     if (state === 'menu') {
-      // slow orbit around the car at the start line
+      // the car on the start line seen at an angle, like the box art: a low camera swinging slowly round the front three-quarter view,
+      // the car framed in the free part of the screen beside the menu panel (menuFrame)
       orbitA += dt * 0.11;
-      camera.position.set(vPos.x + Math.sin(orbitA) * 9.5, vPos.y + 3.2, vPos.z + Math.cos(orbitA) * 9.5);
+      const a = 0.75 + 0.45 * Math.sin(orbitA * 0.9), R = 7.4, fl = Math.hypot(vFwd.x, vFwd.z) || 1, fx = vFwd.x / fl, fz = vFwd.z / fl;
+      camera.position.set(vPos.x + (fx * Math.cos(a) + fz * Math.sin(a)) * R, vPos.y + 1.7, vPos.z + (fz * Math.cos(a) - fx * Math.sin(a)) * R);
       const gh = terrain.heightAt(camera.position.x, camera.position.z) + 1.2; if (camera.position.y < gh) camera.position.y = gh;
-      camera.up.set(0, 1, 0); camera.lookAt(vPos.x, vPos.y + 0.4, vPos.z);
-      camera.fov = 50; camera.near = 0.1; camera.updateProjectionMatrix(); camInit = false;
+      camera.fov = 40; camera.near = 0.1; camera.updateProjectionMatrix();
+      const u = menuFrame(), dx = vPos.x - camera.position.x, dz = vPos.z - camera.position.z, dl = Math.hypot(dx, dz) || 1;
+      const shift = dl * u * Math.tan(camera.fov * Math.PI / 360) * camera.aspect;            // aim beside the car so it sits in the middle of the free area
+      camera.up.set(0, 1, 0); camera.lookAt(vPos.x - (-dz / dl) * shift, vPos.y + 0.35, vPos.z - (dx / dl) * shift);
+      camInit = false;
       return;
     }
     // shared feel for every view: how fast the car is turning (smoothed), how far it is sliding, shake and surface rumble

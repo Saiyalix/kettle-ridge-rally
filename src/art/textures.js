@@ -1,15 +1,18 @@
   /* ---------- generated surface textures: road, ground, roadside materials ----------
      Everything is drawn with canvas in code, once per quality, the first time a stage needs it, then cached.
-     "Smooth and modern": detailed, sharp, mipmapped, anisotropic. 'low' draws the same pictures at half size.
+     Late-90s console look: painted in detail, then shrunk to chunky texels (shrinkCanvas in art/renderer.js), shown as hard-edged
+     squares up close and mipmapped in the distance. 'low' paints the same pictures at half size and shrinks them half as much,
+     so both qualities end up with the same texels.
      Runs inside boot(): `quality` is already set (src/ui/pause.js) by the time a stage is built. */
   const ROAD_EXT = 1.14;                 // road texture covers across = -1.14 .. +1.14 (the outer 0.14 is the loose spill past the edge)
   const ROAD_TILE = 18;                  // metres of road per texture repeat (v = s / ROAD_TILE)
   const artCache = {};
-  function artTex(name, size, draw, seed, aniso) {
+  // shrink: how many times smaller the final texture is than `size` (a power of two, at least 2): bigger = chunkier texels
+  function artTex(name, size, draw, seed, aniso, shrink = 4) {
     const low = quality === 'low', key = name + (low ? ':l' : ':h');
     if (artCache[key]) return artCache[key];
     const w = low ? size[0] >> 1 : size[0], h = low ? size[1] >> 1 : size[1];
-    const t = makeTex(w, h, (g, W, H) => draw(g, W, H, W / size[0], mulberry32(seed)));
+    const t = makeTex(w, h, (g, W, H) => draw(g, W, H, W / size[0], mulberry32(seed)), low ? shrink >> 1 : shrink);
     t.anisotropy = Math.min(low ? 2 : (aniso || 8), renderer.capabilities.getMaxAnisotropy());
     t.userData.keep = true;                                         // shared by every stage: the stage dispose leaves it alone
     return (artCache[key] = t);
@@ -98,7 +101,7 @@
         for (let i = 0; i < 9000 * S * S; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.9)' : 'rgba(150,175,215,0.25)'; g.fillRect(x0 + r() * (x1 - x0), r() * H, S * (1 + r() * 1.4), S); }   // sparkle and drift
         spillDot(1500 * S, ['#ffffff', '#f2f6fc', '#dde7f5'], 1.5, 5.5, 'rgba(140,165,205,0.45)');
       }
-    }, kind === 'tarmac' ? 11 : kind === 'gravel' ? 12 : kind === 'dirt' ? 13 : 14, 8);
+    }, kind === 'tarmac' ? 11 : kind === 'gravel' ? 12 : kind === 'dirt' ? 13 : 14, 8, 8);     // 64 texels across the road: chunky
   }
 
   /* ---- ground: grass, plus a soil/pebble layer blended in by the ground shader on high quality ---- */
@@ -113,7 +116,7 @@
         wrapXY(W, H, x, y, 8 * S, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.lineTo(X + Math.sin(ang) * len, Y - Math.cos(ang) * len); g.stroke(); });
       }
       for (let i = 0; i < 220; i++) { const x = r() * W, y = r() * H, rad = (1 + r() * 2.4) * S; wrapXY(W, H, x, y, 8 * S, (X, Y) => { g.fillStyle = 'rgba(70,50,36,0.35)'; g.beginPath(); g.ellipse(X + S, Y + S, rad, rad * 0.8, 0, 0, 7); g.fill(); g.fillStyle = pick(r, ['#b89c78', '#d8c4a0', '#8e7458', '#a8845e']); g.beginPath(); g.ellipse(X, Y, rad, rad * 0.8, 0, 0, 7); g.fill(); }); }
-    }, 23, 8);
+    }, 23, 8, 8);
   }
   function grassTex() {
     if (ST && ST.theme === 'desert') return sandTex();
@@ -127,7 +130,7 @@
       }
       for (let i = 0; i < 90; i++) { const x = r() * W, y = r() * H; wrapXY(W, H, x, y, 12 * S, (X, Y) => { g.fillStyle = pick(r, ['rgba(255,255,255,0.85)', 'rgba(255,225,110,0.8)', 'rgba(255,170,190,0.7)']); g.beginPath(); g.arc(X, Y, (1 + r() * 1.5) * S, 0, 7); g.fill(); }); }
       for (let i = 0; i < 160; i++) { const x = r() * W, y = r() * H, rad = (1 + r() * 2.2) * S; wrapXY(W, H, x, y, 8 * S, (X, Y) => { g.fillStyle = 'rgba(70,64,56,0.4)'; g.beginPath(); g.ellipse(X + S, Y + S, rad, rad * 0.8, 0, 0, 7); g.fill(); g.fillStyle = pick(r, ['#bdb7aa', '#9a948a', '#d6d0c2']); g.beginPath(); g.ellipse(X, Y, rad, rad * 0.8, r() * 3, 0, 7); g.fill(); }); }
-    }, 21, 8);
+    }, 21, 8, 8);
   }
   function soilTex() {
     return artTex('soil', [512, 512], (g, W, H, S, r) => {
@@ -139,7 +142,7 @@
       }
       for (let i = 0; i < 700 * S * S; i++) { const x = r() * W, y = r() * H, rad = (1 + r() * 2.4) * S; wrapXY(W, H, x, y, 8 * S, (X, Y) => { g.fillStyle = pick(r, ['#8e8a84', '#b8b2a8', '#6d6a66', '#e6e0d4']); g.beginPath(); g.ellipse(X, Y, rad, rad * 0.8, r() * 3, 0, 7); g.fill(); }); }   // pebbles
       for (let i = 0; i < 700 * S; i++) { const x = r() * W, y = r() * H, a = r() * 6.28; g.strokeStyle = pick(r, ['rgba(255,240,190,0.5)', 'rgba(70,50,30,0.35)']); g.lineWidth = S * 1.2; wrapXY(W, H, x, y, 12 * S, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.lineTo(X + Math.cos(a) * 7 * S, Y + Math.sin(a) * 7 * S); g.stroke(); }); }   // straw and roots
-    }, 22, 8);
+    }, 22, 8, 8);
   }
   // ground material: vertex colours give the hue. With the `soil` vertex attribute (0 = grass, 1 = soil) and high quality,
   // a second texture is blended in next to the road.
