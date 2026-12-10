@@ -1,5 +1,6 @@
 // (d) Short landscape phone screen (800x360, touch): the menu items don't overlap and Start is reachable,
 // and in a race the touch controls exist, are big enough, sit on screen and don't overlap each other or the HUD.
+// Manual gears (pause menu, saved): the + / − buttons appear only then, big enough and clear of everything (GAS button and auto gas layouts).
 'use strict';
 const { openGame } = require('./lib/game');
 
@@ -46,8 +47,9 @@ module.exports = async function mobileTest({ browser, base, expected, shot }) {
   await g.page.tap('#startBtn');
   await g.page.waitForTimeout(5000);
   await shot(g.page, 'mobile-race.png');
-  const touch = await rectsOf(g.page, ['.tc-steer', '.tc-brake', '.tc-hb', '.tc-gas', '.tc-mini']);
+  const touch = await rectsOf(g.page, ['.tc-steer', '.tc-brake', '.tc-hb', '.tc-gas', '.tc-mini', '.tc-shift']);
   const need = ['.tc-steer#1', '.tc-steer#2', '.tc-brake', '.tc-hb', '.tc-gas'];     // auto gas is off by default, so the GAS button is there
+  checks.push({ name: 'race: gear buttons hidden with automatic gears (the default)', pass: !touch.some(r => r.name.startsWith('.tc-shift')), detail: touch.filter(r => r.name.startsWith('.tc-shift')).length + ' shown' });
   const missing = need.filter(n => !touch.find(r => r.name === n));
   checks.push({ name: 'race: touch controls present', pass: missing.length === 0 && touch.filter(r => r.name.startsWith('.tc-mini')).length === 3,
     detail: missing.length ? 'missing ' + missing.join(', ') : touch.map(r => r.name).join(', ') });
@@ -110,6 +112,22 @@ module.exports = async function mobileTest({ browser, base, expected, shot }) {
   checks.push({ name: 'auto gas on (saved): GAS button hidden, BRAKE / HB / steer buttons still on screen and big', pass: !ta.some(r => r.name === '.tc-gas') && ta.some(r => r.name === '.tc-brake') && ta.some(r => r.name === '.tc-hb') && taBad.length === 0,
     detail: taBad.length ? taBad.join(', ') : ta.map(r => r.name).join(', ') });
   await ga.ctx.close();
+
+  // ---- manual gears switched on (saved), with the GAS button and with auto gas: + / − shown, ≥ 40 px, on screen, clear of the other buttons and the HUD
+  for (const [label, storage] of [['GAS button', { rallyGears: 'manual' }], ['auto gas', { rallyGears: 'manual', rallyAutoGas: 'on' }]]) {
+    const gm = await openGame(browser, base, { viewport: V, isMobile: true, hasTouch: true, deviceScaleFactor: 2, storage });
+    await gm.page.tap('#startBtn');
+    await gm.page.waitForSelector('body.race-on:not(.menu-mode) #touch .tc-brake', { state: 'visible' });
+    await gm.page.waitForTimeout(500);
+    const tm = await rectsOf(gm.page, ['.tc-steer', '.tc-brake', '.tc-hb', '.tc-gas', '.tc-mini', '.tc-shift']);
+    const tmHud = await rectsOf(gm.page, ['#timing', '#clock', '#mapwrap', '#dash']);
+    const shifts = tm.filter(r => r.name.startsWith('.tc-shift'));
+    const tmBad = [...pairs(tm), ...tm.flatMap(a => tmHud.filter(b => overlap(a, b)).map(b => `${a.name} × ${b.name}`)), ...tm.filter(r => !inside(r)).map(r => r.name + ' off screen'), ...tm.filter(r => Math.min(r.w, r.h) < expected.mobile.minTouchPx).map(r => `${r.name} too small (${r.w.toFixed(0)}x${r.h.toFixed(0)})`)];
+    checks.push({ name: `manual gears + ${label}: + / − buttons shown, ≥ ${expected.mobile.minTouchPx} px, on screen, no overlaps with other buttons or the HUD`, pass: shifts.length === 2 && tmBad.length === 0,
+      detail: tmBad.length ? tmBad.join(', ') : shifts.map(r => `${r.w.toFixed(0)}x${r.h.toFixed(0)} at ${r.x.toFixed(0)},${r.y.toFixed(0)}`).join(', ') });
+    await shot(gm.page, label === 'auto gas' ? 'mobile-race-gears-autogas.png' : 'mobile-race-gears.png');
+    await gm.ctx.close();
+  }
 
   // ---- tilt fallback: tilt steering saved, but no sensor events arrive (headless has no sensor) -> steer buttons come back after ~2 s
   const gt = await openGame(browser, base, { probe: true, viewport: V, isMobile: true, hasTouch: true, deviceScaleFactor: 2, storage: { rallyTilt: '1' } });

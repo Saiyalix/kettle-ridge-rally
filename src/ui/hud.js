@@ -26,14 +26,15 @@
     tg.clearRect(0, 0, W, W);
     tg.lineCap = 'butt';
     tg.fillStyle = 'rgba(8,14,34,.62)'; tg.beginPath(); tg.arc(cx, cy, R, 0, 7); tg.fill();        // dark face
-    tg.strokeStyle = '#e53935'; tg.lineWidth = 18; tg.beginPath(); tg.arc(cx, cy, R - 12, a0 + (a1 - a0) * (7000 / 9000), a1); tg.stroke();   // red zone
+    tg.strokeStyle = '#e53935'; tg.lineWidth = 18; tg.beginPath(); tg.arc(cx, cy, R - 12, a0 + (a1 - a0) * (CONFIG.engine.redlineRpm / 9000), a1); tg.stroke();   // red zone: from the engine's redline
     const grd = tg.createLinearGradient(0, W, W, 0); grd.addColorStop(0, '#ffe24a'); grd.addColorStop(1, '#ff7a1a');
     tg.strokeStyle = grd; tg.lineWidth = 26; tg.beginPath(); tg.arc(cx, cy, R - 48, a0, a0 + (a1 - a0) * val); tg.stroke();   // lit arc up to the needle
     tg.font = 'italic 52px "Russo One", "Arial Black", sans-serif'; tg.textAlign = 'center'; tg.textBaseline = 'middle';
     for (let k = 0; k <= 9; k++) {
       const a = a0 + (a1 - a0) * k / 9;
-      tg.strokeStyle = k >= 7 ? '#ff5a4a' : '#ffffff'; tg.lineWidth = 8; tg.beginPath(); tg.moveTo(cx + Math.cos(a) * (R - 4), cy + Math.sin(a) * (R - 4)); tg.lineTo(cx + Math.cos(a) * (R - 28), cy + Math.sin(a) * (R - 28)); tg.stroke();
-      if (k % 2 === 0) { tg.fillStyle = k >= 7 ? '#ff6a5a' : '#ffffff'; tg.fillText(String(k), cx + Math.cos(a) * (R - 92), cy + Math.sin(a) * (R - 92)); }
+      const red = k * 1000 >= CONFIG.engine.redlineRpm;
+      tg.strokeStyle = red ? '#ff5a4a' : '#ffffff'; tg.lineWidth = 8; tg.beginPath(); tg.moveTo(cx + Math.cos(a) * (R - 4), cy + Math.sin(a) * (R - 4)); tg.lineTo(cx + Math.cos(a) * (R - 28), cy + Math.sin(a) * (R - 28)); tg.stroke();
+      if (k % 2 === 0) { tg.fillStyle = red ? '#ff6a5a' : '#ffffff'; tg.fillText(String(k), cx + Math.cos(a) * (R - 92), cy + Math.sin(a) * (R - 92)); }
     }
     const a = a0 + (a1 - a0) * val;
     tg.strokeStyle = '#0d1216'; tg.lineWidth = 20; tg.beginPath(); tg.moveTo(cx, cy); tg.lineTo(cx + Math.cos(a) * (R - 20), cy + Math.sin(a) * (R - 20)); tg.stroke();

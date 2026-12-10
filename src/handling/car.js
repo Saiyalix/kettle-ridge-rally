@@ -441,8 +441,8 @@ class Car {
     const topV = A.topSpeed * SS.top * CAR.top;
     // (the push fades by the speed along the nose; the top-speed limit below uses the car's real speed, so a slide can't pass top speed)
     const vRun = vF > 0 ? speed : 0;
-    // (drift memory: the loosened rear has less grip for driving too, so the gas spins it up and keeps a deliberate drift going)
-    const aEng = this.drivetrain(dt, inp, throttle, vF, Math.abs(beta) / D2R, SS.trac * CAR.grip, Nf0 * Math.max(lf, 0.5), Nr0 * Math.max(lr, 0.5) * (1 - D.looser * boost), rearShare, CAR);
+    // (drift memory: the loosened rear has less grip for driving too (drift.spinLoose), so the gas spins it up and keeps a deliberate drift going)
+    const aEng = this.drivetrain(dt, inp, throttle, vF, Math.abs(beta) / D2R, SS.trac * CAR.grip, Nf0 * Math.max(lf, 0.5), Nr0 * Math.max(lr, 0.5) * (1 - D.spinLoose * boost), rearShare, CAR);
     let aDrive = 0;
     if (this.gear > 0) aDrive = aEng * Math.max(0, 1 - Math.pow(Math.max(0, vF) / topV, A.topFade));
     else aDrive = -throttle * A.accel * 0.6 * Math.max(0, 1 - Math.max(0, -vF) / A.reverseTop);

@@ -39,13 +39,14 @@
 </div>
 
 <div class="hud" id="keys">
-  <div><kbd>W</kbd><kbd>S</kbd> gas / brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake</div>
+  <div><kbd>W</kbd><kbd>S</kbd> gas / brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake<span class="man-only"> · <kbd>Q</kbd><kbd>E</kbd> gear down / up</span></div>
   <div><kbd>R</kbd> reset · <kbd>C</kbd> camera · <kbd>M</kbd> sound · <kbd>V</kbd> voice · <kbd>Esc</kbd> pause</div>
 </div>
 
 <div id="touch" aria-hidden="true">
   <div class="tc-left"><button class="tc-steer" data-key="left">◀</button><button class="tc-steer" data-key="right">▶</button></div>
   <div class="tc-right"><button class="tc-hb" data-key="hb">HB</button><button class="tc-brake" data-key="down">BRAKE</button><button class="tc-gas" data-key="up">GAS</button></div>
+  <div class="tc-gears"><button class="tc-shift" data-key="gup" aria-label="Gear up">+</button><button class="tc-shift" data-key="gdn" aria-label="Gear down">−</button></div>
   <div class="tc-top"><button class="tc-mini" id="tcReset" aria-label="Back on the road">↺</button><button class="tc-mini" id="tcCam" aria-label="Camera">CAM</button><button class="tc-mini" id="tcPause" aria-label="Pause">II</button></div>
 </div>
 <div id="rotate"><div><span>📱</span>Turn your phone sideways to race</div></div>
@@ -55,7 +56,7 @@
 <div class="overlay" id="pauseMenu" hidden>
   <div class="card pause">
     <div class="eyebrow">Paused</div>
-    <p class="tip key-only"><kbd>W</kbd><kbd>S</kbd> gas / brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>R</kbd> reset · <kbd>C</kbd> camera · <kbd>M</kbd> sound · <kbd>V</kbd> voice · <kbd>⌫</kbd> restart · <kbd>F1</kbd> debug</p>
+    <p class="tip key-only"><kbd>W</kbd><kbd>S</kbd> gas / brake · <kbd>A</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> handbrake · <kbd>Q</kbd><kbd>E</kbd> gear down / up (manual gears) · <kbd>R</kbd> reset · <kbd>C</kbd> camera · <kbd>M</kbd> sound · <kbd>V</kbd> voice · <kbd>⌫</kbd> restart · <kbd>F1</kbd> debug</p>
     <div class="pause-list">
       <button class="go" id="resumeBtn">Resume</button>
       <button class="ghost" id="restartBtn">Restart stage <kbd class="key-only">⌫</kbd></button>
@@ -67,6 +68,7 @@
         <label>Effects <input type="range" id="vol_fx" min="0" max="150" value="100"></label>
         <label>Co-driver <input type="range" id="vol_voice" min="0" max="100" value="100"></label>
       </details>
+      <button class="ghost" id="gearsBtn">Gears: Automatic</button>
       <button class="ghost touch-only" id="autoGasBtn2">Auto gas: Off</button>
       <button class="ghost touch-only" id="tiltBtn2">Steering: Buttons</button>
       <button class="ghost" id="debugBtn">Debug overlay: Off</button>
@@ -98,18 +100,19 @@
       <span class="menu-status" id="menuStatus" role="status"></span>
     </div>
     <label class="toggle"><input type="checkbox" id="voiceToggle" checked> Co-driver voice</label>
-    <p class="tip">Beat the clock: every checkpoint extends your time, and 14 crews are out there to pass. Holding a steer key always takes the tightest line the grip allows; too fast just means a wider line. To drift, tap the brake mid-corner or pull the handbrake while steering: steer harder to tighten the slide, let go of the key to straighten up.</p>
+    <p class="tip">Beat the clock: every checkpoint extends your time, and 14 crews are out there to pass. Holding a steer key always takes the tightest line the grip allows; too fast just means a wider line. On loose ground the gas drifts the car: hold a steer key and floor it in a low gear, the wheels spin and the tail steps out; ease off and the nose tucks back in. A brake tap or the handbrake starts a slide too. Let go of the key to straighten up.</p>
     <dl class="ctrl">
       <dt><kbd>W</kbd><kbd>↑</kbd></dt><dd>Throttle</dd>
       <dt><kbd>S</kbd><kbd>↓</kbd></dt><dd>Brake, hold when stopped to reverse</dd>
       <dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Steer</dd>
       <dt><kbd>Space</kbd></dt><dd>Handbrake</dd>
+      <dt><kbd>Q</kbd><kbd>E</kbd></dt><dd>Gear down / up (manual gears: pause menu)</dd>
       <dt><kbd>R</kbd> <kbd>C</kbd> <kbd>M</kbd> <kbd>V</kbd></dt><dd>Reset · camera · sound · co-driver voice</dd>
       <dt><kbd>Esc</kbd> <kbd>⌫</kbd></dt><dd>Pause · instant restart</dd>
       <dt><kbd>F1</kbd></dt><dd>Debug overlay (frame rate, slide, grip)</dd>
     </dl>
     <div class="touch-only touchhelp">
-      <p class="tip" style="display:block">Left thumb: ◀ ▶ to steer. Right thumb: hold GAS to accelerate, let go to lift; BRAKE and HB (handbrake) are beside it. Lift or tap HB while steering to drift (or switch Auto gas on in the pause menu). Pause, camera and reset are top right.</p>
+      <p class="tip" style="display:block">Left thumb: ◀ ▶ to steer. Right thumb: hold GAS to accelerate, let go to lift; BRAKE and HB (handbrake) are beside it. Hold GAS while steering on loose ground to drift, let go to tuck the nose in; tap HB to swing the tail (or switch Auto gas on in the pause menu). Manual gears (+ / − buttons) are in the pause menu. Pause, camera and reset are top right.</p>
       <div class="menu-actions"><button class="ghost" id="fsBtn">Full screen</button><button class="ghost" id="autoGasBtn">Auto gas: Off</button><button class="ghost" id="tiltBtn">Steering: Buttons</button></div>
     </div>
   </div>

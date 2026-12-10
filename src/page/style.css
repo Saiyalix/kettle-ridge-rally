@@ -286,6 +286,19 @@ body.autogas .tc-brake { height: clamp(96px, 34vh, 150px); }
 .tc-top { position: absolute; top: max(8px, env(safe-area-inset-top, 0px)); right: max(10px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; }
 #touch .tc-mini { width: 46px; height: 40px; border-radius: 10px; font-size: 14px; font-style: normal; }
 body.tilt:not(.tilt-off) .tc-left { display: none; }   /* .tilt-off: no sensor, so the steer buttons come back */
+/* manual gears (pause menu): + / − above HB, in the HB / BRAKE column; with auto gas (no GAS button, so that column is the last one,
+   under the minimap) a column of their own beside BRAKE / HB instead */
+.tc-gears { position: absolute; display: none; gap: 8px;
+  right: calc(max(14px, env(safe-area-inset-right, 0px)) + clamp(78px, 12vw, 112px) + 10px);
+  bottom: calc(max(14px, env(safe-area-inset-bottom, 0px)) + clamp(52px, 18vh, 80px) + clamp(74px, 26vh, 110px) + 26px); }
+body.gears .tc-gears { display: flex; }
+#touch .tc-shift { width: calc((clamp(78px, 12vw, 112px) - 8px) / 2); height: 44px; border-radius: 12px; font-size: 24px; font-style: normal; }
+body.autogas .tc-gears { flex-direction: column; bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  right: calc(max(14px, env(safe-area-inset-right, 0px)) + clamp(78px, 12vw, 112px) + 30px); }
+body.autogas #touch .tc-shift { width: 52px; height: clamp(48px, 16vh, 70px); }
+.man-only { display: none; }
+body.gears .man-only { display: inline; }
+body.gears #gearBox::after { content: 'M'; position: absolute; top: 1px; right: 3px; font: 700 calc(var(--dial) * .07)/1 var(--f-arcade); color: #ffd21f; }
 #rotate { position: fixed; inset: 0; z-index: 20; display: none; place-items: center; text-align: center; padding: 24px; background: #0a1840; color: #fff; font-family: var(--f-arcade); font-size: 24px; }
 #rotate span { display: block; font-size: 64px; margin-bottom: 12px; animation: tilt 1.6s ease-in-out infinite; }
 @keyframes tilt { 50% { transform: rotate(90deg); } }

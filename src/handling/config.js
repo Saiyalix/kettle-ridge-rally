@@ -214,7 +214,8 @@ const CONFIG = {
       off: 7,                     // ...and the drift ends below this
       handbrakeDecel: 4,          // m/s² while the handbrake is held
       // drift memory (handbrake pull or brake tap while steering): for that slide the rear is looser and the slide may grow bigger
-      looser: 0.4,                // share of rear grip taken away while it lasts. Higher = tarmac drifts hold longer on the throttle
+      looser: 0.3,                // share of rear grip taken away while it lasts. Higher = tarmac drifts hold longer on the throttle
+      spinLoose: 0.5,             // share of the rear's grip for driving it takes away: on the gas the wheels spin up and keep the drift going
       holdExtra: 14,              // ° added to where a held key settles the slide (× car drift). Higher = bigger deliberate drifts
       release: 0.32,              // s of neutral steering (or countersteer) that ends it
     },
