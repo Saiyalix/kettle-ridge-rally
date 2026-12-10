@@ -125,7 +125,7 @@
     const frng = mulberry32(ST.seed * 977 + 13);        // roadside frame has its own generator, so the old scenery stays where it was
     const crng = mulberry32(ST.seed * 131 + 11);       // run-in / run-out dressing (ST.context) has its own generator too
     yield;
-    buildGround(rng); yield;
+    yield* groundSteps(rng); yield;
     buildSkirt(); buildRoad(); yield;
     planHouses(frng); planContext(crng); worldPlan(); yield;
     if (ST.theme === 'alpine') sceneryAlpine(rng); else if (ST.theme === 'japan') sceneryJapan(rng); else if (ST.theme === 'castle') sceneryCastle(rng); else if (ST.theme === 'desert') sceneryDesert(rng); else if (ST.theme === 'test') sceneryTest(rng); else sceneryForest(rng);

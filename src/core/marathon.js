@@ -144,7 +144,8 @@
     renderer.setRenderTarget(rtColor); renderer.compileAsync(scene, camera).then(() => { ready = true; }, () => { ready = true; }); renderer.setRenderTarget(null);
     prewarmFor = stageGroup; prewarmQ = quality;                         // done here (no rival is shown in a Marathon, so none is dressed)
     const t0 = performance.now(); while (!ready && performance.now() - t0 < 1500) yield 'frame';
-    if (!maraWarmRT) maraWarmRT = new THREE.WebGLRenderTarget(64, 32, { type: rtColor.texture.type });
+    if (!maraWarmRT || maraWarmRT.samples !== rtColor.samples) { if (maraWarmRT) maraWarmRT.dispose(); maraWarmRT = new THREE.WebGLRenderTarget(64, 32, { type: rtColor.texture.type, samples: rtColor.samples }); }   // same kind of picture as the real one (the graphics card prepares its programs for that)
+    if (envDirty && envPM && quality === 'high') { envPMREM(); yield 'frame'; }    // the car paint's reflection of the new sky (art/post-process.js does it in the first frame otherwise)
     updateViewPose(1); updateCamera(1 / 60);                               // the camera where the first frame will see from
     const kids = stageGroup.children.slice(), vis = kids.map(o => o.visible), B = Math.ceil(kids.length / 3);
     try {
