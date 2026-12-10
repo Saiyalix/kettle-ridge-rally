@@ -5,6 +5,58 @@ Values measured from the game on 2026-11-04 (`main` at commit 26e2180, three.js 
 
 ---
 
+### 2026-12-10 · Game mode: Marathon (the five race stages back to back, the next one picked at a fork while driving)
+**Request (owner):** "I also want to add an extra mode to the game called 'Marathon'. In the Marathon game mode the stages are played back to back,
+there is no seperate loading screen. Make a smooth transition into the next stage. Players should be able to choose what the next stage is
+while driving, make that happen while racing so no seperate menu. Take the Outrun games as an inspiration for this."
+OutRun gave the mechanic only (a fork at the end of each leg, one running arcade clock); no names, art, music or layout were copied.
+
+**Decisions:**
+- **Menu:** a Marathon button next to Championship; the car is picked as usual. Always starts on SS1 Kettle Ridge at Birkwen with SS1's own
+  start clock (28 s). 5 legs, each race stage once, in the order the player picks; the Test Track is not part of it. No rival crews (the
+  position box shows LEG n/5, the time box TOTAL), no ghost. Pace notes and co-driver as on the normal stages.
+- **Clock:** one countdown for the whole Marathon. Checkpoints add their `timeExt` as on the normal stage; the finish line of legs 1–4 adds
+  `MARATHON.legBonus` = 40 s ("EXTENDED TIME +40"). Out of time = game over with the leg and how far into it. Finishing leg 5 = results
+  (total time, route, leg times); the best Marathon per car is kept on the device (`rallyMarathon_<car id>`).
+  **Why 40 s:** the bot's checkpoint splits on all five stages (Kestrel), a driver at a fixed multiple of the bot's times, and about 11 s
+  from a finish line to the next start line (150 m run-out, 30 m straight, ~46 m of branch, 62 m run-in, up to 0.8 s under the cover).
+  With 40 s every one of the 8 routes is finished at up to 1.30× the bot's times (about 10% slower than the rivals' reference time
+  `refTime`); a run at reference pace ends with about 50 s left. 35 s would allow 1.26×, 45 s 1.35×. A single normal stage allows 1.29×
+  (SS3) to 1.44× (SS1). The tightest moment is checkpoint 1 of SS1, as on the normal stage.
+- **The fork:** after the finish of legs 1–4 the run-out goes on 30 m straight and splits in a Y, each branch turning 24° away over 40 m
+  (16° on SS5, whose run-out ends in a canyon). A sign gantry 5 m past the straight shows each road over its half of the road: arrow, stage
+  code and name, start town (`docs/region.md`). The two roads lead to the two stages not driven yet that start nearest to this finish on the
+  island map (`MARATHON.map`, from `docs/region.md`); the lower stage number goes left; within 0.35 m of the middle the nearer one is taken.
+  One stage left: no fork, the road goes straight on under a single sign. After SS1 it is SS2 (left) or SS4 (right).
+- **Picking:** the road locks where the branches part (their centres one road width apart: 28–36 m past the straight), on whichever side of
+  the centre line the car is, so keys, tilt and touch all work. The co-driver says "Fork ahead. Left for …, right for …" at the finish line;
+  the HUD shows a card for each road on its own side of the screen, with the metres to the split (the middle stays clear: the gantry is
+  there). After the split only the chosen card stays ("NEXT").
+- **Transition:** 16 m after the split, dust in the colour of the road being left covers the screen (0.3 s), with a card naming the next
+  leg, stage, town and length. Under it the next stage is built a few pieces per frame (about 24 ms of work per frame), the car is put on its
+  run-in 62 m before the start line at the speed it went in (kept within 60–125 km/h), the shaders, the sky reflection and the visible
+  ground and scenery are sent to the graphics card a third per frame, and the dust lifts: a flying start through the START arch, no
+  countdown, the engine sound keeps going. The clock runs under the cover for at most 0.8 s, so a slow phone loses no more time than a fast
+  PC. While a leg is driven, the road and ground of both possible next stages are made ahead a little per frame (1.5 ms on Low, 2.5 ms on
+  High; ready 15–25 s into the leg on the test machine).
+- **Measured** (test machine, software GPU, 800×360, next stage made ahead): longest frame of the transition High 200 ms, Low 167 ms (steady
+  frames there are 33–83 ms); the longest single build step is 71 ms (the SS2 ground's normals). A phone has a real GPU and usually a slower
+  CPU, so its split will differ.
+- **Pause menu** in a Marathon: Restart Marathon and Quit to menu. Backspace and the finish screen's button restart the Marathon.
+- **Marathon road, built only in Marathon mode** (`marathonStage` in `src/tracks/marathon-route.js`, fork road and gantry in
+  `src/tracks/marathon-road.js`): a 130 m straight run-in where a stage has none (SS1 and SS5 keep their own), and the straight and fork in
+  place of the run-out (run-out walls, houses and signs past the fork are left out). Scattered trees and rocks within 8.6 m of the edge of
+  the road a Marathon car drives on (the run-in from the arrival point, the straight, the fork) are shrunk to nothing as on run-in roads
+  (`maraKeepOut` in `ctxBlocked`); anything solid on the Marathon road goes; the gantry posts are soft like the run-out fences. Pace notes,
+  checkpoints and the stages themselves are unchanged.
+- **Normal and championship stages build exactly as before:** `loadStage(i)` is unchanged for the menu and the championship; the ground and
+  the terrain are now made in steps (generators) that a normal load runs all at once. Checked per stage against `main` c8d2139: road
+  samples, pace notes, terrain heights and distances, obstacles and their hash, mesh and vertex counts are identical on all six stages; the
+  bot times are unchanged (`bot` test).
+- **Tests:** `flow` has a Marathon section (start, finish of leg 1 through a test shortcut, the fork with real key presses, leg 2 with the
+  clock running, pause menu, quit); `mobile` checks the Marathon button in the menu and the fork cards on a phone: on screen, clear of the
+  touch controls and the HUD, at most `maxCentreCoveragePct.fork` = 3% of the middle of the screen (new expected value).
+
 ### 2026-11-26 · Handling: the gas-steered drift goes live (owner approved)
 **Decision:** the owner tried the gas-steered drift on the test page and approved it in chat on 2026-11-26: "Go on. Make all your changes live"
 (passed on by the main session). That approves the rule 2 and rule 4 wording and the gas-control targets already in `CLAUDE.md`
