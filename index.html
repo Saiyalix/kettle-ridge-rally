@@ -8492,7 +8492,7 @@ function boot() {
     const F = track.fork; if (!F) return;
     const e = F.at, two = F.branches.length === 2, U = 5, fx = Math.sin(e.th), fz = Math.cos(e.th), rx = -fz, rz = fx;
     const ox = e.x + fx * U, oz = e.z + fz * U, span = half + 4.6, by0 = 4.3, bh = two ? 2.3 : 2.5, bw = two ? bh * 512 / 232 : bh * 512 / 232;
-    const gy = Math.min(terrain.heightAt(ox, oz), terrain.heightAt(ox + rx * span, oz + rz * span), terrain.heightAt(ox - rx * span, oz - rz * span));
+    const gy = terrain.heightAt(ox, oz);                                   // the road under the middle of the gantry: boards 4.3 m over it
     const W = (l, y, f) => [ox + rx * l + fx * f, gy + y, oz + rz * l + fz * f];     // l: m to the right, y: up, f: m along the road
     const gb = geoBuilder(), WH = [0.99, 0.004];
     const box = (l0, l1, y0, y1, f0, f1, c) => {
@@ -8504,7 +8504,8 @@ function boot() {
     };
     const grey = [0.55, 0.57, 0.6], dark = [0.2, 0.22, 0.26], top = by0 + bh + 0.25;
     for (const sd of [-1, 1]) {
-      box(sd * span - 0.16, sd * span + 0.16, 0, top + 0.35, -0.16, 0.16, grey);                     // posts
+      const foot = Math.min(0, terrain.heightAt(ox + rx * sd * span, oz + rz * sd * span) - gy) - 0.4;   // down to the ground beside the road (a drop: a long post)
+      box(sd * span - 0.16, sd * span + 0.16, foot, top + 0.35, -0.16, 0.16, grey);                  // posts
       obstacles.push({ x: W(sd * span, 0, 0)[0], z: W(sd * span, 0, 0)[2], r: 0.25, mu: 0.2 });      // soft, like the run-out fences
     }
     box(-span - 0.2, span + 0.2, top, top + 0.35, -0.2, 0.2, grey);                                  // beam
