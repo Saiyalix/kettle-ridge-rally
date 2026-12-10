@@ -565,14 +565,14 @@ const CONFIG = {
     torqueCurve: [[1000, 180], [2500, 275], [4000, 365], [5500, 440], [6500, 470], [7400, 462]],
     engineBrakeTorque: 80,        // Nm at the redline with throttle closed
     inertia: 0.09,                // kg·m², flywheel + crank. Felt through the wheels in low gears
-    gears: [2.94, 2.07, 1.58, 1.26, 1.04, 0.89],   // 6-speed sequential. At the limiter: 1st 63, 2nd 89, 3rd 117, 4th 146, 5th 177, 6th 207 km/h.
+    gears: [2.94, 2.07, 1.58, 1.26, 1.04, 0.89],   // 6-speed sequential. At the limiter (7400): 1st 62, 2nd 88, 3rd 115, 4th 145, 5th 175, 6th 205 km/h.
                                                    // Higher ratio = lower gear = more force at the wheels (more wheelspin), lower top speed in that gear
     reverseRatio: 3.2,
     finalDrive: 4.9,              // × every gear. Higher = shorter gearing: more force, more wheelspin, earlier limiter
     efficiency: 0.88,
     shiftUpRpm: 6900,             // automatic: change up at these revs on a straight (the cockpit shift light comes on 300 rpm earlier)
     shiftDownRpm: 3700,           // automatic: change down below these revs
-    shiftTime: 0.09,              // s without drive while changing gear (sequential box)
+    shiftTime: 0.09,              // s without drive while changing gear (older sim path only; the arcade model uses arcade.wheelspin.shiftCut)
   },
 
   // All-wheel drive with three differentials. A diff "lock" moves torque from the faster wheel to the
