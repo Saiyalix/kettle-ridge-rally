@@ -39,9 +39,13 @@ OutRun gave the mechanic only (a fork at the end of each leg, one running arcade
   countdown, the engine sound keeps going. The clock runs under the cover for at most 0.8 s, so a slow phone loses no more time than a fast
   PC. While a leg is driven, the road and ground of both possible next stages are made ahead a little per frame (1.5 ms on Low, 2.5 ms on
   High; ready 15–25 s into the leg on the test machine).
-- **Measured** (test machine, software GPU, 800×360, next stage made ahead): longest frame of the transition High 200 ms, Low 167 ms (steady
-  frames there are 33–83 ms); the longest single build step is 71 ms (the SS2 ground's normals). A phone has a real GPU and usually a slower
-  CPU, so its split will differ.
+- **Measured** (test machine, software GPU, 800×360, SS1 → SS2 with the next stage made ahead, 5 runs): the longest frame of the transition
+  is 200–300 ms on High and 167–283 ms on Low. It is the first full picture of the new stage, drawn while the dust still covers the screen;
+  the build frames before it take 17–120 ms (the longest single step is 71 ms, the SS2 ground's normals). The screen is covered for about
+  1.2 s (0.3 s of dust coming in while you still drive, then the build), the dust then fades out over 0.5 s with the car already driving;
+  the clock counts at most 0.8 s of it. Once the dust is gone, frames run at the new stage's own pace (SS2's start: median 67 ms on High
+  here, SS1's run-out before the swap 33–50 ms). The work made ahead while driving a leg is at most 6 ms per step. A phone has a real GPU
+  and usually a slower CPU, so its split will differ.
 - **Pause menu** in a Marathon: Restart Marathon and Quit to menu. Backspace and the finish screen's button restart the Marathon.
 - **Marathon road, built only in Marathon mode** (`marathonStage` in `src/tracks/marathon-route.js`, fork road and gantry in
   `src/tracks/marathon-road.js`): a 130 m straight run-in where a stage has none (SS1 and SS5 keep their own), and the straight and fork in
