@@ -205,7 +205,7 @@
   syncAudioUi();
 
   /* ---------- per frame ---------- */
-  const GEAR_TEETH = [12.5, 11, 10, 9.2, 8.5];       // whine pitch = engine Hz x this, so each gear has its own note
+  const GEAR_TEETH = [12.5, 11, 10, 9.2, 8.5, 7.9];  // whine pitch = engine Hz x this, so each gear has its own note (6 gears)
   let liftWin = 0, prevThr = 0, boost = 0, prevGear = 1, landCool = 0, bumpCool = 0, stoneAcc = 0, cheerCool = 0, whistleCool = 9, popWindow = 0, wasSpeaking = false, resumeCool = 0;
   let prevVy = 0, prevPY = 0, wetNow = 0, flick = 1, flickT = 0, rivalPrevD = 0;
   const wt = { tarmac: 0, gravel: 0, dirt: 0, snow: 0, grass: 0 };
@@ -279,7 +279,7 @@
     const want = thr * clamp((rpm - 2400) / 3200, 0, 1);
     boost += (want - boost) * Math.min(1, dt * (want > boost ? 1.8 : 7));
     E_.set('turboHz', 1700 + boost * 3900); E_.set('turboAmp', boost * boost * 0.055);
-    const g = car.gear > 0 ? clamp(car.gear, 1, 5) : 0;
+    const g = car.gear > 0 ? clamp(car.gear, 1, GEAR_TEETH.length) : 0;
     E_.set('whineHz', rpm / 60 * (g ? GEAR_TEETH[g - 1] : 14)); E_.set('whineAmp', (g ? 0.02 : 0.03) * (0.35 + 0.65 * clamp(thr, 0, 1)) * clamp(rpm / 3000, 0, 1));
     if (recOn) {                    // Engine B: pitch the two loops so their pulse rate follows rpm/30, cross-fade, open up with throttle
       const S = ENGINE_SAMPLES, fire = rpm / 30, hi = smoothstep(clamp((rpm - 2400) / 1500, 0, 1));

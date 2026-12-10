@@ -39,6 +39,7 @@ Kept up to date by the producer department. Newest changes at the top of each se
 - Co-driver pace notes with voice, replays, rescue/respawn, championship mode, 15-car field with rivals on time.
 
 ## Waiting on the owner
+- **Revs, gears and wheelspin drive the drift** (handling, 2026-12-09, owner: "I want drifting to be controlled with the amount of gas ... RPM ... wheelspin ... Depending on the gear"; branch `handling/rev-drift`): real revs and gears, wheelspin lets the tail out, gas off grips, a rally automatic that holds its gear in a slide, manual gears as an option (pause menu, E / Q, phone + / −). Plain-language analysis in `docs/handling-revs.md`. Changes handling rules 2 and 4 and the targets, so the owner tries it on a test page and says yes or no first; also to confirm: the Strada now reacts most to the gas, not the Nightjar (the Nightjar keeps its gas-off long drift).
 - Try the Nightjar KR on the test page before it goes live.
 
 ## Next (in this order unless the owner says otherwise)

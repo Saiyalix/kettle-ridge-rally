@@ -1,6 +1,7 @@
   /* ---------- input ---------- */
   const keys = {};
-  const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hb' };
+  const KEYMAP = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hb',
+    KeyE: 'gup', KeyQ: 'gdn' };                                           // E / Q: gear up / down (manual gears, pause menu)
   const tapped = {};          // a key pressed and released between two physics steps still counts once
   window.addEventListener('keydown', e => {
     if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = true; if (!e.repeat) tapped[KEYMAP[e.code]] = true; e.preventDefault(); }
@@ -26,7 +27,7 @@
   });
   window.addEventListener('keyup', e => { if (KEYMAP[e.code]) { keys[KEYMAP[e.code]] = false; e.preventDefault(); } });
   window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-  const inp = { throttle: 0, brake: 0, steer: 0, handbrake: false };
+  const inp = { throttle: 0, brake: 0, steer: 0, handbrake: false, manual: false, shiftUp: false, shiftDown: false };
 
   /* ---------- touch controls (phones, tablets) ----------
      Left thumb steers with two big buttons, right thumb has gas, brake and handbrake. A thumb can roll from
@@ -35,16 +36,20 @@
      Tilt steering is optional: the phone's gravity sensor gives analogue steering. */
   const isTouch = !!((window.matchMedia && matchMedia('(pointer: coarse)').matches) || (('ontouchstart' in window) && navigator.maxTouchPoints > 0));
   let autoGas = false, tiltMode = 0, tiltDeg = 0, tiltZero = null;       // tiltMode: 0 buttons, 1 tilt, 2 tilt reversed
+  let manualGears = false;                                                // pause menu option: E / Q or the phone's + / − change gear
                                                                           // tiltDeg: phone turned like a wheel, ° from centre (+ = right); physicsStep makes it steering
   // default off (the GAS button). Only an explicit saved 'on' (the player switched it on) keeps auto gas.
-  try { autoGas = localStorage.getItem('rallyAutoGas') === 'on'; tiltMode = +(localStorage.getItem('rallyTilt') || 0) || 0; } catch (e) { /* ignore */ }
+  try { autoGas = localStorage.getItem('rallyAutoGas') === 'on'; tiltMode = +(localStorage.getItem('rallyTilt') || 0) || 0; manualGears = localStorage.getItem('rallyGears') === 'manual'; } catch (e) { /* ignore */ }
   function touchLabels() {
     document.body.classList.toggle('autogas', isTouch && autoGas);
     document.body.classList.toggle('tilt', isTouch && tiltMode > 0);
     const g = 'Auto gas: ' + (autoGas ? 'On' : 'Off'), t = 'Steering: ' + ['Buttons', 'Tilt', 'Tilt (reversed)'][tiltMode];
     for (const id of ['autoGasBtn', 'autoGasBtn2']) $(id).textContent = g;
     for (const id of ['tiltBtn', 'tiltBtn2']) $(id).textContent = t;
+    document.body.classList.toggle('gears', manualGears);
+    $('gearsBtn').textContent = 'Gears: ' + (manualGears ? 'Manual' : 'Automatic');
   }
+  function toggleGears() { manualGears = !manualGears; try { localStorage.setItem('rallyGears', manualGears ? 'manual' : 'auto'); } catch (e) { /* ignore */ } touchLabels(); }
   function toggleAutoGas() { autoGas = !autoGas; try { localStorage.setItem('rallyAutoGas', autoGas ? 'on' : 'off'); } catch (e) { /* ignore */ } touchLabels(); }
   function cycleTilt() {
     tiltMode = (tiltMode + 1) % 3; tiltZero = null;
@@ -67,7 +72,7 @@
   if (isTouch) {
     document.body.classList.add('touch');
     const pad = $('touch'), held = new Map();                // finger -> key it is holding
-    const group = k => (k === 'left' || k === 'right') ? 'steer' : 'pedal';
+    const group = k => (k === 'left' || k === 'right') ? 'steer' : (k === 'gup' || k === 'gdn') ? 'gear' : 'pedal';   // a thumb rolling over never changes gear
     const paint = () => { for (const b of pad.querySelectorAll('[data-key]')) b.classList.toggle('on', !!keys[b.dataset.key]); };
     const setKey = (id, key) => {
       const prev = held.get(id);
@@ -113,6 +118,7 @@
   }
   for (const id of ['autoGasBtn', 'autoGasBtn2']) $(id).addEventListener('click', toggleAutoGas);
   for (const id of ['tiltBtn', 'tiltBtn2']) $(id).addEventListener('click', cycleTilt);
+  $('gearsBtn').addEventListener('click', toggleGears);
   $('fsBtn').addEventListener('click', () => {
     const el = document.documentElement;
     const done = () => { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); };
