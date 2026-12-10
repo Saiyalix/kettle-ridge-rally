@@ -163,7 +163,8 @@ const CONFIG = {
       kick: 4300,                 // floored after a lift with the revs below this: change down one gear for more pull (more wheelspin)...
       kickMax: 5300,              // ...if the lower gear's revs stay under this
       kickHold: 0.8,              // s after a kick-down before it changes up again (unless the revs reach upSlide)
-      kickLift: 0.25,             // s: "floored after a lift" = full gas within this long of being under half gas
+      kickLift: 0.25,             // s: "floored after a lift" = full gas within this long of pressing the gas again...
+      kickOff: 0.3,               // s: ...after it was off at least this long (a real lift, not feathering the gas to hold a slide)
     },
     gasKick: 0.4,                 // s after a handbrake pull or brake tap before overHold works (it would fight the swing)
     overHold: 0.3,                // past the hold angle the front tyres stop pulling the nose further in (fully once the key asks for this much
