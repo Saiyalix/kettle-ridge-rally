@@ -130,6 +130,8 @@ const CONFIG = {
     frontAim: 1.0,                // held key = front tyres at this × their peak slip angle. Higher = sharper turn-in, more rotation
     slideHold: 1.15,              // × the surface's `slide` angle where a held key stops adding rotation (the slide settles there).
                                   // Higher = bigger, longer slides from steering alone
+    fastHold: { from: 25, to: 40, share: 0.7 }, // m/s, m/s, share: above `from` the held drift angle shrinks, to `share` of it by `to`.
+                                  // Lower share = calmer, smaller drifts in fast corners (quicker S-bends); 1 = the same angle at every speed
     partHold: 1.0,                // part steering (phone tilt): a held part key settles the slide at (share ^ partHold) × the full
                                   // key's hold angle. 1 = in proportion; higher = small tilts slide even less. Keys are always full
     // Wheelspin (owner 2026-12-09: "drifting controlled with the amount of gas ... how much RPM ... the wheelspin it gets from those higher
@@ -141,8 +143,8 @@ const CONFIG = {
       down: 3.5,                  // 1/s: how fast it dies when the push drops (lifting, the limiter). Higher = lifting re-grips sooner
       full: 0.12,                 // wheelspin (share of road speed, never under fullMin m/s) that counts as full wheelspin (w = 1, see car.js).
       fullMin: 2,                 //   Lower = the full drift comes with less wheelspin (less gas, higher gears)
-      gasLag: 0.2,                // s: how quickly the drift follows the gas (the gas smoothed). Higher = the drift rides through short lifts
-      gasFull: 0.4,               // smoothed gas from which the wheelspin has its full effect on the slide. Lower = part gas drifts as wide as full gas
+      gasLag: 0.3,                // s: how quickly the drift follows the gas (the gas smoothed). Higher = the drift rides through short lifts
+      gasFull: 0.25,              // smoothed gas from which the wheelspin has its full effect on the slide. Lower = part gas drifts as wide as full gas
       store: 2,                   // most wheelspin kept, × full wheelspin. Lower = lifting re-grips sooner; higher = the drift rides through short lifts
       side: 0.85,                 // share of a tyre's side grip that full wheelspin takes away. Higher = the tail steps out harder on the gas
       gateDeg: 4,                 // °: ...only while a key turns the car the way it slides; it fades out as the slide turns against the key (gone 4° the other way)
@@ -176,7 +178,7 @@ const CONFIG = {
     gasKick: 0.4,                 // s after a handbrake pull or brake tap before overHold works (it would fight the swing)
     overHold: 0.3,                // past the hold angle the front tyres stop pulling the nose further in (fully once the key asks for this much
                                   // countersteer, × the grip angle). Lower = big slides and lifts in a big slide stop growing sooner
-    slideCatch: 0.24,             // s: a held key also eases off by how fast the slide is growing (looks this far ahead).
+    slideCatch: 0.32,             // s: a held key also eases off by how fast the slide is growing (looks this far ahead).
                                   // Higher = the first swing-out is smaller and calmer; 0 = big pendulum swings
     slideFrom: 7,                 // m/s (25 km/h): below this the rear grips like the front (no slides at a crawl)...
     slideFull: 19,                // m/s (68 km/h): ...above this the surface's full rear looseness applies
@@ -201,7 +203,7 @@ const CONFIG = {
     selfAlign: 1.0,               // with no key the front wheels point this much along the slide (1 = exactly: no force, the rear straightens the car)
     catchDamp: 12,                // 1/s: as a slide swings back through straight, this brakes the swing. Higher = less swing-back after a catch
     settle: 4,                    // 1/s: with no key, extra help bringing the car back in line (higher = quicker, less swing-back)
-    guard: { from: 42, range: 30, push: 9, damp: 7 }, // spin guard: from this angle (°), fully on `range` ° later; push = rad/s² back
+    guard: { from: 42, range: 30, push: 11, damp: 8 }, // spin guard: from this angle (°), fully on `range` ° later; push = rad/s² back
                                                        // towards the travel, damp = how hard it brakes the rotation. Higher = harder to spin
     // Phones (src/handling/physics-step.js): tilt steering and auto gas. Keys never use these.
     phone: {
@@ -224,6 +226,7 @@ const CONFIG = {
       looser: 0.3,                // share of rear grip taken away while it lasts. Higher = tarmac drifts hold longer on the throttle
       spinLoose: 0.5,             // share of the rear's grip for driving it takes away: on the gas the wheels spin up and keep the drift going
       holdExtra: 14,              // ° added to where a held key settles the slide (× car drift). Higher = bigger deliberate drifts
+      tapMaxDeg: 40,              // ° of slide: a brake tap in a slide bigger than this is just braking (no drift memory). Lower = calmer braking mid-drift
       release: 0.32,              // s of neutral steering (or countersteer) that ends it
     },
     airFloat: 0.22,               // share of gravity cancelled in the air: floaty jumps
@@ -252,7 +255,7 @@ const CONFIG = {
       gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, trac: 0.24, rear: 0.66,  peak: 9,   slide: 34 },
       dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, trac: 0.23, rear: 0.64, peak: 10,  slide: 35 },
       snow:   { maxG: 1.08, top: 0.92, drag: 0.05, trac: 0.18, rear: 0.62, peak: 10,  slide: 36 },
-      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  trac: 0.28, rear: 0.58, peak: 11,  slide: 32, bite: 0, spin: 0.9 },
+      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  trac: 0.28, rear: 0.64, peak: 11,  slide: 30, bite: 0, spin: 0.7 },
     },
   },
   // Car colours (art owns paint / stripe / skirt / number and `liveries`): paint/stripe/skirt/number = the default

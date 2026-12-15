@@ -419,7 +419,7 @@ class Car {
     const loose = smoothstep(clamp((speed - slideFrom) / (slideFull - slideFrom), 0, 1));
     // drift memory: a handbrake pull or a brake tap while steering (at speed) loosens the rear and lets the slide
     // grow bigger for this corner. It fades after drift.release s of neutral steering, on countersteer, or when the slide ends.
-    const brakeTap = inp.brake > 0.3 && !(this.prevBrakeKey > 0.3) && Math.abs(this.steerIn) > 0.5;
+    const brakeTap = inp.brake > 0.3 && !(this.prevBrakeKey > 0.3) && Math.abs(this.steerIn) > 0.5 && Math.abs(beta) < D.tapMaxDeg * D2R;   // not in a slide that is already big
     this.prevBrakeKey = inp.brake;
     if (nC >= 2 && speed > D.minSpeed && Math.abs(this.steerIn) > 0.35 && (inp.handbrake || brakeTap)) { this.driftBoost = 1; this.driftNeutral = 0; this.driftSide = Math.sign(sc); }
     this.kickS = inp.handbrake || brakeTap ? 0 : this.kickS + dt;      // time since the last handbrake pull or brake tap
@@ -427,7 +427,7 @@ class Car {
       this.driftNeutral = Math.abs(this.steerIn) < 0.15 || sc * this.driftSide < -0.3 ? this.driftNeutral + dt : 0;
       if (this.driftNeutral > D.release || speed < D.minSpeed - 3 || (!inp.handbrake && Math.abs(beta) < D.off * D2R && this.betaRate * beta <= 0)) this.driftBoost = Math.max(0, this.driftBoost - dt * 4);
     }
-    const boost = this.driftBoost;
+    const boost = this.driftBoost * (inp.brake > 0.3 ? 0 : 1);   // a deliberate drift works once the brake is off (braking already loads the rear up)
     // a car's own slideCatch calms slides from steering alone; a deliberate drift (handbrake pull or brake tap) swings like the others
     const catchNow = slideCatch + (A.slideCatch - slideCatch) * boost;
     // a car's slideBite (CONFIG.cars) comes in once a key has been held biteAfter s (over biteRamp s), or at once in a deliberate drift.
@@ -452,7 +452,10 @@ class Car {
     else aDrive = -throttle * A.accel * 0.6 * Math.max(0, 1 - Math.max(0, -vF) / A.reverseTop);
     // engine braking off the gas: stronger at high revs (in a lower gear)
     const aLift = this.gear > 0 && throttle === 0 && vF > 3 ? A.liftDecel * clamp(this.rpm / 4500, 0.5, 1.5) : 0;
-    const holdFull = Math.min(Math.max(4 * D2R, A.slideHold * SS.slide * D2R * CAR.drift) + D.holdExtra * D2R * CAR.drift * boost, (A.guard.from - 6) * D2R);
+    // fast corners hold a smaller drift (fastHold): the full angle up to fastHold.from m/s, fastHold.share of it from fastHold.to m/s,
+    // so fast S-bends can swing from one side to the other in time
+    const fastK = 1 - (1 - A.fastHold.share) * smoothstep(clamp((speed - A.fastHold.from) / (A.fastHold.to - A.fastHold.from), 0, 1));
+    const holdFull = fastK * Math.min(Math.max(4 * D2R, A.slideHold * SS.slide * D2R * CAR.drift) + D.holdExtra * D2R * CAR.drift * boost, (A.guard.from - 6) * D2R);
     // part steering (phone tilt): the slide settles at that share of the full hold angle, so a small tilt is a small slide.
     // Keys are always 0 or full, so this never changes keyboard driving.
     const part = Math.abs(inp.steer) > 0 && Math.abs(inp.steer) < 1 ? Math.abs(inp.steer) : 1;
@@ -480,7 +483,7 @@ class Car {
     // the spinning tyres keep their side grip, so a countersteer or letting go always straightens the car, full gas or not (rule 1)
     const withKey = Math.sign(sc) * (beta + clamp(this.betaRate, -3, 3) * catchNow) / D2R;
     const spinGate = clamp(Math.abs(this.steerIn) / 0.5, 0, 1) * clamp((withKey + WS.gateDeg) / (2 * WS.gateDeg), 0, 1);
-    const circle = Math.sqrt(Math.max(0.04, 1 - (used / Math.max(capR, 1)) ** 2)) * (1 - WS.side * Math.max(wSpin, boost) * powerFade * spinGate);   // a deliberate kick (drift memory) counts as full wheelspin while it lasts
+    const circle = Math.sqrt(Math.max(0.04, 1 - (used / Math.max(capR, 1)) ** 2)) * (1 - WS.side * Math.max(wSpin, boost * gasCap) * powerFade * spinGate);   // a deliberate kick (drift memory) counts as full wheelspin once the gas is back on
     // the rear's own side grip (which holds the tail) shrinks with the drive and the wheelspin: the tail swings out. Part of what they
     // take stays in the carried grip below (powerCarry), so in a power slide the tyres still pull the car round towards the nose
     capR *= circle; capRfull *= circle + (1 - circle) * A.powerCarry * loose;
