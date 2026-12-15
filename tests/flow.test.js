@@ -1,6 +1,7 @@
 // Full-game flow: clicks through the game the way a player does and checks that every screen leads to the next one.
 // menu -> stage + car -> countdown -> driving -> finish screen -> replay -> menu; championship stage 1 -> stage 2 with standings;
-// pause / resume / restart / quit; rescue (off the road, flipped, fell); the practice Test Track; no console errors anywhere.
+// pause / resume / restart / quit; rescue (off the road, flipped, fell); the practice Test Track; Marathon (leg 1 -> fork -> leg 2 -> quit);
+// no console errors anywhere.
 // Runs small (640x360) at Low graphics so that slow test machines still get through the real-time countdown.
 // Real clicks and real key presses are used for everything a player does. The probe (tests/lib/probe.js, `flow`) is used only to
 // read the game's state and to drive the long stretch of a stage quickly with the autopilot.
@@ -190,6 +191,63 @@ module.exports = async function flowTest({ browser, base, shot: realShot }) {
     add('Test Track: back to the menu', i.state === 'menu', `state ${i.state}`);
     const errs = g.errors(); await g.ctx.close();
     add('no console errors (Test Track)', errs.length === 0, errs.slice(0, 4).join(' | ') || '0 errors');
+  });
+  await section('marathon', async () => {
+    // Marathon (src/core/marathon.js): SS1, the finish adds time, the run-out forks, the player's keys pick the road, the next stage comes in
+    // under the dust with the car rolling and the clock running, then quit. A test shortcut jumps to just before the finish of leg 1.
+    const g = await fresh(), page = g.page;
+    await page.click('#maraBtn');
+    add('Marathon: the Marathon button starts SS1 with a countdown', await stateIs(page, 'countdown', 60000), 'countdown');
+    let i = await info(page);
+    const legLbl = await page.textContent('.poslbl'), totLbl = await page.textContent('.stime .lbl');
+    add('Marathon: leg 1 is SS1, the HUD shows the leg and the total time', i.stageIdx === 0 && i.mara && i.mara.leg === 1 && i.marathonBuild && /LEG/.test(legLbl) && /TOTAL/.test(totLbl),
+      `stage ${i.stageIdx}, leg ${i.mara && i.mara.leg}, Marathon build ${i.marathonBuild}, HUD "${legLbl}" / "${totLbl}"`);
+    await stateIs(page, 'running', 60000);
+    await page.evaluate(() => window.__probe.flow.toNearFinish(60));
+    const before = await info(page);
+    const ph = await page.evaluate(() => window.__probe.flow.maraDrive(-110));
+    i = await info(page);
+    const gained = i.timeLeft - (before.timeLeft - (i.raceTime - before.raceTime));
+    add('Marathon: the finish of leg 1 adds time and the road goes on towards a fork', ph === 'runout' && i.mara && i.mara.phase === 'runout' && i.mara.legTimes.length === 1 && gained > 20,
+      `phase ${ph}, leg times ${JSON.stringify(i.mara && i.mara.legTimes.map(t => +t.toFixed(1)))}, clock +${gained.toFixed(1)} s`);
+    await until(page, () => !document.getElementById('forkCall').hidden, null, 'fork call', 30000);
+    const L = await page.innerText('#fkL'), R = await page.innerText('#fkR');
+    add('Marathon: the fork call names both roads (left SS2 Vulture Ledge, right SS4 Thornwick Keep)', /SS2/.test(L) && /Vulture Ledge/i.test(L) && /SS4/.test(R) && /Thornwick Keep/i.test(R),
+      `left "${L.replace(/\s+/g, ' ').trim()}", right "${R.replace(/\s+/g, ' ').trim()}"`);
+    await page.evaluate(() => window.__probe.flow.maraDrive(-8));
+    await shot(page, 'flow-marathon-fork.png');
+    // the player's own keys: gas, and a tap of left before the split
+    await page.keyboard.down('KeyW');
+    await page.keyboard.down('KeyA'); await page.waitForTimeout(600); await page.keyboard.up('KeyA');
+    const locked = await until(page, () => { const m = window.__probe.flow.info().mara; return !!m && m.phase !== 'runout'; }, null, 'road picked', 60000);
+    i = await info(page);
+    add('Marathon: steering left at the split picks the left road (SS2)', locked && i.mara && i.mara.next === 1,
+      `phase ${i.mara && i.mara.phase}, next stage ${i.mara && i.mara.next}, ${i.mara ? i.mara.lat.toFixed(1) : '?'} m right of the centre line at the split`);
+    const swapped = await until(page, () => { const m = window.__probe.flow.info().mara; return !!m && (m.phase === 'swap' || m.leg === 2); }, null, 'swap', 60000);
+    const veil = await page.evaluate(() => document.getElementById('maraVeil').classList.contains('on'));
+    await shot(page, 'flow-marathon-veil.png');
+    add('Marathon: the dust covers the screen while the next stage comes in', swapped && veil, `swap ${swapped}, cover on ${veil}`);
+    const arrived = await until(page, () => { const f = window.__probe.flow.info(); return !!f.mara && f.mara.leg === 2 && f.mara.phase === 'stage' && f.mara.veilHold === 0 && !f.loading; }, null, 'leg 2', 90000);
+    const a1 = await info(page);
+    await until(page, t => window.__probe.flow.info().raceTime > t + 0.5, a1.raceTime, 'clock moves', 60000);
+    const a2 = await info(page);
+    await page.keyboard.up('KeyW');
+    await shot(page, 'flow-marathon-leg2.png');
+    add('Marathon: leg 2 is SS2, the car arrives rolling and the clock runs on (no countdown, no loading screen)',
+      arrived && a1.stageIdx === 1 && a1.state === 'running' && a1.kmh > 40 && a1.countdown < 0 && a2.state === 'running' && a2.raceTime > a1.raceTime + 0.4 && a2.timeLeft < a1.timeLeft && await hidden(page, 'menu'),
+      `stage ${a1.stageIdx}, ${a1.kmh.toFixed(0)} km/h at ${a1.s.toFixed(0)} m, race time ${a1.raceTime.toFixed(1)} -> ${a2.raceTime.toFixed(1)} s, time left ${a1.timeLeft.toFixed(1)} -> ${a2.timeLeft.toFixed(1)} s`);
+    // pause menu: restart the Marathon or quit to the menu
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    const rs = await page.textContent('#restartBtn'), qt = await page.textContent('#quitBtn');
+    add('Marathon: the pause menu offers Restart Marathon and Quit to menu', /Restart Marathon/.test(rs) && /Quit to menu/.test(qt), `"${rs.trim()}", "${qt.trim()}"`);
+    await page.click('#quitBtn');
+    await until(page, () => { const f = window.__probe.flow.info(); return f.state === 'menu' && !f.loading && !f.marathonBuild; }, null, 'menu', 60000);
+    i = await info(page);
+    const lbl2 = await page.textContent('.poslbl');
+    add('Marathon: quitting goes back to the menu, with the normal stage and HUD', i.state === 'menu' && i.mara === null && !i.marathonBuild && !/LEG/.test(lbl2),
+      `state ${i.state}, Marathon ${JSON.stringify(i.mara)}, Marathon build ${i.marathonBuild}, HUD "${lbl2}"`);
+    const errs = g.errors(); await g.ctx.close();
+    add('no console errors (Marathon)', errs.length === 0, errs.slice(0, 4).join(' | ') || '0 errors');
   });
   return checks;
 };

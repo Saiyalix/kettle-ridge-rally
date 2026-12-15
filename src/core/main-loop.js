@@ -20,6 +20,7 @@
       countdown -= dt; if (countdown <= 0 && elMsg.textContent === 'GO') showMsg('', false);
     }
     if (!track) { requestAnimationFrame(frame); return; }
+    if (maraFrame(dt)) { requestAnimationFrame(frame); return; }    // Marathon: the next stage is being swapped in under the dust (core/marathon.js)
     let steps = 0;
     if (state === 'replay') { stepReplay(dt); updateViewPose(1); }
     else if (state === 'paused') { updateViewPose(1); }
