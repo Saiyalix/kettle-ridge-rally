@@ -90,17 +90,18 @@ const CONFIG = {
     selfAlign: 0.85,              // caster effect: with no input the wheels follow the slide this much, so throttle holds the drift angle
   },
 
-  // Arcade driving model, 90s arcade rally style (see Car.arcadeForces). Two axles, each with its own grip:
-  //  1. A held key asks the FRONT tyres for grip towards that side, measured from where the front axle is going.
-  //     With no key the front wheels follow the slide (automatic countersteer), so letting go straightens the car.
-  //  2. The REAR tyres can run out of grip before the fronts: then the tail swings out by itself and the car
-  //     rotates into a slide. How easily depends on the surface (rear grip, peak), the car, speed, throttle,
-  //     braking and weight transfer. The slide settles where front and rear balance, never in a spin.
-  //  3. The handbrake takes most of the rear grip away (tight turns, hairpins).
-  //  The tyres decide where the car goes: in a slide the lost rear grip still bends the path towards the nose (slideCarry,
-  //  powerCarry), and a slide costs a little speed (slideKeep), so drifting is never faster than gripping.
-  //  4. Spin guard: past guard.from degrees the car resists the slide growing, hard.
-  // Weight (body roll, dive, squat, bounce) is drawn from the real accelerations: see `body` below.
+  // Arcade driving model: "Sideways", the classic 90s arcade-rally drift (see Car.arcadeForces). Not a tyre simulation, two simple
+  // controllers the player drives through the keys:
+  //  1. THE LINE. A held key bends the car's path at the surface's grip (maxG × car grip × turnGrip): the car is pulled round the corner
+  //     as if on rails, whatever the nose is doing. Half tilt on a phone = half the turn.
+  //  2. THE ANGLE. On loose surfaces at speed the same key also asks for a drift angle (surface `drift` × car drift). The body swings
+  //     to it with a short delay (driftIn) and settles there, angled into the corner, steady. Full gas holds it, lifting tucks it in
+  //     (and tightens the line a little), a brake tap kicks it out a bit more, the handbrake throws it out for hairpins.
+  //  3. Letting go: the angle target is 0 and the body swings back in line in driftOut s, smoothly, no swing past straight
+  //     (automatic countersteer: the front wheels are drawn pointing where the car is going).
+  //  4. The car never spins: no target is ever past maxSlide °, and past guard.from ° a hard push brings it back.
+  //  A drift costs very little speed (driftScrub), so sliding round a loose corner is about as quick as gripping.
+  // Weight: a short lag as the line builds (turnLag) and as the drift builds and unwinds, plus the body lean below (drawn only).
   arcade: {
     accel: 9.5,                   // m/s² from a standstill
     topSpeed: 54,                 // m/s (≈195 km/h) on tarmac
@@ -115,48 +116,26 @@ const CONFIG = {
     steerReverse: 22,             // switching from left to right
     minRadius: 5.5,               // m: tightest turn at walking pace (wheel lock). Lower = tighter hairpins
     radiusGrow: 0.06,             // the lock limit eases a little with speed (m of radius per m/s)
-    steerFrom: 4,                 // m/s: below this a key is plain wheel angle (full lock for hairpins)...
-    steerFull: 12,                // m/s: ...above this a key asks the front tyres for grip (blend in between)
-    frontAim: 1.0,                // held key = front tyres at this × their peak slip angle. Higher = sharper turn-in, more rotation
-    slideHold: 1.15,              // × the surface's `slide` angle where a held key stops adding rotation (the slide settles there).
-                                  // Higher = bigger, longer slides from steering alone
-    partHold: 1.0,                // part steering (phone tilt): a held part key settles the slide at (share ^ partHold) × the full
-                                  // key's hold angle. 1 = in proportion; higher = small tilts slide even less. Keys are always full
-    // The gas steers a held slide (owner 2026-11-12: "control the drift based on how much gas I give"). It moves the angle where a held
-    // key stops adding rotation, × the car's gasDrift (CONFIG.cars), fading in with speed like the rear's looseness; not on grass.
-    gasWide: 0.3,                 // full gas: that angle × (1 + gasWide), never past guard.from − 6. Higher = full gas swings the tail out further
-    gasTuck: 0.3,                 // gas off: that angle × (1 − gasTuck), so the nose tucks in. Higher = lifting tucks in more; 0 = lifting does nothing
-    gasLow: 0.3,                  // share of gas below which lifting starts to tuck in (fully at no gas)...
-    gasHigh: 0.7,                 // ...and above which the slide starts to widen (fully at full gas). In between the angle stays as it is
-    gasLag: 0.1,                  // s: how smoothly a gas change reaches the drift. Higher = calmer but slower to answer the pedal
-    gasKick: 0.4,                 // s after a handbrake pull or brake tap before lifting tucks in and overHold works (they would fight the swing)
-    overHold: 0.3,                // past the hold angle the front tyres stop pulling the nose further in (fully once the key asks for this much
-                                  // countersteer, × the grip angle). Lower = big slides and lifts in a big slide stop growing sooner
-    slideCatch: 0.18,             // s: a held key also eases off by how fast the slide is growing (looks this far ahead).
-                                  // Higher = the first swing-out is smaller and calmer; 0 = big pendulum swings
-    slideFrom: 7,                 // m/s (25 km/h): below this the rear grips like the front (no slides at a crawl)...
-    slideFull: 19,                // m/s (68 km/h): ...above this the surface's full rear looseness applies
-    slideCarry: 1.0,              // share of the rear grip lost to a loose surface that still bends your path towards the nose (at the
-                                  // centre, so the tail still swings out). Higher = slides corner as hard as gripping
-    slideKeep: 0.75,              // share of the speed a slide scrubs (tyres and carried grip) that you keep. Higher = a held slide loses
-                                  // less speed (1 = none, sliding gets faster than gripping); lower = drifting costs more speed
-    powerCarry: 0.9,              // share of the rear side grip that throttle takes (power slide) which still pulls the car round towards
-                                  // the nose (fades in with slideFrom/slideFull). Higher = on the gas in a drift the car goes where the
-                                  // nose points; 0 = throttle only swings the tail and the car runs wide
-    weightShift: 1.4,             // × the real load transfer between the axles. Higher = braking or lifting swings the tail more
-    powerSlide: 1.0,              // share of the rear drive force that eats rear grip. Higher = throttle pushes the tail out more
-    brakeRear: 0.35,              // share of braking done by the rear wheels
-    brakeSlide: 0.35,             // share of the rear braking force that eats rear grip. Higher = a brake tap mid-corner rotates more
-    rearDrive: 0.6,               // share of the engine force through the rear axle (× car rearDrive)
-    liftDecel: 0.7,               // m/s² engine braking off the throttle (also shifts weight forward: lift-off tuck-in)
-    handbrakeGrip: 0.28,          // rear grip left while the handbrake is held. Lower = the tail swings round faster
-    slideGrip: 0.78,              // share of grip a tyre keeps when sliding well past its peak. Higher = slides keep more bite (calmer)
-    falloff: { front: 0.45, rear: 0.9 }, // how fast grip drops past the tyre's peak (higher = snappier). Fronts hold on, rears let go
-    selfAlign: 1.0,               // with no key the front wheels point this much along the slide (1 = exactly: no force, the rear straightens the car)
-    catchDamp: 12,                // 1/s: as a slide swings back through straight, this brakes the swing. Higher = less swing-back after a catch
-    settle: 4,                    // 1/s: with no key, extra help bringing the car back in line (higher = quicker, less swing-back)
-    guard: { from: 42, range: 30, push: 9, damp: 7 }, // spin guard: from this angle (°), fully on `range` ° later; push = rad/s² back
-                                                       // towards the travel, damp = how hard it brakes the rotation. Higher = harder to spin
+    // --- the line
+    turnGrip: 1.0,                // × surface maxG × car grip: how hard a full key turns the car (in g). Higher = tighter line at speed
+    turnLag: 0.09,                // s: how long the line takes to build or let go. Higher = heavier, lazier car; 0 = instant go-kart
+    driftCorner: 0.05,            // while fully drifting the line may bend this much harder (share). Higher = drifting corners better
+    liftTurn: 0.08,               // gas off in a drift: the line bends this much tighter (share). "Lifting tightens it"
+    // --- the angle (degrees: surface `drift` × car drift, see surfaces and cars)
+    driftIn: 0.16,                // s: how quickly the tail swings out to the drift angle. Lower = snappier flick, higher = lazier
+    driftOut: 0.2,                // s: how quickly it comes back in line when the key is let go or the angle shrinks
+    yawGain: 18,                  // 1/s: how firmly the body follows (higher = tighter, less float; ~4 / driftIn for no overswing)
+    yawAccMax: 10,                // rad/s²: most rotation the drift may ask for. Lower = more weight when swinging in and out
+    partCurve: 1.3,               // phone part tilt: drift angle × (share ^ partCurve). Higher = small tilts slide even less
+    liftTuck: 0.32,               // gas off: drift angle × (1 − liftTuck × car gasDrift). Higher = lifting tucks the nose in more
+    gasLag: 0.15,                 // s: how smoothly a gas change reaches the drift angle
+    brakeKick: 8,                 // ° added to the drift angle while braking with a key held (weight forward). Higher = a tap rotates more
+    kickFade: 0.5,                // s: after a brake tap or handbrake pull the extra angle fades over this
+    maxSlide: 46,                 // ° the drift angle target never goes past (without handbrake)
+    driftScrub: 0.10,             // × g × sin(slide): speed a drift costs (× car scrub). Higher = drifting costs more speed
+    liftDecel: 0.7,               // m/s² engine braking off the throttle
+    handbrake: { angle: 58, turn: 1.25, decel: 4 }, // handbrake held: drift angle target (°), line × turn (tighter), m/s² slowing
+    guard: { from: 52, push: 12 },  // spin guard: past this slide (°) a push (rad/s² per rad over) brings the nose back. Higher = harder to spin
     // Phones (src/handling/physics-step.js): tilt steering and auto gas. Keys never use these.
     phone: {
       tiltDead: 3,                // ° of tilt that does nothing (hand shake). Higher = calmer on straights, less fine control
@@ -173,11 +152,6 @@ const CONFIG = {
       minSpeed: 9,                // m/s (≈32 km/h): slower than this the car never counts as drifting
       on: 12,                     // ° of slide that counts as a drift (HUD, sound, replays, dust)...
       off: 7,                     // ...and the drift ends below this
-      handbrakeDecel: 4,          // m/s² while the handbrake is held
-      // drift memory (handbrake pull or brake tap while steering): for that slide the rear is looser and the slide may grow bigger
-      looser: 0.3,                // share of rear grip taken away while it lasts. Higher = tarmac drifts hold longer on the throttle
-      holdExtra: 14,              // ° added to where a held key settles the slide (× car drift). Higher = bigger deliberate drifts
-      release: 0.32,              // s of neutral steering (or countersteer) that ends it
     },
     airFloat: 0.22,               // share of gravity cancelled in the air: floaty jumps
     airLevel: 6,                  // how strongly the car levels itself in the air
@@ -185,25 +159,22 @@ const CONFIG = {
     gears: [0, 45, 80, 115, 150, 182], // km/h where each gear starts (6-speed automatic)
     // Visual weight: the body leans on its wheels from the real accelerations (drawn only; physics unaffected).
     body: {
-      roll: 0.005,                // rad per m/s² sideways: leaning out in corners and slides. Higher = more lean
+      roll: 0.006,                // rad per m/s² sideways: leaning out in corners and drifts. Higher = more lean
       pitch: 0.004,               // rad per m/s² along: nose dips under braking, squats under power
       heave: 0.004,               // m per m/s² up/down: squashes on landings and compressions
       maxRoll: 0.11, maxPitch: 0.08, maxHeave: 0.09,   // rad, rad, m: caps
-      freq: 1.7,                  // Hz: how quickly the body follows. Lower = softer, lazier body
-      damping: 0.42,              // 1 = no bounce; lower = it settles with a visible bounce or two
+      freq: 1.8,                  // Hz: how quickly the body follows. Lower = softer, lazier body
+      damping: 0.5,               // 1 = no bounce; lower = it settles with a visible bounce or two
     },
-    // per surface: maxG = front grip in g (the cornering limit; the test bot and rivals pick speeds from it),
-    // top = top speed share, drag = rolling drag,
-    // rear = rear grip vs front (lower = the tail lets go more easily; below 1 a held key slides the car),
-    // peak = slip angle of most grip (°; higher = softer, more progressive),
-    // slide = angle (° × slideHold × car drift) where a held key stops adding rotation; a held slide settles at about 0.6× that
-    // bite = share of a car's slideBite that works here (default 1; only the Nightjar has one). 0 on grass: no deep drifts off the road
+    // per surface: maxG = grip in g (the cornering limit; the test bot and rivals pick speeds from it), top = top speed share,
+    // drag = rolling drag, drift = drift angle (°) a held key asks for at speed (× car drift; 0 = grips),
+    // driftFrom / driftFull = speeds (m/s) between which that angle fades in (no drifts at a crawl; tarmac only slides when fast)
     surfaces: {
-      tarmac: { maxG: 1.6,  top: 1.0,  drag: 0.02, rear: 1.04, peak: 6.5, slide: 16 },
-      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, rear: 0.6,  peak: 9,   slide: 30 },
-      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, rear: 0.58, peak: 10,  slide: 32 },
-      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, rear: 0.56, peak: 10,  slide: 34 },
-      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  rear: 0.7,  peak: 11,  slide: 28, bite: 0, gas: 0 },
+      tarmac: { maxG: 1.6,  top: 1.0,  drag: 0.02, drift: 5,  driftFrom: 20, driftFull: 36 },
+      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, drift: 27, driftFrom: 8,  driftFull: 16 },
+      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, drift: 29, driftFrom: 8,  driftFull: 16 },
+      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, drift: 31, driftFrom: 7,  driftFull: 14 },
+      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  drift: 32, driftFrom: 7,  driftFull: 14 },
     },
   },
   // Car colours (art owns paint / stripe / skirt / number and `liveries`): paint/stripe/skirt/number = the default
@@ -211,9 +182,11 @@ const CONFIG = {
   //   base = body, a / b = accents, c = dark trim, wheel = rim colour, numBg / numFg = number panel, plate = invented plate text,
   //   design = which painter function, pod = rally light bar on the nose, wing = wing / roof spoiler colour.
   cars: [
-    // gasDrift (any car, default 1): × gasWide and gasTuck, how much the gas steers this car's drift. The Kestrel's grip already holds it
-    // in on the gas (its weight goes to the rear), so at 1 it still reacts the least; Strada 0.6 sits in the middle; Nightjar 1.2 the most
-    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.85, turn: 1.0, rear: 1.0, rearDrive: 0.85, gasDrift: 1.0,
+    // Driving stats (handling): accel, top = × CONFIG.arcade accel / topSpeed; grip = × surface maxG (how hard it corners);
+    // drift = × surface drift angle (how far sideways a held key puts it); turn = how quickly it rotates (lower yaw inertia);
+    // gasDrift = × liftTuck (how much lifting tucks this car's drift in); scrub = × driftScrub (how much speed a drift costs).
+    // Optional: driftIn / driftOut = its own CONFIG.arcade values (s), tarmacDrift = its own tarmac drift angle (°).
+    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.8, turn: 1.0, gasDrift: 1.0, scrub: 1.0,
       paint: 0xf4f6f8, stripe: 0xffc928, skirt: 0x1f4fa3, number: '7',
       liveries: [
         { id: 'ridgeline', name: 'Ridgeline',   design: 'ridgeline', base: 0xf4f6f8, a: 0xffc928, b: 0x1f4fa3, c: 0x14213f, wheel: 0xd9dde2, numBg: 0xffc928, numFg: 0x101820, plate: 'KR 07-GT', wing: 0x14213f, spons: ['ROTOR OIL', 'NORTHGATE', 'BRINDLE'] },
@@ -221,7 +194,7 @@ const CONFIG = {
         { id: 'magma',     name: 'Magma',       design: 'magma',     base: 0x17181c, a: 0xff4a12, b: 0xffb81c, c: 0x2a1208, wheel: 0xff4a12, numBg: 0xffb81c, numFg: 0x17181c, plate: 'MG 66-HT', pod: true, wing: 0xff4a12, spons: ['TAMARACK', 'NORTHGATE', 'ROTOR OIL'], number: '66' },
         { id: 'mint',      name: 'Alpine Mint', design: 'mint',      base: 0x35d6a4, a: 0x3a1a6b, b: 0xf4f6f8, c: 0x1a0d36, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x3a1a6b, plate: 'AM 12-IN', wing: 0x3a1a6b, spons: ['BRINDLE BANK', 'HALCYON', 'PIKE RACING'], number: '12' },
       ] },
-    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 1.05, turn: 1.12, rear: 0.95, rearDrive: 1.15, gasDrift: 0.6,
+    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 1.0, turn: 1.12, gasDrift: 1.0, scrub: 1.0,
       paint: 0xd8342c, stripe: 0xf4f6f8, skirt: 0x1b1d20, number: '4',
       liveries: [
         { id: 'signal',  name: 'Signal Red',   design: 'signal', base: 0xd8342c, a: 0xf4f6f8, b: 0x1b1d20, c: 0x1b1d20, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x1b1d20, plate: 'SR 04-HF', wing: 0x1b1d20, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'BRINDLE'] },
@@ -229,18 +202,10 @@ const CONFIG = {
         { id: 'violet',  name: 'Violet Storm', design: 'violet', base: 0x6a2bd6, a: 0x19e0e0, b: 0xf4f6f8, c: 0x1b0d3d, wheel: 0x19e0e0, numBg: 0xf4f6f8, numFg: 0x4a1aa8, plate: 'VS 23-ZZ', wing: 0x19e0e0, spons: ['PIKE RACING', 'ROTOR OIL', 'AUROC'], number: '23' },
         { id: 'arctic',  name: 'Silver Shard', design: 'arctic', base: 0xc9ced6, a: 0x0f6b5e, b: 0xff3d8a, c: 0x0f6b5e, wheel: 0xff3d8a, numBg: 0xff3d8a, numFg: 0xf4f6f8, plate: 'SS 19-IC', wing: 0x0f6b5e, spons: ['NORTHGATE', 'KETTLE CO-OP', 'HALCYON'], number: '19' },
       ] },
-    // Third car (owner 2026-11-12: "slidey, distinctly different, built for long drifts"). Handling: docs/decisions.md, 2026-11-12.
-    // Own body + 4 liveries by art; stats are handling's.
-    // Besides the usual stats it sets its own handling fields (a car without them drives exactly as CONFIG.arcade says):
-    //   slideBite   once a steering key has been held biteAfter s (fully biteRamp s later) the fronts keep full bite until the slide is
-    //               within 1/slideBite of the hold angle, so a held drift settles deeper and steadier. 1 = like the other cars; higher =
-    //               deeper. A handbrake pull or brake tap brings it in at once; off on grass (CONFIG.arcade.surfaces.grass.bite).
-    //               Quick taps and corrections never get it, so the car stays tidy when you are just placing it.
-    //   slideCatch  its own CONFIG.arcade.slideCatch for slides from steering alone (higher = calmer swing-out, steadier drift)
-    //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; still slower than a clean line, rule 5)
-    //   slideFrom / slideFull   its own speeds (m/s) where the rear's looseness fades in (here: fully loose from 54 km/h)
-    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.04, turn: 1.05, rear: 0.85, rearDrive: 1.15,
-      slideBite: 4, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 8, slideFull: 15, gasDrift: 1.2,
+    // Third car, the drift car (owner 2026-11-12: "slidey, distinctly different, built for long drifts"). Own body + liveries by art.
+    // Biggest angles, slides on fast tarmac too, swings a little lazier, and a drift costs it half the speed it costs the others.
+    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.22, turn: 1.05, gasDrift: 1.1, scrub: 0.5,
+      driftIn: 0.2, driftOut: 0.24, tarmacDrift: 14,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
         { id: 'nj-dusk',  name: 'Dusk',      design: 'dusk',    base: 0x14161c, a: 0xff8a1e, b: 0xf4f6f8, c: 0x14161c, wheel: 0xff8a1e, numBg: 0xff8a1e, numFg: 0x14161c, plate: 'NJ 09-KR', wing: 0xff8a1e, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'HALCYON'], number: '9' },
