@@ -730,7 +730,7 @@ const CONFIG = {
     slideCatch: 0.18,             // s: a held key also eases off by how fast the slide is growing (looks this far ahead).
                                   // Higher = the first swing-out is smaller and calmer; 0 = big pendulum swings
     slideFrom: 7,                 // m/s (25 km/h): below this the rear grips like the front (no slides at a crawl)...
-    slideFull: 19,                // m/s (68 km/h): ...above this the surface's full rear looseness applies
+    slideFull: 16,                // m/s (68 km/h): ...above this the surface's full rear looseness applies
     slideCarry: 1.0,              // share of the rear grip lost to a loose surface that still bends your path towards the nose (at the
                                   // centre, so the tail still swings out). Higher = slides corner as hard as gripping
     slideKeep: 0.75,              // share of the speed a slide scrubs (tyres and carried grip) that you keep. Higher = a held slide loses
@@ -751,8 +751,11 @@ const CONFIG = {
       liftWide: 1.5,              // a lift or brake (weight on the nose) widens the drift by this × the share of weight thrown forward
       keyLead: 0.4,               // share of the drift's direction and depth that comes straight from the held steering (the rest from the lean).
                                   // Higher = snappier, the key throws the tail at once; lower = the weight has to swing across first (heavier)
+      noseDrive: 0.3,             // share of the engine's push along the nose in a drift (the rest along the travel). Higher = the gas
+                                  // tightens the line in a drift more (the car goes where it points); 0 = the gas only adds speed
+      driftCost: 1.0,             // how much speed a held drift costs (× grip used × sin of the angle × (1 − slideKeep)). 0 = free
       tapExtra: 6,                // ° a brake tap or handbrake pull while steering adds to the drift for that corner (× car drift)
-      hbAngle: 50,                // ° the handbrake swings the tail to while it is held (with steering)
+      hbAngle: 58,                // ° the handbrake swings the tail to while it is held (with steering)
       maxAngle: 40,               // ° the weight never asks for more than this (the spin guard is past it)
       height: 0.55,               // m, centre of mass height. Higher = more load moves for the same gas / brake / cornering
       long: 0.7,                  // × the real front/back transfer. Higher = gas holds the rear harder, lifts and brake taps swing the tail more
@@ -766,8 +769,8 @@ const CONFIG = {
       rearMin: 0.35,              // the rear never gets lighter than this share of its normal load
       holdMin: 0.35,              // share of the full drift angle a held key gets before any weight leans sideways (a quick press on a straight)...
       leanFull: 0.8,              // ...and the full angle once the sideways lean reaches this × the surface's grip (g). Lower = drifts deepen sooner
-      hiFrom: 24, hiTo: 40,       // m/s (86 / 144 km/h): from hiFrom the drift angle shrinks, down to hiKeep × at hiTo. The car is planted at speed
-      hiKeep: 0.55,               // lower = fast sweepers are taken nearer straight (steadier at speed); 1 = as deep as slow corners
+      hiFrom: 28, hiTo: 44,       // m/s (86 / 144 km/h): from hiFrom the drift angle shrinks, down to hiKeep × at hiTo. The car is planted at speed
+      hiKeep: 0.6,                // lower = fast sweepers are taken nearer straight (steadier at speed); 1 = as deep as slow corners
       fadeFrom: 0.4,              // × the held-key settle angle: from this slide on, an unloaded rear starts getting its grip back...
       fadeTo: 0.9,                // ...and has it all back here, so the weight starts drifts but never swings them into a spin
     },
@@ -827,10 +830,10 @@ const CONFIG = {
     // bite = share of a car's slideBite that works here (default 1; only the Nightjar has one). 0 on grass: no deep drifts off the road
     surfaces: {
       tarmac: { maxG: 1.6,  top: 1.0,  drag: 0.02, rear: 1.04, peak: 6.5, slide: 3 },
-      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, rear: 0.6,  peak: 9,   slide: 26 },
-      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, rear: 0.58, peak: 10,  slide: 28 },
-      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, rear: 0.56, peak: 10,  slide: 30 },
-      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  rear: 0.7,  peak: 11,  slide: 30, bite: 0, gas: 0 },
+      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, rear: 0.6,  peak: 9,   slide: 30 },
+      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, rear: 0.58, peak: 10,  slide: 32 },
+      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, rear: 0.56, peak: 10,  slide: 33 },
+      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  rear: 0.7,  peak: 11,  slide: 40, bite: 0, gas: 0 },
     },
   },
   // Car colours (art owns paint / stripe / skirt / number and `liveries`): paint/stripe/skirt/number = the default
@@ -840,7 +843,7 @@ const CONFIG = {
   cars: [
     // gasDrift (any car, default 1): × gasWide and gasTuck, how much the gas steers this car's drift. The Kestrel's grip already holds it
     // in on the gas (its weight goes to the rear), so at 1 it still reacts the least; Strada 0.6 sits in the middle; Nightjar 1.2 the most
-    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.85, turn: 1.0, rear: 1.0, rearDrive: 0.85, gasDrift: 1.0,
+    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.95, turn: 1.0, rear: 1.0, rearDrive: 0.85, gasDrift: 1.0,
       paint: 0xf4f6f8, stripe: 0xffc928, skirt: 0x1f4fa3, number: '7',
       liveries: [
         { id: 'ridgeline', name: 'Ridgeline',   design: 'ridgeline', base: 0xf4f6f8, a: 0xffc928, b: 0x1f4fa3, c: 0x14213f, wheel: 0xd9dde2, numBg: 0xffc928, numFg: 0x101820, plate: 'KR 07-GT', wing: 0x14213f, spons: ['ROTOR OIL', 'NORTHGATE', 'BRINDLE'] },
@@ -866,7 +869,7 @@ const CONFIG = {
     //   slideCatch  its own CONFIG.arcade.slideCatch for slides from steering alone (higher = calmer swing-out, steadier drift)
     //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; still slower than a clean line, rule 5)
     //   slideFrom / slideFull   its own speeds (m/s) where the rear's looseness fades in (here: fully loose from 54 km/h)
-    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.15, turn: 1.05, rear: 0.85, rearDrive: 1.15, tarmacSlide: 9,
+    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.2, turn: 1.05, rear: 0.85, rearDrive: 1.15, tarmacSlide: 9,
       slideBite: 3, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 9, slideFull: 18, gasDrift: 1.2,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
@@ -2359,7 +2362,9 @@ class Car {
       const f = x < 1 ? x * (2 - x) : A.slideGrip + (1 - A.slideGrip) * Math.exp(-(x - 1) * fall);
       return -Math.sign(alpha) * f;
     };
-    const alphaF = travF - delta, alphaR = travR;
+    // attitude mode: the rear tyres grip relative to the drift (its angle is the weight's, not a loss of grip), so the car's line is
+    // set by the steering like a gripping car and the drift never drags it wide or swaps it round
+    const alphaF = travF - delta, alphaR = att ? travR + beta * (vF > 0 ? clamp((speed - 1.5) / 3, 0, 1) : 0) : travR;
     let Ff = capF * tyre(alphaF, peakF, A.falloff.front), Fr = capR * tyre(alphaR, peakR, A.falloff.rear);
     // past the hold angle the key asks the fronts to countersteer (aim < 0). Where the wheels' lock can't reach that (a big slide, or
     // weight thrown forward by a lift), they at least stop pulling the nose further in (fully by aim = -overHold). Not right after a
@@ -2377,6 +2382,13 @@ class Car {
     Ff = clamp(Ff, -mEf * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5, mEf * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5);
     Fr = clamp(Fr, -mEr * vx * Math.abs(Math.tan(alphaR)) / dt * 0.5, mEr * vx * Math.abs(Math.tan(alphaR)) / dt * 0.5);
     const wv = vF > 0 ? clamp((speed - 1.5) / 3, 0, 1) : 0;            // 0 = walking pace / reversing: plain wheel steering
+    if (att) {
+      // attitude mode: the whole car's side grip answers the key (front and rear together, as a gripping car corners), so the line is
+      // the steering's and the drift angle never drags the car wide or tightens it by itself
+      const capP = capF + (inp.handbrake ? capR : capRfull);
+      Ff = clamp(capP * tyre(alphaF, peakF, A.falloff.front), -m * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5, m * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5);
+      Fr = 0; Fc = 0;
+    }
     Ff *= wv; Fr *= wv; Fc *= wv;
     this.aLat = (Ff + Fr + Fc) * ground / m;                           // sideways acceleration (left +): leans the weight next step
 
@@ -2398,7 +2410,7 @@ class Car {
     let dirS = Math.sign(lean);
     if (inp.handbrake && sc !== 0 && speed > D.minSpeed) { theta = Math.max(theta, WT.hbAngle * D2R); dirS = Math.sign(sc); }
     else if (boost > 0.5 && this.driftSide) dirS = this.driftSide;
-    const betaStar = dirS * Math.min(theta, WT.maxAngle * D2R);
+    const betaStar = dirS * Math.min(theta, (inp.handbrake ? Math.max(WT.maxAngle, WT.hbAngle) : WT.maxAngle) * D2R);
     this.dbg.betaStar = betaStar;
     this.dbg.gripUse = Math.max(Math.abs(Ff) / Math.max(capF, 1), Math.abs(Fr) / Math.max(capR, 1));
     this.dbg.traction = capR / Math.max(1, muR * Nr0 * lr);
@@ -2420,7 +2432,7 @@ class Car {
       // catch: as a slide swings back through straight, brake the swing (strongest near 0°) so it doesn't pendulum
       if (rel * beta < 0 || Math.abs(beta) < 3 * D2R) yawAcc += -A.catchDamp * rel * (1 - clamp(Math.abs(beta) / (20 * D2R), 0, 1)) * wv;
     }
-    if (wv > 0 && nC) {
+    if (wv > 0 && nC && !(att && inp.handbrake)) {   // (the handbrake may swing the tail past the guard on purpose)
       const over = clamp((Math.abs(beta) - A.guard.from * D2R) / (A.guard.range * D2R), 0, 1);
       if (over > 0) {
         yawAcc += -Math.sign(beta) * A.guard.push * over;
@@ -2441,11 +2453,19 @@ class Car {
     const drifting = this.drift;
 
     if (ground > 0.05) {
+      if (att) {
+        // attitude mode: the tyres' side grip bends the path square to the travel, at the centre (it rolls the body, the yaw is the
+        // weight's, above). Holding a drift costs a little speed: driftCost × grip used × sin(slide angle), less slideKeep
+        const Fy = (Ff + Fr + Fc) * ground;
+        _aP.copy(this.pos).addScaledVector(up, -0.35);
+        _aF.copy(left).multiplyScalar(Fy * Math.sign(lG.dot(left) || 1));
+        _aF.addScaledVector(travel, -Math.abs(Fy * Math.sin(beta)) * WT.driftCost * (1 - slideKeep));
+        this.addForceAt(_aF, _aP);
+      } else {
       // tyre side forces at each axle, at road level: they turn the car, bend its path and roll the body
-      // (attitude mode: both at the centre, so they bend the path and roll the body; the yaw comes from the weight, above)
-      _aP.copy(this.pos).addScaledVector(fwd, att ? 0 : a).addScaledVector(up, -0.35);
+      _aP.copy(this.pos).addScaledVector(fwd, a).addScaledVector(up, -0.35);
       _aF.copy(lG).multiplyScalar(Ff * ground); this.addForceAt(_aF, _aP);
-      _aP.copy(this.pos).addScaledVector(fwd, att ? 0 : -b).addScaledVector(up, -0.35);
+      _aP.copy(this.pos).addScaledVector(fwd, -b).addScaledVector(up, -0.35);
       _aF.copy(lG).multiplyScalar(Fr * ground); this.addForceAt(_aF, _aP);
       // the carried grip pushes square to the direction of travel, bending the path towards where the nose points. It is
       // tyre grip too, so in a slide it scrubs speed like the tyres do (as if it leaned across the car); slideKeep hands back part of it
@@ -2455,11 +2475,15 @@ class Car {
       _aF.copy(left).multiplyScalar(Fc * Math.sign(lG.dot(left) || 1) * ground);
       _aF.addScaledVector(travel, (Math.max(0, -scrub) * slideKeep - scrubC * (1 - slideKeep)) * ground);
       this.addForceAt(_aF, _aP);
-      // engine along the nose (front and rear axle), so in a slide throttle drives the car round
+      }
+      // engine along the nose (front and rear axle), so in a slide throttle drives the car round. Attitude mode: `noseDrive` share along the
+      // nose (the gas pulls the car a little towards where it points), the rest along the travel
+      const dDir = att ? _aV.copy(travel).multiplyScalar(1 - WT.noseDrive).addScaledVector(fG, WT.noseDrive) : fG;
+      if (att) { _aF.copy(dDir).multiplyScalar(m * aDrive * ground * wv); _aP.copy(this.pos).addScaledVector(up, -0.35); this.addForceAt(_aF, _aP); } else {
       _aF.copy(fG).multiplyScalar(m * aDrive * (1 - rearShare) * ground * wv);
       _aP.copy(this.pos).addScaledVector(fwd, a).addScaledVector(up, -0.35); this.addForceAt(_aF, _aP);
       _aF.copy(fG).multiplyScalar(m * aDrive * rearShare * ground * wv);
-      _aP.copy(this.pos).addScaledVector(fwd, -b).addScaledVector(up, -0.35); this.addForceAt(_aF, _aP);
+      _aP.copy(this.pos).addScaledVector(fwd, -b).addScaledVector(up, -0.35); this.addForceAt(_aF, _aP); }
       // brakes, engine braking, drag: along the direction of travel
       let ac = 0;
       const vAlong = this.vel.dot(travel);

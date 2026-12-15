@@ -137,7 +137,7 @@ const CONFIG = {
     slideCatch: 0.18,             // s: a held key also eases off by how fast the slide is growing (looks this far ahead).
                                   // Higher = the first swing-out is smaller and calmer; 0 = big pendulum swings
     slideFrom: 7,                 // m/s (25 km/h): below this the rear grips like the front (no slides at a crawl)...
-    slideFull: 19,                // m/s (68 km/h): ...above this the surface's full rear looseness applies
+    slideFull: 16,                // m/s (68 km/h): ...above this the surface's full rear looseness applies
     slideCarry: 1.0,              // share of the rear grip lost to a loose surface that still bends your path towards the nose (at the
                                   // centre, so the tail still swings out). Higher = slides corner as hard as gripping
     slideKeep: 0.75,              // share of the speed a slide scrubs (tyres and carried grip) that you keep. Higher = a held slide loses
@@ -158,8 +158,11 @@ const CONFIG = {
       liftWide: 1.5,              // a lift or brake (weight on the nose) widens the drift by this × the share of weight thrown forward
       keyLead: 0.4,               // share of the drift's direction and depth that comes straight from the held steering (the rest from the lean).
                                   // Higher = snappier, the key throws the tail at once; lower = the weight has to swing across first (heavier)
+      noseDrive: 0.3,             // share of the engine's push along the nose in a drift (the rest along the travel). Higher = the gas
+                                  // tightens the line in a drift more (the car goes where it points); 0 = the gas only adds speed
+      driftCost: 1.0,             // how much speed a held drift costs (× grip used × sin of the angle × (1 − slideKeep)). 0 = free
       tapExtra: 6,                // ° a brake tap or handbrake pull while steering adds to the drift for that corner (× car drift)
-      hbAngle: 50,                // ° the handbrake swings the tail to while it is held (with steering)
+      hbAngle: 58,                // ° the handbrake swings the tail to while it is held (with steering)
       maxAngle: 40,               // ° the weight never asks for more than this (the spin guard is past it)
       height: 0.55,               // m, centre of mass height. Higher = more load moves for the same gas / brake / cornering
       long: 0.7,                  // × the real front/back transfer. Higher = gas holds the rear harder, lifts and brake taps swing the tail more
@@ -173,8 +176,8 @@ const CONFIG = {
       rearMin: 0.35,              // the rear never gets lighter than this share of its normal load
       holdMin: 0.35,              // share of the full drift angle a held key gets before any weight leans sideways (a quick press on a straight)...
       leanFull: 0.8,              // ...and the full angle once the sideways lean reaches this × the surface's grip (g). Lower = drifts deepen sooner
-      hiFrom: 24, hiTo: 40,       // m/s (86 / 144 km/h): from hiFrom the drift angle shrinks, down to hiKeep × at hiTo. The car is planted at speed
-      hiKeep: 0.55,               // lower = fast sweepers are taken nearer straight (steadier at speed); 1 = as deep as slow corners
+      hiFrom: 28, hiTo: 44,       // m/s (86 / 144 km/h): from hiFrom the drift angle shrinks, down to hiKeep × at hiTo. The car is planted at speed
+      hiKeep: 0.6,                // lower = fast sweepers are taken nearer straight (steadier at speed); 1 = as deep as slow corners
       fadeFrom: 0.4,              // × the held-key settle angle: from this slide on, an unloaded rear starts getting its grip back...
       fadeTo: 0.9,                // ...and has it all back here, so the weight starts drifts but never swings them into a spin
     },
@@ -234,10 +237,10 @@ const CONFIG = {
     // bite = share of a car's slideBite that works here (default 1; only the Nightjar has one). 0 on grass: no deep drifts off the road
     surfaces: {
       tarmac: { maxG: 1.6,  top: 1.0,  drag: 0.02, rear: 1.04, peak: 6.5, slide: 3 },
-      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, rear: 0.6,  peak: 9,   slide: 26 },
-      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, rear: 0.58, peak: 10,  slide: 28 },
-      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, rear: 0.56, peak: 10,  slide: 30 },
-      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  rear: 0.7,  peak: 11,  slide: 30, bite: 0, gas: 0 },
+      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, rear: 0.6,  peak: 9,   slide: 30 },
+      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, rear: 0.58, peak: 10,  slide: 32 },
+      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, rear: 0.56, peak: 10,  slide: 33 },
+      grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  rear: 0.7,  peak: 11,  slide: 40, bite: 0, gas: 0 },
     },
   },
   // Car colours (art owns paint / stripe / skirt / number and `liveries`): paint/stripe/skirt/number = the default
@@ -247,7 +250,7 @@ const CONFIG = {
   cars: [
     // gasDrift (any car, default 1): × gasWide and gasTuck, how much the gas steers this car's drift. The Kestrel's grip already holds it
     // in on the gas (its weight goes to the rear), so at 1 it still reacts the least; Strada 0.6 sits in the middle; Nightjar 1.2 the most
-    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.85, turn: 1.0, rear: 1.0, rearDrive: 0.85, gasDrift: 1.0,
+    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.95, turn: 1.0, rear: 1.0, rearDrive: 0.85, gasDrift: 1.0,
       paint: 0xf4f6f8, stripe: 0xffc928, skirt: 0x1f4fa3, number: '7',
       liveries: [
         { id: 'ridgeline', name: 'Ridgeline',   design: 'ridgeline', base: 0xf4f6f8, a: 0xffc928, b: 0x1f4fa3, c: 0x14213f, wheel: 0xd9dde2, numBg: 0xffc928, numFg: 0x101820, plate: 'KR 07-GT', wing: 0x14213f, spons: ['ROTOR OIL', 'NORTHGATE', 'BRINDLE'] },
@@ -273,7 +276,7 @@ const CONFIG = {
     //   slideCatch  its own CONFIG.arcade.slideCatch for slides from steering alone (higher = calmer swing-out, steadier drift)
     //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; still slower than a clean line, rule 5)
     //   slideFrom / slideFull   its own speeds (m/s) where the rear's looseness fades in (here: fully loose from 54 km/h)
-    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.15, turn: 1.05, rear: 0.85, rearDrive: 1.15, tarmacSlide: 9,
+    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.2, turn: 1.05, rear: 0.85, rearDrive: 1.15, tarmacSlide: 9,
       slideBite: 3, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 9, slideFull: 18, gasDrift: 1.2,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [

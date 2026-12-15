@@ -516,7 +516,9 @@ class Car {
       const f = x < 1 ? x * (2 - x) : A.slideGrip + (1 - A.slideGrip) * Math.exp(-(x - 1) * fall);
       return -Math.sign(alpha) * f;
     };
-    const alphaF = travF - delta, alphaR = travR;
+    // attitude mode: the rear tyres grip relative to the drift (its angle is the weight's, not a loss of grip), so the car's line is
+    // set by the steering like a gripping car and the drift never drags it wide or swaps it round
+    const alphaF = travF - delta, alphaR = att ? travR + beta * (vF > 0 ? clamp((speed - 1.5) / 3, 0, 1) : 0) : travR;
     let Ff = capF * tyre(alphaF, peakF, A.falloff.front), Fr = capR * tyre(alphaR, peakR, A.falloff.rear);
     // past the hold angle the key asks the fronts to countersteer (aim < 0). Where the wheels' lock can't reach that (a big slide, or
     // weight thrown forward by a lift), they at least stop pulling the nose further in (fully by aim = -overHold). Not right after a
@@ -534,6 +536,13 @@ class Car {
     Ff = clamp(Ff, -mEf * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5, mEf * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5);
     Fr = clamp(Fr, -mEr * vx * Math.abs(Math.tan(alphaR)) / dt * 0.5, mEr * vx * Math.abs(Math.tan(alphaR)) / dt * 0.5);
     const wv = vF > 0 ? clamp((speed - 1.5) / 3, 0, 1) : 0;            // 0 = walking pace / reversing: plain wheel steering
+    if (att) {
+      // attitude mode: the whole car's side grip answers the key (front and rear together, as a gripping car corners), so the line is
+      // the steering's and the drift angle never drags the car wide or tightens it by itself
+      const capP = capF + (inp.handbrake ? capR : capRfull);
+      Ff = clamp(capP * tyre(alphaF, peakF, A.falloff.front), -m * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5, m * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5);
+      Fr = 0; Fc = 0;
+    }
     Ff *= wv; Fr *= wv; Fc *= wv;
     this.aLat = (Ff + Fr + Fc) * ground / m;                           // sideways acceleration (left +): leans the weight next step
 
@@ -555,7 +564,7 @@ class Car {
     let dirS = Math.sign(lean);
     if (inp.handbrake && sc !== 0 && speed > D.minSpeed) { theta = Math.max(theta, WT.hbAngle * D2R); dirS = Math.sign(sc); }
     else if (boost > 0.5 && this.driftSide) dirS = this.driftSide;
-    const betaStar = dirS * Math.min(theta, WT.maxAngle * D2R);
+    const betaStar = dirS * Math.min(theta, (inp.handbrake ? Math.max(WT.maxAngle, WT.hbAngle) : WT.maxAngle) * D2R);
     this.dbg.betaStar = betaStar;
     this.dbg.gripUse = Math.max(Math.abs(Ff) / Math.max(capF, 1), Math.abs(Fr) / Math.max(capR, 1));
     this.dbg.traction = capR / Math.max(1, muR * Nr0 * lr);
@@ -577,7 +586,7 @@ class Car {
       // catch: as a slide swings back through straight, brake the swing (strongest near 0°) so it doesn't pendulum
       if (rel * beta < 0 || Math.abs(beta) < 3 * D2R) yawAcc += -A.catchDamp * rel * (1 - clamp(Math.abs(beta) / (20 * D2R), 0, 1)) * wv;
     }
-    if (wv > 0 && nC) {
+    if (wv > 0 && nC && !(att && inp.handbrake)) {   // (the handbrake may swing the tail past the guard on purpose)
       const over = clamp((Math.abs(beta) - A.guard.from * D2R) / (A.guard.range * D2R), 0, 1);
       if (over > 0) {
         yawAcc += -Math.sign(beta) * A.guard.push * over;
@@ -598,11 +607,19 @@ class Car {
     const drifting = this.drift;
 
     if (ground > 0.05) {
+      if (att) {
+        // attitude mode: the tyres' side grip bends the path square to the travel, at the centre (it rolls the body, the yaw is the
+        // weight's, above). Holding a drift costs a little speed: driftCost × grip used × sin(slide angle), less slideKeep
+        const Fy = (Ff + Fr + Fc) * ground;
+        _aP.copy(this.pos).addScaledVector(up, -0.35);
+        _aF.copy(left).multiplyScalar(Fy * Math.sign(lG.dot(left) || 1));
+        _aF.addScaledVector(travel, -Math.abs(Fy * Math.sin(beta)) * WT.driftCost * (1 - slideKeep));
+        this.addForceAt(_aF, _aP);
+      } else {
       // tyre side forces at each axle, at road level: they turn the car, bend its path and roll the body
-      // (attitude mode: both at the centre, so they bend the path and roll the body; the yaw comes from the weight, above)
-      _aP.copy(this.pos).addScaledVector(fwd, att ? 0 : a).addScaledVector(up, -0.35);
+      _aP.copy(this.pos).addScaledVector(fwd, a).addScaledVector(up, -0.35);
       _aF.copy(lG).multiplyScalar(Ff * ground); this.addForceAt(_aF, _aP);
-      _aP.copy(this.pos).addScaledVector(fwd, att ? 0 : -b).addScaledVector(up, -0.35);
+      _aP.copy(this.pos).addScaledVector(fwd, -b).addScaledVector(up, -0.35);
       _aF.copy(lG).multiplyScalar(Fr * ground); this.addForceAt(_aF, _aP);
       // the carried grip pushes square to the direction of travel, bending the path towards where the nose points. It is
       // tyre grip too, so in a slide it scrubs speed like the tyres do (as if it leaned across the car); slideKeep hands back part of it
@@ -612,11 +629,15 @@ class Car {
       _aF.copy(left).multiplyScalar(Fc * Math.sign(lG.dot(left) || 1) * ground);
       _aF.addScaledVector(travel, (Math.max(0, -scrub) * slideKeep - scrubC * (1 - slideKeep)) * ground);
       this.addForceAt(_aF, _aP);
-      // engine along the nose (front and rear axle), so in a slide throttle drives the car round
+      }
+      // engine along the nose (front and rear axle), so in a slide throttle drives the car round. Attitude mode: `noseDrive` share along the
+      // nose (the gas pulls the car a little towards where it points), the rest along the travel
+      const dDir = att ? _aV.copy(travel).multiplyScalar(1 - WT.noseDrive).addScaledVector(fG, WT.noseDrive) : fG;
+      if (att) { _aF.copy(dDir).multiplyScalar(m * aDrive * ground * wv); _aP.copy(this.pos).addScaledVector(up, -0.35); this.addForceAt(_aF, _aP); } else {
       _aF.copy(fG).multiplyScalar(m * aDrive * (1 - rearShare) * ground * wv);
       _aP.copy(this.pos).addScaledVector(fwd, a).addScaledVector(up, -0.35); this.addForceAt(_aF, _aP);
       _aF.copy(fG).multiplyScalar(m * aDrive * rearShare * ground * wv);
-      _aP.copy(this.pos).addScaledVector(fwd, -b).addScaledVector(up, -0.35); this.addForceAt(_aF, _aP);
+      _aP.copy(this.pos).addScaledVector(fwd, -b).addScaledVector(up, -0.35); this.addForceAt(_aF, _aP); }
       // brakes, engine braking, drag: along the direction of travel
       let ac = 0;
       const vAlong = this.vel.dot(travel);
