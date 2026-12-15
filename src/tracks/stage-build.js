@@ -39,7 +39,9 @@
   const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return srgb(t); };
 
   /* ---------- ground ---------- */
-  function buildGround(rng) {
+  // the ground in pieces (a Marathon swap builds it a few pieces per frame under the dust: core/marathon.js); buildGround = all at once, the same ground
+  function buildGround(rng) { const it = groundSteps(rng); while (!it.next().done); }
+  function* groundSteps(rng) {
     const { nx, nz, cell, minX, minZ, h, dist, nearS } = terrain;
     const L = ST.look, alpine = ST.theme === 'alpine', japan = ST.theme === 'japan', desert = ST.theme === 'desert';
     const snowFrom = ST.snowFrom != null ? ST.snowFrom : Infinity;
@@ -51,7 +53,7 @@
       noise[iz * nx + ix] = inOld ? 0 : nrng() * 0.06;
     }
     for (let iz = 0; iz < terrain.nz0; iz++) for (let ix = 0; ix < terrain.nx0; ix++) noise[(iz + terrain.iz0) * nx + ix + terrain.ix0] = rng() * 0.06;
-    for (let iz = 0, k = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++, k++) {
+    for (let iz = 0, k = 0; iz < nz; iz++) { if (iz && iz % 64 === 0) yield; for (let ix = 0; ix < nx; ix++, k++) {
       const x = minX + ix * cell, z = minZ + iz * cell, d = dist[k], s0 = nearS[k], dv = terrain.distV[k];
       pos[k * 3] = x; pos[k * 3 + 1] = h[k]; pos[k * 3 + 2] = z;
       const kx0 = ix > 0 ? k - 1 : k, kx1 = ix < nx - 1 ? k + 1 : k, kz0 = iz > 0 ? k - nx : k, kz1 = iz < nz - 1 ? k + nx : k;
@@ -101,7 +103,8 @@
       if (shoulder > 0 && !city) c = mixc(c, sb > 0.5 ? mixc(L.snow, [0, 0, 0], 0.08) : L.dirt, shoulder * 0.8);
       col[k * 3] = c[0]; col[k * 3 + 1] = c[1]; col[k * 3 + 2] = c[2];
       soil[k] = city ? 0 : shoulder;                                    // how much soil texture to blend in (art/textures.js)
-    }
+    } }
+    yield;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -117,13 +120,16 @@
       idx[q++] = a; idx[q++] = c; idx[q++] = b; idx[q++] = b; idx[q++] = c; idx[q++] = d;
     }
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    yield;
     geo.computeVertexNormals();
+    yield;
     // Phone performance: the ground used to be ONE mesh of up to ~750 000 triangles that the GPU had to chew through every frame
     // even when only a tenth of it is on screen. Now it is square tiles of TILE x TILE cells sharing the same vertex data
     // (same picture, same normals), each with its own index list and bounding sphere: three.js skips tiles outside the view, and
     // cullFar (art/sky.js) skips tiles beyond the fog.
     const TILE = 64, mat = groundMaterial(true), Y0 = -0.07;
     for (let tz = 0; tz < nz - 1; tz += TILE) for (let tx = 0; tx < nx - 1; tx += TILE) {
+      if (tx === 0 && tz) yield;
       const x1 = Math.min(tx + TILE, nx - 1), z1 = Math.min(tz + TILE, nz - 1);
       const ti = new Uint32Array((x1 - tx) * (z1 - tz) * 6);
       let n = 0, lo = 1e9, hi = -1e9;

@@ -7,15 +7,15 @@
     if (bestD < 35 * 35) progIdx = bi;
     const s = P[progIdx].s;
     if (state === 'running') {
-      ghostRecord();
+      if (!mara) ghostRecord();
       if (nextCp < ST.checkpoints.length && s >= ST.checkpoints[nextCp]) {
         const ext = ST.timeExt[nextCp];
         timeLeft += ext;
         splits.push(raceTime); lastCpS = ST.checkpoints[nextCp]; nextCp++; renderSplits();
-        const cpd = ST.checkpoints[nextCp - 1], sp = racePosition(cpd, raceTime), gap = splitGap(cpd, raceTime);
-        banner('EXTENDED TIME  +' + ext, 'ext', 2.4); elBannerSub(`Split P${sp}  ${gap <= 0 ? 'fastest' : '+' + gap.toFixed(1) + ' s'}`);
+        const cpd = ST.checkpoints[nextCp - 1], sp = mara ? 0 : racePosition(cpd, raceTime), gap = mara ? 0 : splitGap(cpd, raceTime);
+        banner('EXTENDED TIME  +' + ext, 'ext', 2.4); elBannerSub(mara ? `Leg ${mara.leg} / ${MARATHON.legs}  ·  ${fmtTime(raceTime - mara.legT0)}` : `Split P${sp}  ${gap <= 0 ? 'fastest' : '+' + gap.toFixed(1) + ' s'}`);
         cue.checkpoint(); say('Extended time');
-      } else if (nextCp === ST.checkpoints.length && s >= track.finishS) { ghostFinish(raceTime); finishStage(); }
+      } else if (nextCp === ST.checkpoints.length && s >= track.finishS) { if (mara) maraFinishLine(); else { ghostFinish(raceTime); finishStage(); } }
     }
     return s;
   }

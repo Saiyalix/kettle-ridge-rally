@@ -67,6 +67,7 @@
     banner('GAME OVER', 'over', 5); cue.over(); say('Game over. Yeah!', true);
     setTimeout(() => {
       if (state !== 'gameover') return;
+      if (mara) { maraShowOver(); return; }
       lastClass = classify(null);
       const me = lastClass.find(r => r.you);
       $('resEyebrow').textContent = (champ ? `Championship · stage ${champ.idx + 1} · ${ST.name}` : ST.code + ' · ' + ST.name) + ' · out of time';

@@ -101,7 +101,8 @@
     const flow = {
       info: () => ({ state, loading, stageIdx, stageName: ST.name, practice: !!ST.practice, champ: champ ? { idx: champ.idx, points: { ...champ.points }, results: champ.results.length } : null,
         raceTime, countdown, timeLeft, progIdx, finishS: track.finishS, s: P[progIdx].s, kmh: car.speed * 3.6, upY: car.up.y, y: car.pos.y, roadY: P[progIdx].y,
-        lateral: lateral(), half, carIndex: CONFIG.carIndex, rescuePending: !!rescueAt, lastGoodS, recLen: rec.length, replayF: replay ? replay.f : null, paused: pausedFrom }),
+        lateral: lateral(), half, carIndex: CONFIG.carIndex, rescuePending: !!rescueAt, lastGoodS, recLen: rec.length, replayF: replay ? replay.f : null, paused: pausedFrom,
+        marathonBuild: !!stageMara, mara: mara ? { leg: mara.leg, phase: mara.phase, route: mara.route.slice(), next: mara.next, choice: mara.choice, veilHold: mara.veilHold, u: mara.u, lat: mara.lat, legTimes: mara.legTimes.slice() } : null }),
       // drive with the autopilot until the stage ends or maxS seconds of game time pass; returns the state it stopped in
       botUntil: (maxS, stopAtS) => {
         const t0 = raceTime;
@@ -110,6 +111,24 @@
         return state;
       },
       replayToEnd: () => { if (replay) replay.f = replay.n - 2; },
+      // Marathon (src/core/marathon.js): jump to `back` m before the finish of the leg with every checkpoint passed (a test shortcut), then
+      // maraDrive drives on with the autopilot over the finish and along the run-out until `stopU` m from the end of the straight before the fork.
+      // Which road to take is left to the test's own key presses.
+      toNearFinish: (back = 60, kmh = 80) => { nextCp = ST.checkpoints.length; placeAt(track.finishS - back, kmh / 3.6); return P[progIdx].s; },
+      maraDrive: (stopU, maxS = 60) => {
+        const t0 = raceTime;
+        while (state === 'running' && mara && (mara.phase === 'stage' || mara.phase === 'runout') && !(mara.phase === 'runout' && mara.u >= stopU) && raceTime - t0 < maxS) {
+          if (mara.phase === 'stage' || (mara.u < -40 && progIdx < P.length - 12)) botKeys();
+          else {                                          // the straight after the run-out: aim 18 m ahead on its centre line
+            const e = track.fork.at, fx = Math.sin(e.th), fz = Math.cos(e.th), ua = Math.max(mara.u, -30) + 18, th = Math.atan2(car.vel.x, car.vel.z);
+            let err = Math.atan2(e.x + fx * ua - car.pos.x, e.z + fz * ua - car.pos.z) - th; err = Math.atan2(Math.sin(err), Math.cos(err));
+            keys.left = err > 0.03; keys.right = err < -0.03; keys.up = car.speed < 24; keys.down = false; keys.hb = false;
+          }
+          physicsStep();
+        }
+        for (const k in keys) keys[k] = false;
+        return mara ? mara.phase : state;
+      },
       // put the car somewhere bad (the way a crash would): 'flip' = upside down on the road, 'off' = on the grass 40 m beside the road, 'drop' = far below the road
       wreck: how => {
         const p = P[progIdx], nx = Math.cos(p.th), nz = -Math.sin(p.th);

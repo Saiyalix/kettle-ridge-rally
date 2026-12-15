@@ -3,6 +3,7 @@
 Kept up to date by the producer department. Newest changes at the top of each section.
 
 ## Done
+- **Marathon mode** (2026-12-10, branch `feature/marathon`, owner: "stages played back to back … choose what the next stage is while driving … Take the Outrun games as an inspiration"): the five race stages on one clock, starting on SS1; at the end of each run-out the road forks and the side you take is your next stage; the next stage comes in under a short dust cover with the car still rolling, no countdown. Extended time +40 s at each finish, best Marathon per car.
 - **The gas steers the drift** (2026-11-26, #46, owner: "I want to control the drift based on how much gas I give"): more gas holds the slide wider, lifting tucks the nose in, on all three cars (Kestrel least, Nightjar most). GAS button is the phone default, auto gas is an option in the pause menu. Owner tried it on the test page and approved it ("Go on. Make all your changes live").
 - **Stronger dust** (2026-11-12, #43): lighter tan dust that reads on gravel, blue-white snow spray, bigger darker grass clods.
 - **SS5 Red Mesa Run** (2026-11-24): desert canyon at golden hour, 2.7 km: dirt sweepers, a tarmac mining road, a gravel canyon with a 1.9 m crest jump. All three cars clean on the bot, 11+ s clock margin.

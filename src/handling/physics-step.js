@@ -49,6 +49,7 @@
       if (timeLeft <= 0) { timeLeft = 0; gameOver(); }
     }
     updateProgress();
+    if (mara) maraStep();
     if ((state === 'running' || state === 'finished' || state === 'gameover') && (recTick++ & 1) === 0) recordFrame();
   }
 
