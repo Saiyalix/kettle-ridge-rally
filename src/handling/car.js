@@ -36,6 +36,7 @@ class Car {
     this.brakeIn = 0;
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
     this.beta = 0; this.grounded = 1; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9;
+    this.wx = 0; this.wxV = 0; this.wy = 0; this.wyV = 0; this.aLat = 0;   // weight model state (arcadeForces)
     this.lastVel = new THREE.Vector3(); this.vis = { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false };   // visual body attitude
     this.dbg = { gripUse: 0, traction: 1, yawT: 0, yawNow: 0, drift: false };
     this.prevPos = new THREE.Vector3(); this.prevQ = new THREE.Quaternion();      // for smooth rendering between physics steps
@@ -49,6 +50,7 @@ class Car {
     this.gear = 1; this.steer = 0; this.shiftTimer = 0; this.brakeIn = 0;
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
     this.beta = 0; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9;
+    this.wx = 0; this.wxV = 0; this.wy = 0; this.wyV = 0; this.aLat = 0;   // weight model state (arcadeForces)
     this.lastVel.set(0, 0, 0); Object.assign(this.vis, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false });
   }
 
@@ -369,14 +371,13 @@ class Car {
     this.airTime = nC ? 0 : this.airTime + dt;
     const n = _ag;
 
-    // --- Load on each axle, from the springs (smoothed): braking loads the front, a crest makes the car light
+    // --- Total load from the springs (smoothed): a crest makes the car light, a compression heavy. How that load is
+    //     shared between the axles is the weight model below (CONFIG.arcade.weight), not the springs: steadier on bumps.
     const Nf0 = m * g * b / L, Nr0 = m * g * a / L;
     const kL = Math.min(1, dt * 20);
     this.loadF += ((w0[0].load + w0[1].load) / Nf0 - this.loadF) * kL;
     this.loadR += ((w0[2].load + w0[3].load) / Nr0 - this.loadR) * kL;
-    // weight transfer between the axles, scaled by weightShift (total load unchanged)
     const tot = (this.loadF * Nf0 + this.loadR * Nr0) / (Nf0 + Nr0);
-    const lf = clamp(tot + (this.loadF - tot) * A.weightShift, 0, 1.7), lr = clamp(tot + (this.loadR - tot) * A.weightShift, 0, 1.7);
 
     // Ground-plane frame: forward, right and left of the car; speed along and across
     const fG = _af.copy(fwd).addScaledVector(n, -fwd.dot(n)).normalize();
@@ -427,7 +428,6 @@ class Car {
     const biteK = 1 + (slideBite - 1) * SS.bite * smoothstep(clamp((Math.abs(this.steerIn) - 0.5) / 0.45, 0, 1)) * Math.max(boost, smoothstep(clamp((this.keyHeld - pc('biteAfter', 0)) / pc('biteRamp', 0.01), 0, 1)));
     const rearRatio = (1 + (SS.rear * (CAR.rear || 1) - 1) * loose) * (1 - D.looser * boost);
     const muR = muF * rearRatio;
-    let capF = muF * Nf0 * lf, capR = muR * Nr0 * lr, capRfull = muF * Math.max(1, rearRatio) * Nr0 * lr;
     // engine force (along the nose), split between the axles; part of the rear's share uses up rear grip
     const topV = A.topSpeed * SS.top * CAR.top;
     // (the push fades by the speed along the nose; the top-speed limit below uses the car's real speed, so a slide can't pass top speed)
@@ -437,7 +437,40 @@ class Car {
     else aDrive = -throttle * A.accel * 0.6 * Math.max(0, 1 - Math.max(0, -vF) / A.reverseTop);
     const rearShare = clamp(A.rearDrive * (CAR.rearDrive || 1), 0, 1);
     const aLift = this.gear > 0 && throttle === 0 && vF > 3 ? A.liftDecel : 0;
-    const holdFull = Math.min(Math.max(4 * D2R, A.slideHold * SS.slide * D2R * CAR.drift) + D.holdExtra * D2R * CAR.drift * boost, (A.guard.from - 6) * D2R);
+
+    // --- WEIGHT (CONFIG.arcade.weight). The car's mass leans front/back and side to side on soft springs, so it arrives a moment late
+    //     and swings past a little (a 2nd-order spring per direction). Gas pushes it onto the rear (the rear grips and holds the drift),
+    //     a lift or a brake throws it onto the nose (the rear goes light and the tail steps out). Cornering leans it on the outside tyres;
+    //     the stiff rear anti-roll bar makes the rear lose grip first (loose surfaces), and while the weight swings across from one side
+    //     to the other (a flick) the rear is lightest of all: the car pendulums into the next corner.
+    const WT = A.weight, fx = vF > 3 ? 1 : clamp(vF / 3, 0, 1);
+    const aCmd = (aDrive - brake * A.brakeDecel - aLift - (inp.handbrake ? D.handbrakeDecel : 0)) * fx;   // the pedals only (not drag): grass doesn't throw the weight about
+    const wxT = clamp(-aCmd * WT.height / (g * L) * WT.long, -0.3, 0.45);               // share of the car's weight moved onto the nose
+    const wyT = clamp(this.aLat * WT.height / (g * 2 * CONFIG.wheels.trackHalf) * WT.lat, -0.6, 0.6);   // share moved to the left side
+    const om = 2 * Math.PI, z = WT.damping;
+    this.wxV += (om * om * WT.freqLong * WT.freqLong * (wxT - this.wx) - 2 * z * om * WT.freqLong * this.wxV) * dt; this.wx += this.wxV * dt;
+    this.wyV += (om * om * WT.freqLat * WT.freqLat * (wyT - this.wy) - 2 * z * om * WT.freqLat * this.wyV) * dt; this.wy += this.wyV * dt;
+    if (!nC) { this.wx *= 1 - Math.min(1, dt * 4); this.wy *= 1 - Math.min(1, dt * 4); }
+    const wx = this.wx, wy = this.wy;
+    // the lateral lean and the swing across take rear grip (loose surfaces at speed: `loose`); the front loses a little
+    const latLoss = (WT.rearLat * Math.abs(wy) + WT.swing * Math.min(0.5, Math.abs(wyT - wy))) * loose * SS.gas;
+    const lf = clamp(tot * (1 + wx * L / b) * (1 - WT.frontLat * Math.abs(wy)), 0.3, 1.7);
+    // the weight starts a slide, it doesn't spin one: as the slide nears the angle where a held key settles it, an unloaded rear
+    // gets its grip back (fully by WT.fadeTo × that angle). Extra load (gas) keeps working
+    const wyFull = WT.leanFull * SS.maxG * CAR.grip * WT.height / (2 * CONFIG.wheels.trackHalf) * WT.lat;
+    // fast: the car is planted (momentum, aero), so a fast sweeper takes a smaller angle than a slow corner (hiKeep at hiTo and up)
+    const fastK = 1 - (1 - WT.hiKeep) * smoothstep(clamp((speed - WT.hiFrom) / (WT.hiTo - WT.hiFrom), 0, 1));
+    const latK = fastK * (WT.holdMin + (1 - WT.holdMin) * Math.max(this.driftBoost, smoothstep(clamp(Math.abs(wy) / Math.max(0.01, wyFull), 0, 1))));
+    const holdEst = Math.min(Math.max(4 * D2R, A.slideHold * SS.slide * D2R * CAR.drift * latK), (A.guard.from - 6) * D2R);
+    const keepW = 1 - smoothstep(clamp((Math.abs(beta) - WT.fadeFrom * holdEst) / ((WT.fadeTo - WT.fadeFrom) * holdEst), 0, 1));
+    const lrRaw = clamp(tot * (1 - wx * L / a), WT.rearMin, 1.7), lrC = lrRaw < tot ? tot - (tot - lrRaw) * keepW : lrRaw;
+    const lr = Math.max(WT.rearMin, lrC * (1 - latLoss * keepW));
+    this.dbg.wx = wx; this.dbg.wy = wy; this.dbg.lr = lr;
+    // capRfull: what the rear would hold if it gripped like the front (its lean loss is carried round, see slide carry below)
+    let capF = muF * Nf0 * lf, capR = muR * Nr0 * lr, capRfull = muF * Math.max(1, rearRatio) * Nr0 * lrC;
+    // the drift is as deep as the weight leaning on the outside tyres (latK): a quick press on a straight barely slides the car, a corner
+    // that builds up its lean settles into the full drift. A handbrake pull or brake tap (boost) skips the wait
+    const holdFull = Math.min(Math.max(4 * D2R, A.slideHold * SS.slide * D2R * CAR.drift * latK) + D.holdExtra * D2R * CAR.drift * boost, (A.guard.from - 6) * D2R);
     // part steering (phone tilt): the slide settles at that share of the full hold angle, so a small tilt is a small slide.
     // Keys are always 0 or full, so this never changes keyboard driving.
     const part = Math.abs(inp.steer) > 0 && Math.abs(inp.steer) < 1 ? Math.abs(inp.steer) : 1;
@@ -500,6 +533,7 @@ class Car {
     Fr = clamp(Fr, -mEr * vx * Math.abs(Math.tan(alphaR)) / dt * 0.5, mEr * vx * Math.abs(Math.tan(alphaR)) / dt * 0.5);
     const wv = vF > 0 ? clamp((speed - 1.5) / 3, 0, 1) : 0;            // 0 = walking pace / reversing: plain wheel steering
     Ff *= wv; Fr *= wv; Fc *= wv;
+    this.aLat = (Ff + Fr + Fc) * ground / m;                           // sideways acceleration (left +): leans the weight next step
     this.dbg.gripUse = Math.max(Math.abs(Ff) / Math.max(capF, 1), Math.abs(Fr) / Math.max(capR, 1));
     this.dbg.traction = capR / Math.max(1, muR * Nr0 * lr);
 

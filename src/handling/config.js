@@ -143,7 +143,27 @@ const CONFIG = {
     powerCarry: 0.9,              // share of the rear side grip that throttle takes (power slide) which still pulls the car round towards
                                   // the nose (fades in with slideFrom/slideFull). Higher = on the gas in a drift the car goes where the
                                   // nose points; 0 = throttle only swings the tail and the car runs wide
-    weightShift: 1.4,             // × the real load transfer between the axles. Higher = braking or lifting swings the tail more
+    // Weight (Car.arcadeForces, "WEIGHT"): the car's mass leans onto the nose, the tail and the outside tyres, a moment late, and
+    // that decides which end grips. Gas = weight on the rear (holds the drift); lift / brake = weight on the nose (tail steps out);
+    // hard cornering and a flick (steer one way, then the other) unload the rear on loose ground, so the car pendulums into a drift.
+    weight: {
+      height: 0.55,               // m, centre of mass height. Higher = more load moves for the same gas / brake / cornering
+      long: 0.7,                  // × the real front/back transfer. Higher = gas holds the rear harder, lifts and brake taps swing the tail more
+      lat: 1.0,                   // × the real side-to-side transfer (feeds rearLat and swing)
+      freqLong: 2.2,              // Hz: how quickly the weight moves front/back. Lower = heavier, lazier, the tail steps out later
+      freqLat: 1.4,               // Hz: same, side to side. Lower = a longer, bigger pendulum on a flick
+      damping: 0.7,               // 1 = the weight arrives without swinging past; lower = it overshoots (the car "bounces" into a drift)
+      rearLat: 0.3,               // rear grip lost per share of weight leaning sideways (loose surfaces, at speed). Higher = loose corners go sideways sooner
+      swing: 0.3,                 // rear grip lost per share of weight still swinging across (a flick). Higher = bigger pendulum
+      frontLat: 0.05,             // front grip lost per share of sideways lean (a little: the fronts keep steering)
+      rearMin: 0.35,
+      holdMin: 0.35,              // share of the full drift angle a held key gets before any weight leans sideways (a quick press on a straight)...
+      hiFrom: 24, hiTo: 40,       // m/s (86 / 144 km/h): from hiFrom the drift angle shrinks, down to hiKeep × at hiTo. The car is planted at speed
+      hiKeep: 0.55,               // lower = fast sweepers are taken nearer straight (steadier at speed); 1 = as deep as slow corners
+      leanFull: 0.8,              // ...and the full angle once the sideways lean reaches this × the surface's grip (g). Lower = drifts deepen sooner
+      fadeFrom: 0.4,              // × the held-key settle angle: from this slide on, an unloaded rear starts getting its grip back...
+      fadeTo: 0.9,                // ...and has it all back here, so the weight starts drifts but never swings them into a spin              // the rear never gets lighter than this share of its normal load
+    },
     powerSlide: 1.0,              // share of the rear drive force that eats rear grip. Higher = throttle pushes the tail out more
     brakeRear: 0.35,              // share of braking done by the rear wheels
     brakeSlide: 0.35,             // share of the rear braking force that eats rear grip. Higher = a brake tap mid-corner rotates more
@@ -240,7 +260,7 @@ const CONFIG = {
     //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; still slower than a clean line, rule 5)
     //   slideFrom / slideFull   its own speeds (m/s) where the rear's looseness fades in (here: fully loose from 54 km/h)
     { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.04, turn: 1.05, rear: 0.85, rearDrive: 1.15,
-      slideBite: 4, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 8, slideFull: 15, gasDrift: 1.2,
+      slideBite: 3, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 9, slideFull: 18, gasDrift: 1.2,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
         { id: 'nj-dusk',  name: 'Dusk',      design: 'dusk',    base: 0x14161c, a: 0xff8a1e, b: 0xf4f6f8, c: 0x14161c, wheel: 0xff8a1e, numBg: 0xff8a1e, numFg: 0x14161c, plate: 'NJ 09-KR', wing: 0xff8a1e, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'HALCYON'], number: '9' },
