@@ -35,7 +35,7 @@ class Car {
     this.speed = 0; this.vForward = 0; this.throttleOut = 0; this.frontPeak = 8 * D2R;
     this.brakeIn = 0;
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
-    this.beta = 0; this.grounded = 1; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9; this.pathW = 0; this.kickSide = 0; this.hbKick = 0;
+    this.beta = 0; this.grounded = 1; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9; this.pathW = 0; this.kickSide = 0; this.hbKick = 0; this.holdS = 0; this.holdSide = 0; this.shareS = 0;
     this.lastVel = new THREE.Vector3(); this.vis = { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false };   // visual body attitude
     this.dbg = { gripUse: 0, traction: 1, yawT: 0, yawNow: 0, drift: false };
     this.prevPos = new THREE.Vector3(); this.prevQ = new THREE.Quaternion();      // for smooth rendering between physics steps
@@ -48,7 +48,7 @@ class Car {
     for (const w of this.wheels) { w.omega = 0; w.comp = w.prevComp = w.compVel = 0; }
     this.gear = 1; this.steer = 0; this.shiftTimer = 0; this.brakeIn = 0;
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
-    this.beta = 0; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9; this.pathW = 0; this.kickSide = 0; this.hbKick = 0;
+    this.beta = 0; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9; this.pathW = 0; this.kickSide = 0; this.hbKick = 0; this.holdS = 0; this.holdSide = 0; this.shareS = 0;
     this.lastVel.set(0, 0, 0); Object.assign(this.vis, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false });
   }
 
@@ -345,8 +345,10 @@ class Car {
     for (const w of w0) if (w.contact) {
       nC++; _ag.add(w.normal);
       const sp = A.surfaces[w.surface] || A.surfaces.gravel;
-      maxG += sp.maxG; top += sp.top; drag += sp.drag; dFrom += sp.driftFrom; dFull += sp.driftFull;
-      drift += w.surface === 'tarmac' && CAR.tarmacDrift != null ? CAR.tarmacDrift / (CAR.drift || 1) : sp.drift;
+      maxG += sp.maxG; top += sp.top; drag += sp.drag;
+      const own = w.surface === 'tarmac' && CAR.tarmacDrift != null;   // a car with its own tarmac drift (the Nightjar)
+      drift += own ? CAR.tarmacDrift / (CAR.drift || 1) : sp.drift;
+      dFrom += own ? CAR.tarmacFrom : sp.driftFrom; dFull += own ? CAR.tarmacFull : sp.driftFull;
     }
     if (!this.surfS) { const s0 = A.surfaces.gravel; this.surfS = { maxG: s0.maxG, top: s0.top, drag: s0.drag, drift: s0.drift, dFrom: s0.driftFrom, dFull: s0.driftFull }; }
     const SS = this.surfS;
@@ -395,13 +397,20 @@ class Car {
 
     // --- THE ANGLE: where a held key wants the drift. Surface × car, fading in with speed, × how far the key is turned
     const loose = smoothstep(clamp((speed - SS.dFrom) / Math.max(1, SS.dFull - SS.dFrom), 0, 1));
-    const share = Math.abs(this.steerIn);
+    // drift memory: the angle follows the key up at once, but eases off over driftHold s, so the quick taps a player makes
+    // round a corner keep one steady drift. Steering the other way starts a new drift on that side (a flick)
+    const sNow = Math.abs(this.steerIn), sSide = Math.sign(sc);
+    if (sSide !== 0 && sSide !== this.holdSide && sNow > 0.2) { this.holdSide = sSide; this.holdS = 0; }
+    this.holdS = sSide === this.holdSide || sSide === 0 ? Math.max(sNow, this.holdS - dt / A.driftHold) : sNow;
+    this.shareS += (this.holdS - this.shareS) * Math.min(1, dt / A.shareLag);   // smoothed: a shaking hand on a phone doesn't wobble the drift
+    const share = Math.max(this.shareS, Math.min(this.holdS, 0.15));
     const part = Math.abs(inp.steer) > 0 && Math.abs(inp.steer) < 1 ? Math.pow(share, A.partCurve) : smoothstep(share);
-    const tuck = 1 - A.liftTuck * pc('gasDrift', 1) * (1 - this.gasS) * (this.gear > 0 ? 1 : 0);
+    // part throttle holds the drift; only a real lift (gas under liftFrom) tucks it in
+    const tuck = 1 - A.liftTuck * pc('gasDrift', 1) * smoothstep(clamp((A.liftFrom - this.gasS) / A.liftFrom, 0, 1)) * (this.gear > 0 ? 1 : 0);
     let angle = SS.drift * (CAR.drift || 1) * loose * part * tuck;
     const kickA = A.brakeKick * (inp.brake > 0.3 ? 1 : this.driftKick) * (this.kickSide ? 1 : 0) * clamp(speed / 10, 0, 1);
     angle += kickA * share;
-    let side = Math.sign(sc);
+    let side = share > 0 ? this.holdSide : 0;
     if (inp.handbrake && speed > 3) {
       // handbrake: throw the tail out towards the key (or keep the slide's own side with no key), for hairpins
       side = sc !== 0 ? Math.sign(sc) : (Math.sign(beta) || this.kickSide || 1);
@@ -411,6 +420,9 @@ class Car {
       angle = Math.max(angle, A.handbrake.angle * this.driftKick * this.driftKick * (this.hbKick || 0));
     }
     if (inp.handbrake) this.hbKick = 1; else if (this.driftKick === 0) this.hbKick = 0;
+    // every surface: the tyres slip a little in proportion to how hard the car is turning (alive, never a drift)
+    angle += A.gripSlip * clamp(Math.abs(this.pathW) * v / Math.max(1, SS.maxG * CAR.grip * g), 0, 1) * clamp(speed / 12, 0, 1)
+      * (this.holdSide === Math.sign(this.pathW) ? 1 : 0);
     angle = Math.min(angle * D2R, (inp.handbrake ? A.handbrake.angle : A.maxSlide) * D2R);
     const betaT = side * angle;
 
@@ -418,7 +430,7 @@ class Car {
     //     tighter when lifting in a drift or on the handbrake. At low speed the wheels' lock limits it.
     const driftShare = clamp(Math.abs(beta) / (20 * D2R), 0, 1) * loose;
     const latMax = SS.maxG * CAR.grip * g * A.turnGrip * (1 + A.driftCorner * driftShare + A.liftTurn * driftShare * (1 - this.gasS))
-      * (inp.handbrake ? A.handbrake.turn : 1);
+      * (inp.handbrake ? A.handbrake.turn : 1) * (1 + A.brakeTurn * this.driftKick * (this.kickSide === Math.sign(sc) ? 1 : 0));
     const wGrip = latMax / v, wLock = v * kGeo;
     const pathT = (vF > 0 ? sc : 0) * Math.min(wGrip, wLock);
     this.pathW += (pathT - this.pathW) * Math.min(1, dt / A.turnLag);

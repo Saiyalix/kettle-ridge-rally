@@ -118,21 +118,27 @@ const CONFIG = {
     radiusGrow: 0.06,             // the lock limit eases a little with speed (m of radius per m/s)
     // --- the line
     turnGrip: 1.0,                // × surface maxG × car grip: how hard a full key turns the car (in g). Higher = tighter line at speed
-    turnLag: 0.09,                // s: how long the line takes to build or let go. Higher = heavier, lazier car; 0 = instant go-kart
+    turnLag: 0.12,                // s: how long the line takes to build or let go. Higher = heavier, lazier car; 0 = instant go-kart
     driftCorner: 0.05,            // while fully drifting the line may bend this much harder (share). Higher = drifting corners better
     liftTurn: 0.08,               // gas off in a drift: the line bends this much tighter (share). "Lifting tightens it"
     // --- the angle (degrees: surface `drift` × car drift, see surfaces and cars)
-    driftIn: 0.16,                // s: how quickly the tail swings out to the drift angle. Lower = snappier flick, higher = lazier
+    driftIn: 0.13,                // s: how quickly the tail swings out to the drift angle. Lower = snappier flick, higher = lazier
     driftOut: 0.2,                // s: how quickly it comes back in line when the key is let go or the angle shrinks
     yawGain: 18,                  // 1/s: how firmly the body follows (higher = tighter, less float; ~4 / driftIn for no overswing)
-    yawAccMax: 10,                // rad/s²: most rotation the drift may ask for. Lower = more weight when swinging in and out
+    yawAccMax: 8,                 // rad/s²: most rotation the drift may ask for. Lower = more weight when swinging in and out
+    driftHold: 0.3,               // s: after letting go of the key the drift angle eases off over this (quick taps keep one drift).
+                                  // Higher = steadier drifts through taps, slower to straighten; 0 = the angle follows the key exactly
+    shareLag: 0.1,                // s: smoothing of how far the key is turned, for the drift angle only (steadier phone tilt drifts)
     partCurve: 1.3,               // phone part tilt: drift angle × (share ^ partCurve). Higher = small tilts slide even less
     liftTuck: 0.32,               // gas off: drift angle × (1 − liftTuck × car gasDrift). Higher = lifting tucks the nose in more
+    liftFrom: 0.35,               // gas below this share starts to tuck the drift in (fully at no gas). Part throttle holds the drift
+    gripSlip: 3,                  // ° of slide any surface shows at full turn (tyres working). Higher = more alive on tarmac
     gasLag: 0.15,                 // s: how smoothly a gas change reaches the drift angle
     brakeKick: 8,                 // ° added to the drift angle while braking with a key held (weight forward). Higher = a tap rotates more
+    brakeTurn: 0.15,              // a brake tap or handbrake pull with the key held: the line bends this much tighter for a moment
     kickFade: 0.5,                // s: after a brake tap or handbrake pull the extra angle fades over this
     maxSlide: 46,                 // ° the drift angle target never goes past (without handbrake)
-    driftScrub: 0.10,             // × g × sin(slide): speed a drift costs (× car scrub). Higher = drifting costs more speed
+    driftScrub: 0.13,             // × g × sin(slide): speed a drift costs (× car scrub). Higher = drifting costs more speed
     liftDecel: 0.7,               // m/s² engine braking off the throttle
     handbrake: { angle: 58, turn: 1.25, decel: 4 }, // handbrake held: drift angle target (°), line × turn (tighter), m/s² slowing
     guard: { from: 52, push: 12 },  // spin guard: past this slide (°) a push (rad/s² per rad over) brings the nose back. Higher = harder to spin
@@ -171,9 +177,9 @@ const CONFIG = {
     // driftFrom / driftFull = speeds (m/s) between which that angle fades in (no drifts at a crawl; tarmac only slides when fast)
     surfaces: {
       tarmac: { maxG: 1.6,  top: 1.0,  drag: 0.02, drift: 5,  driftFrom: 20, driftFull: 36 },
-      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, drift: 27, driftFrom: 8,  driftFull: 16 },
-      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, drift: 29, driftFrom: 8,  driftFull: 16 },
-      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, drift: 31, driftFrom: 7,  driftFull: 14 },
+      gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, drift: 30, driftFrom: 8,  driftFull: 16 },
+      dirt:   { maxG: 1.24, top: 0.95, drag: 0.05, drift: 31, driftFrom: 8,  driftFull: 16 },
+      snow:   { maxG: 1.08, top: 0.92, drag: 0.05, drift: 32, driftFrom: 7,  driftFull: 14 },
       grass:  { maxG: 0.85, top: 0.55, drag: 0.6,  drift: 32, driftFrom: 7,  driftFull: 14 },
     },
   },
@@ -185,8 +191,8 @@ const CONFIG = {
     // Driving stats (handling): accel, top = × CONFIG.arcade accel / topSpeed; grip = × surface maxG (how hard it corners);
     // drift = × surface drift angle (how far sideways a held key puts it); turn = how quickly it rotates (lower yaw inertia);
     // gasDrift = × liftTuck (how much lifting tucks this car's drift in); scrub = × driftScrub (how much speed a drift costs).
-    // Optional: driftIn / driftOut = its own CONFIG.arcade values (s), tarmacDrift = its own tarmac drift angle (°).
-    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.8, turn: 1.0, gasDrift: 1.0, scrub: 1.0,
+    // Optional: driftIn / driftOut = its own CONFIG.arcade values (s), tarmacDrift = its own tarmac drift angle (°), fading in from tarmacFrom to tarmacFull m/s.
+    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.72, turn: 1.0, gasDrift: 1.0, scrub: 1.0,
       paint: 0xf4f6f8, stripe: 0xffc928, skirt: 0x1f4fa3, number: '7',
       liveries: [
         { id: 'ridgeline', name: 'Ridgeline',   design: 'ridgeline', base: 0xf4f6f8, a: 0xffc928, b: 0x1f4fa3, c: 0x14213f, wheel: 0xd9dde2, numBg: 0xffc928, numFg: 0x101820, plate: 'KR 07-GT', wing: 0x14213f, spons: ['ROTOR OIL', 'NORTHGATE', 'BRINDLE'] },
@@ -194,7 +200,7 @@ const CONFIG = {
         { id: 'magma',     name: 'Magma',       design: 'magma',     base: 0x17181c, a: 0xff4a12, b: 0xffb81c, c: 0x2a1208, wheel: 0xff4a12, numBg: 0xffb81c, numFg: 0x17181c, plate: 'MG 66-HT', pod: true, wing: 0xff4a12, spons: ['TAMARACK', 'NORTHGATE', 'ROTOR OIL'], number: '66' },
         { id: 'mint',      name: 'Alpine Mint', design: 'mint',      base: 0x35d6a4, a: 0x3a1a6b, b: 0xf4f6f8, c: 0x1a0d36, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x3a1a6b, plate: 'AM 12-IN', wing: 0x3a1a6b, spons: ['BRINDLE BANK', 'HALCYON', 'PIKE RACING'], number: '12' },
       ] },
-    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 1.0, turn: 1.12, gasDrift: 1.0, scrub: 1.0,
+    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 0.92, turn: 1.12, gasDrift: 1.0, scrub: 1.0,
       paint: 0xd8342c, stripe: 0xf4f6f8, skirt: 0x1b1d20, number: '4',
       liveries: [
         { id: 'signal',  name: 'Signal Red',   design: 'signal', base: 0xd8342c, a: 0xf4f6f8, b: 0x1b1d20, c: 0x1b1d20, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x1b1d20, plate: 'SR 04-HF', wing: 0x1b1d20, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'BRINDLE'] },
@@ -204,8 +210,8 @@ const CONFIG = {
       ] },
     // Third car, the drift car (owner 2026-11-12: "slidey, distinctly different, built for long drifts"). Own body + liveries by art.
     // Biggest angles, slides on fast tarmac too, swings a little lazier, and a drift costs it half the speed it costs the others.
-    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.22, turn: 1.05, gasDrift: 1.1, scrub: 0.5,
-      driftIn: 0.2, driftOut: 0.24, tarmacDrift: 14,
+    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.15, turn: 1.05, gasDrift: 1.1, scrub: 0.25,
+      driftIn: 0.17, driftOut: 0.24, tarmacDrift: 15, tarmacFrom: 8, tarmacFull: 20,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
         { id: 'nj-dusk',  name: 'Dusk',      design: 'dusk',    base: 0x14161c, a: 0xff8a1e, b: 0xf4f6f8, c: 0x14161c, wheel: 0xff8a1e, numBg: 0xff8a1e, numFg: 0x14161c, plate: 'NJ 09-KR', wing: 0xff8a1e, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'HALCYON'], number: '9' },
