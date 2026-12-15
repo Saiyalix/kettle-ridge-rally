@@ -90,7 +90,13 @@ const CONFIG = {
     selfAlign: 0.85,              // caster effect: with no input the wheels follow the slide this much, so throttle holds the drift angle
   },
 
-  // Arcade driving model, 90s arcade rally style (see Car.arcadeForces). Two axles, each with its own grip:
+  // Arcade driving model (see Car.arcadeForces). Live mode since the Drive Cup (Team Weight): weight.attitude = true, where
+  //  - the LINE comes from the steering: a held key asks the whole car's side grip (front + rear) for the corner, like a gripping car;
+  //  - the DRIFT ANGLE comes from the weight: the sideways lean (built a moment late on soft springs) plus a share of the held key,
+  //    × surface `slide` × car `drift`, wider on the gas, wider for a moment on a lift / brake tap, thrown to hbAngle by the handbrake;
+  //  - the nose swings to that angle like a heavy car (weight.settle / yawLag / yawMax), letting go fades it out: the car straightens.
+  // The notes below describe the older two-axle hold-angle model, still used when weight.attitude = false:
+  // Two axles, each with its own grip:
   //  1. A held key asks the FRONT tyres for grip towards that side, measured from where the front axle is going.
   //     With no key the front wheels follow the slide (automatic countersteer), so letting go straightens the car.
   //  2. The REAR tyres can run out of grip before the fronts: then the tail swings out by itself and the car
@@ -126,11 +132,11 @@ const CONFIG = {
                                   // key's hold angle. 1 = in proportion; higher = small tilts slide even less. Keys are always full
     // The gas steers a held slide (owner 2026-11-12: "control the drift based on how much gas I give"). It moves the angle where a held
     // key stops adding rotation, × the car's gasDrift (CONFIG.cars), fading in with speed like the rear's looseness; not on grass.
-    gasWide: 0.15,                // full gas: that angle × (1 + gasWide), never past guard.from − 6. Higher = full gas swings the tail out further
-    gasTuck: 0.15,                // gas off: that angle × (1 − gasTuck), so the nose tucks in. Higher = lifting tucks in more; 0 = lifting does nothing
+    gasWide: 0.2,                 // full gas: that angle × (1 + gasWide), never past guard.from − 6. Higher = full gas swings the tail out further
+    gasTuck: 0.25,                // gas off: that angle × (1 − gasTuck), so the nose tucks in. Higher = lifting tucks in more; 0 = lifting does nothing
     gasLow: 0.3,                  // share of gas below which lifting starts to tuck in (fully at no gas)...
     gasHigh: 0.7,                 // ...and above which the slide starts to widen (fully at full gas). In between the angle stays as it is
-    gasLag: 0.1,                  // s: how smoothly a gas change reaches the drift. Higher = calmer but slower to answer the pedal
+    gasLag: 0.25,                 // s: how smoothly a gas change reaches the drift. Higher = calmer but slower to answer the pedal
     gasKick: 0.4,                 // s after a handbrake pull or brake tap before lifting tucks in and overHold works (they would fight the swing)
     overHold: 0.3,                // past the hold angle the front tyres stop pulling the nose further in (fully once the key asks for this much
                                   // countersteer, × the grip angle). Lower = big slides and lifts in a big slide stop growing sooner
@@ -151,7 +157,7 @@ const CONFIG = {
     weight: {
       attitude: true,             // true = the weight sets the drift angle (ATTITUDE in Car.arcadeForces); false = the older hold-angle model
       settle: 0.15,               // s: how quickly the nose swings to the angle the weight asks for. Higher = lazier, heavier drifts
-      yawLag: 0.1,                // s: how quickly the turning speed follows. Higher = more swing past the angle (pendulum)
+      yawLag: 0.08,               // s: how quickly the turning speed follows. Higher = more swing past the angle (pendulum)
       yawMax: 7,                  // rad/s²: the most the car's mass lets it change its turning speed. Lower = heavier, slower to flick
       build: 0.25,                // s: holding the steering builds the drift's ask up over about this long (quick corrections barely slide)
       carry: 0.3,                 // s: letting go of the steering fades the drift's ask out over this long (momentum through a quick correction)
@@ -162,8 +168,11 @@ const CONFIG = {
                                   // tightens the line in a drift more (the car goes where it points); 0 = the gas only adds speed
       driftCost: 1.0,             // how much speed a held drift costs (× grip used × sin of the angle × (1 − slideKeep)). 0 = free
       tapExtra: 6,                // ° a brake tap or handbrake pull while steering adds to the drift for that corner (× car drift)
-      hbAngle: 58,                // ° the handbrake swings the tail to while it is held (with steering)
-      maxAngle: 40,               // ° the weight never asks for more than this (the spin guard is past it)
+      hbSnap: 1.5,                 // the handbrake swings the tail this many times quicker than the weight does (a deliberate throw)
+      hbHold: 1.0,                // s: after the handbrake (still steering that way) the tail eases back from hbAngle over this long
+      hbGrip: 0.6,                // share of the rear's grip left for the line while the handbrake is held (lower = it runs wider)
+      hbAngle: 55,                // ° the handbrake swings the tail to while it is held (with steering)
+      maxAngle: 38,               // ° the weight never asks for more than this (the spin guard is past it)
       height: 0.55,               // m, centre of mass height. Higher = more load moves for the same gas / brake / cornering
       long: 0.7,                  // × the real front/back transfer. Higher = gas holds the rear harder, lifts and brake taps swing the tail more
       lat: 1.0,                   // × the real side-to-side transfer (feeds rearLat and swing)
@@ -192,7 +201,7 @@ const CONFIG = {
     selfAlign: 1.0,               // with no key the front wheels point this much along the slide (1 = exactly: no force, the rear straightens the car)
     catchDamp: 12,                // 1/s: as a slide swings back through straight, this brakes the swing. Higher = less swing-back after a catch
     settle: 4,                    // 1/s: with no key, extra help bringing the car back in line (higher = quicker, less swing-back)
-    guard: { from: 42, range: 30, push: 9, damp: 7 }, // spin guard: from this angle (°), fully on `range` ° later; push = rad/s² back
+    guard: { from: 48, range: 30, push: 9, damp: 7 }, // spin guard: from this angle (°), fully on `range` ° later; push = rad/s² back
                                                        // towards the travel, damp = how hard it brakes the rotation. Higher = harder to spin
     // Phones (src/handling/physics-step.js): tilt steering and auto gas. Keys never use these.
     phone: {
@@ -250,7 +259,7 @@ const CONFIG = {
   cars: [
     // gasDrift (any car, default 1): × gasWide and gasTuck, how much the gas steers this car's drift. The Kestrel's grip already holds it
     // in on the gas (its weight goes to the rear), so at 1 it still reacts the least; Strada 0.6 sits in the middle; Nightjar 1.2 the most
-    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.82, turn: 1.0, rear: 1.0, rearDrive: 0.85, gasDrift: 1.0,
+    { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.82, turn: 1.0, rear: 1.0, rearDrive: 0.85, gasDrift: 0.8,
       paint: 0xf4f6f8, stripe: 0xffc928, skirt: 0x1f4fa3, number: '7',
       liveries: [
         { id: 'ridgeline', name: 'Ridgeline',   design: 'ridgeline', base: 0xf4f6f8, a: 0xffc928, b: 0x1f4fa3, c: 0x14213f, wheel: 0xd9dde2, numBg: 0xffc928, numFg: 0x101820, plate: 'KR 07-GT', wing: 0x14213f, spons: ['ROTOR OIL', 'NORTHGATE', 'BRINDLE'] },
@@ -258,7 +267,7 @@ const CONFIG = {
         { id: 'magma',     name: 'Magma',       design: 'magma',     base: 0x17181c, a: 0xff4a12, b: 0xffb81c, c: 0x2a1208, wheel: 0xff4a12, numBg: 0xffb81c, numFg: 0x17181c, plate: 'MG 66-HT', pod: true, wing: 0xff4a12, spons: ['TAMARACK', 'NORTHGATE', 'ROTOR OIL'], number: '66' },
         { id: 'mint',      name: 'Alpine Mint', design: 'mint',      base: 0x35d6a4, a: 0x3a1a6b, b: 0xf4f6f8, c: 0x1a0d36, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x3a1a6b, plate: 'AM 12-IN', wing: 0x3a1a6b, spons: ['BRINDLE BANK', 'HALCYON', 'PIKE RACING'], number: '12' },
       ] },
-    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 1.0,  turn: 1.12, rear: 0.95, rearDrive: 1.15, gasDrift: 0.6,
+    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 1.05, turn: 1.12, rear: 0.95, rearDrive: 1.15, gasDrift: 1.0,
       paint: 0xd8342c, stripe: 0xf4f6f8, skirt: 0x1b1d20, number: '4',
       liveries: [
         { id: 'signal',  name: 'Signal Red',   design: 'signal', base: 0xd8342c, a: 0xf4f6f8, b: 0x1b1d20, c: 0x1b1d20, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x1b1d20, plate: 'SR 04-HF', wing: 0x1b1d20, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'BRINDLE'] },
@@ -277,7 +286,7 @@ const CONFIG = {
     //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; still slower than a clean line, rule 5)
     //   slideFrom / slideFull   its own speeds (m/s) where the rear's looseness fades in (here: fully loose from 54 km/h)
     { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.3, turn: 1.05, rear: 0.85, rearDrive: 1.15, tarmacSlide: 9,
-      slideBite: 3, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 9, slideFull: 18, gasDrift: 1.2,
+      slideBite: 3, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 0.9, slideFrom: 9, slideFull: 18, gasDrift: 1.3, maxAngle: 44,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
         { id: 'nj-dusk',  name: 'Dusk',      design: 'dusk',    base: 0x14161c, a: 0xff8a1e, b: 0xf4f6f8, c: 0x14161c, wheel: 0xff8a1e, numBg: 0xff8a1e, numFg: 0x14161c, plate: 'NJ 09-KR', wing: 0xff8a1e, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'HALCYON'], number: '9' },

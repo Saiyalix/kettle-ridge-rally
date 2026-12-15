@@ -36,7 +36,7 @@ class Car {
     this.brakeIn = 0;
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
     this.beta = 0; this.grounded = 1; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9;
-    this.wx = 0; this.wxV = 0; this.wy = 0; this.wyV = 0; this.aLat = 0; this.keyS = 0;   // weight model state (arcadeForces)
+    this.wx = 0; this.wxV = 0; this.wy = 0; this.wyV = 0; this.aLat = 0; this.keyS = 0; this.hbT = 9; this.hbSide = 0;   // weight model state (arcadeForces)
     this.lastVel = new THREE.Vector3(); this.vis = { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false };   // visual body attitude
     this.dbg = { gripUse: 0, traction: 1, yawT: 0, yawNow: 0, drift: false };
     this.prevPos = new THREE.Vector3(); this.prevQ = new THREE.Quaternion();      // for smooth rendering between physics steps
@@ -50,7 +50,7 @@ class Car {
     this.gear = 1; this.steer = 0; this.shiftTimer = 0; this.brakeIn = 0;
     this.steerIn = 0; this.drift = false; this.driftDir = 0; this.driftBlend = 0; this.driftNeutral = 0; this.driftCounter = 0; this.driftKick = 0;
     this.beta = 0; this.groundS = 1; this.airTime = 0; this.surfS = null; this.loadF = 1; this.loadR = 1; this.prevBeta = 0; this.betaRate = 0; this.driftBoost = 0; this.driftSide = 0; this.prevBrakeKey = 0; this.keyHeld = 0; this.keySide = 0; this.gasS = 0; this.kickS = 9;
-    this.wx = 0; this.wxV = 0; this.wy = 0; this.wyV = 0; this.aLat = 0; this.keyS = 0;   // weight model state (arcadeForces)
+    this.wx = 0; this.wxV = 0; this.wy = 0; this.wyV = 0; this.aLat = 0; this.keyS = 0; this.hbT = 9; this.hbSide = 0;   // weight model state (arcadeForces)
     this.lastVel.set(0, 0, 0); Object.assign(this.vis, { roll: 0, pitch: 0, heave: 0, rollV: 0, pitchV: 0, heaveV: 0, init: false });
   }
 
@@ -326,7 +326,10 @@ class Car {
     if (arcade) this.updateBodyPose(dt);
   }
 
-  /* ARCADE DRIVING (90s arcade rally style): a two-axle car with simple, forgiving tyres.
+  /* ARCADE DRIVING. Live mode (CONFIG.arcade.weight.attitude, Team Weight): the line is the steering's (whole-car side grip at the
+     centre of mass), the drift angle is the weight's (see WEIGHT and ATTITUDE below) and the yaw follows it like a heavy car. Every
+     other force (engine, brakes, drag, air, walking pace) is shared with the older model described next (weight.attitude = false):
+     a two-axle car with simple, forgiving tyres.
      - Steering: at speed a held key asks the front tyres for grip towards that side, measured from where the
        front axle is travelling. No key = the wheels follow the slide (automatic countersteer).
      - Each axle has a grip limit from the surface, the car and the load on it (weight transfer comes from the
@@ -539,7 +542,7 @@ class Car {
     if (att) {
       // attitude mode: the whole car's side grip answers the key (front and rear together, as a gripping car corners), so the line is
       // the steering's and the drift angle never drags the car wide or tightens it by itself
-      const capP = capF + (inp.handbrake ? capR : capRfull);
+      const capP = capF + capRfull * (inp.handbrake ? WT.hbGrip : 1);   // the handbrake costs the rear some of its grip
       Ff = clamp(capP * tyre(alphaF, peakF, A.falloff.front), -m * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5, m * vx * Math.abs(Math.tan(alphaF)) / dt * 0.5);
       Fr = 0; Fc = 0;
     }
@@ -562,9 +565,12 @@ class Car {
     const slideS = (SS.slide + (CAR.tarmacSlide || 0) * SS.tarm) * D2R * CAR.drift;
     let theta = slideS * leanK * loose * fastK * gasF * unload * this.keyS + WT.tapExtra * D2R * CAR.drift * boost;
     let dirS = Math.sign(lean);
-    if (inp.handbrake && sc !== 0 && speed > D.minSpeed) { theta = Math.max(theta, WT.hbAngle * D2R); dirS = Math.sign(sc); }
+    // handbrake: throws the tail to hbAngle; let go of it (still steering that way) and the car stays round, easing back over hbHold s
+    this.hbT = inp.handbrake ? 0 : this.hbT + dt;
+    if (inp.handbrake && sc !== 0 && speed > D.minSpeed) { theta = Math.max(theta, WT.hbAngle * D2R); dirS = Math.sign(sc); this.hbSide = Math.sign(sc); }
+    else if (this.hbT < WT.hbHold && this.hbSide && sc * this.hbSide > 0 && speed > D.minSpeed) { theta = Math.max(theta, WT.hbAngle * D2R * (1 - (this.hbT / WT.hbHold) ** 2)); dirS = this.hbSide; }
     else if (boost > 0.5 && this.driftSide) dirS = this.driftSide;
-    const betaStar = dirS * Math.min(theta, (inp.handbrake ? Math.max(WT.maxAngle, WT.hbAngle) : WT.maxAngle) * D2R);
+    const betaStar = dirS * Math.min(theta, (inp.handbrake || this.hbT < WT.hbHold ? Math.max(pc('maxAngle', WT.maxAngle), WT.hbAngle) : pc('maxAngle', WT.maxAngle)) * D2R);
     this.dbg.betaStar = betaStar;
     this.dbg.gripUse = Math.max(Math.abs(Ff) / Math.max(capF, 1), Math.abs(Fr) / Math.max(capR, 1));
     this.dbg.traction = capR / Math.max(1, muR * Nr0 * lr);
@@ -577,8 +583,10 @@ class Car {
     let yawAcc = 0;
     if (att && wv > 0 && nC) {
       // the yaw follows: it turns the nose towards betaStar over `settle` s, as fast as a heavy car can (yawMax rad/s², yawLag s)
-      const rStar = pathRate + (betaStar - beta) / WT.settle;
-      yawAcc += clamp((rStar - r) / WT.yawLag, -WT.yawMax, WT.yawMax) * wv;
+      // (the handbrake snaps it round hbSnap × quicker: it is a deliberate throw)
+      const hbK = inp.handbrake ? WT.hbSnap : 1;
+      const rStar = pathRate + (betaStar - beta) / (WT.settle / hbK);
+      yawAcc += clamp((rStar - r) / WT.yawLag, -WT.yawMax * hbK, WT.yawMax * hbK) * wv;
     }
     if (!att && wv > 0 && nC) {
       const neutral = 1 - clamp(Math.abs(this.steerIn) / 0.3, 0, 1);
