@@ -413,8 +413,9 @@ class Car {
     let side = share > 0 ? this.holdSide : 0;
     if (inp.handbrake && speed > 3) {
       // handbrake: throw the tail out towards the key (or keep the slide's own side with no key), for hairpins
-      side = sc !== 0 ? Math.sign(sc) : (Math.sign(beta) || this.kickSide || 1);
-      angle = Math.max(angle, A.handbrake.angle * clamp((speed - 3) / 5, 0, 1));
+      // (no key and no slide: it just slows the car in a straight line)
+      side = sc !== 0 ? Math.sign(sc) : Math.abs(beta) > 3 * D2R ? Math.sign(beta) : 0;
+      if (side !== 0) angle = Math.max(angle, A.handbrake.angle * clamp((speed - 3) / 5, 0, 1));
     } else if (this.driftKick > 0 && this.kickSide && sc * this.kickSide > 0) {
       // just after a handbrake pull the big angle eases down to the held one instead of snapping back
       angle = Math.max(angle, A.handbrake.angle * this.driftKick * this.driftKick * (this.hbKick || 0));

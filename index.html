@@ -724,9 +724,9 @@ const CONFIG = {
     shareLag: 0.1,                // s: smoothing of how far the key is turned, for the drift angle only (steadier phone tilt drifts)
     partCurve: 1.3,               // phone part tilt: drift angle × (share ^ partCurve). Higher = small tilts slide even less
     liftTuck: 0.32,               // gas off: drift angle × (1 − liftTuck × car gasDrift). Higher = lifting tucks the nose in more
-    liftFrom: 0.35,               // gas below this share starts to tuck the drift in (fully at no gas). Part throttle holds the drift
+    liftFrom: 0.3,                // gas below this share starts to tuck the drift in (fully at no gas). Part throttle holds the drift
     gripSlip: 3,                  // ° of slide any surface shows at full turn (tyres working). Higher = more alive on tarmac
-    gasLag: 0.15,                 // s: how smoothly a gas change reaches the drift angle
+    gasLag: 0.3,                  // s: how smoothly a gas change reaches the drift angle
     brakeKick: 8,                 // ° added to the drift angle while braking with a key held (weight forward). Higher = a tap rotates more
     brakeTurn: 0.15,              // a brake tap or handbrake pull with the key held: the line bends this much tighter for a moment
     kickFade: 0.5,                // s: after a brake tap or handbrake pull the extra angle fades over this
@@ -793,7 +793,7 @@ const CONFIG = {
         { id: 'magma',     name: 'Magma',       design: 'magma',     base: 0x17181c, a: 0xff4a12, b: 0xffb81c, c: 0x2a1208, wheel: 0xff4a12, numBg: 0xffb81c, numFg: 0x17181c, plate: 'MG 66-HT', pod: true, wing: 0xff4a12, spons: ['TAMARACK', 'NORTHGATE', 'ROTOR OIL'], number: '66' },
         { id: 'mint',      name: 'Alpine Mint', design: 'mint',      base: 0x35d6a4, a: 0x3a1a6b, b: 0xf4f6f8, c: 0x1a0d36, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x3a1a6b, plate: 'AM 12-IN', wing: 0x3a1a6b, spons: ['BRINDLE BANK', 'HALCYON', 'PIKE RACING'], number: '12' },
       ] },
-    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 0.92, turn: 1.12, gasDrift: 1.0, scrub: 1.0,
+    { id: 'strada', name: 'Strada HF', blurb: 'Light and punchy. Quicker away and loves a long slide.', accel: 1.06, top: 1.02, grip: 0.97, drift: 0.9, turn: 1.12, gasDrift: 1.0, scrub: 1.0,
       paint: 0xd8342c, stripe: 0xf4f6f8, skirt: 0x1b1d20, number: '4',
       liveries: [
         { id: 'signal',  name: 'Signal Red',   design: 'signal', base: 0xd8342c, a: 0xf4f6f8, b: 0x1b1d20, c: 0x1b1d20, wheel: 0xf4f6f8, numBg: 0xf4f6f8, numFg: 0x1b1d20, plate: 'SR 04-HF', wing: 0x1b1d20, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'BRINDLE'] },
@@ -803,7 +803,7 @@ const CONFIG = {
       ] },
     // Third car, the drift car (owner 2026-11-12: "slidey, distinctly different, built for long drifts"). Own body + liveries by art.
     // Biggest angles, slides on fast tarmac too, swings a little lazier, and a drift costs it half the speed it costs the others.
-    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.15, turn: 1.05, gasDrift: 1.1, scrub: 0.25,
+    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.15, turn: 1.05, gasDrift: 1.0, scrub: 0.25,
       driftIn: 0.17, driftOut: 0.24, tarmacDrift: 15, tarmacFrom: 8, tarmacFull: 20,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
@@ -2193,8 +2193,9 @@ class Car {
     let side = share > 0 ? this.holdSide : 0;
     if (inp.handbrake && speed > 3) {
       // handbrake: throw the tail out towards the key (or keep the slide's own side with no key), for hairpins
-      side = sc !== 0 ? Math.sign(sc) : (Math.sign(beta) || this.kickSide || 1);
-      angle = Math.max(angle, A.handbrake.angle * clamp((speed - 3) / 5, 0, 1));
+      // (no key and no slide: it just slows the car in a straight line)
+      side = sc !== 0 ? Math.sign(sc) : Math.abs(beta) > 3 * D2R ? Math.sign(beta) : 0;
+      if (side !== 0) angle = Math.max(angle, A.handbrake.angle * clamp((speed - 3) / 5, 0, 1));
     } else if (this.driftKick > 0 && this.kickSide && sc * this.kickSide > 0) {
       // just after a handbrake pull the big angle eases down to the held one instead of snapping back
       angle = Math.max(angle, A.handbrake.angle * this.driftKick * this.driftKick * (this.hbKick || 0));
