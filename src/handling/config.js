@@ -130,7 +130,7 @@ const CONFIG = {
     frontAim: 1.0,                // held key = front tyres at this × their peak slip angle. Higher = sharper turn-in, more rotation
     slideHold: 1.15,              // × the surface's `slide` angle where a held key stops adding rotation (the slide settles there).
                                   // Higher = bigger, longer slides from steering alone
-    fastHold: { from: 25, to: 40, share: 0.7 }, // m/s, m/s, share: above `from` the held drift angle shrinks, to `share` of it by `to`.
+    fastHold: { from: 31, to: 46, share: 0.75 }, // m/s, m/s, share: above `from` the held drift angle shrinks, to `share` of it by `to`.
                                   // Lower share = calmer, smaller drifts in fast corners (quicker S-bends); 1 = the same angle at every speed
     partHold: 1.0,                // part steering (phone tilt): a held part key settles the slide at (share ^ partHold) × the full
                                   // key's hold angle. 1 = in proportion; higher = small tilts slide even less. Keys are always full
@@ -297,7 +297,7 @@ const CONFIG = {
     //   holdBase / spinFull     its own CONFIG.arcade.wheelspin.holdBase / full: keeps more of its drift with the gas off (its long
     //               drifts) and reaches the full drift with less wheelspin
     { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.04, turn: 1.05, rear: 0.85, rearDrive: 1.15,
-      slideBite: 4, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 1.0, slideFrom: 8, slideFull: 15, holdBase: 0.68, spinFull: 0.1,
+      slideBite: 4, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 1.0, slideFrom: 8, slideFull: 15, holdBase: 0.64, spinFull: 0.1,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
         { id: 'nj-dusk',  name: 'Dusk',      design: 'dusk',    base: 0x14161c, a: 0xff8a1e, b: 0xf4f6f8, c: 0x14161c, wheel: 0xff8a1e, numBg: 0xff8a1e, numFg: 0x14161c, plate: 'NJ 09-KR', wing: 0xff8a1e, spons: ['ROTOR OIL', 'KETTLE CO-OP', 'HALCYON'], number: '9' },
