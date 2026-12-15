@@ -480,7 +480,7 @@ class Car {
     // the spinning tyres keep their side grip, so a countersteer or letting go always straightens the car, full gas or not (rule 1)
     const withKey = Math.sign(sc) * (beta + clamp(this.betaRate, -3, 3) * catchNow) / D2R;
     const spinGate = clamp(Math.abs(this.steerIn) / 0.5, 0, 1) * clamp((withKey + WS.gateDeg) / (2 * WS.gateDeg), 0, 1);
-    const circle = Math.sqrt(Math.max(0.04, 1 - (used / Math.max(capR, 1)) ** 2)) * (1 - WS.side * wSpin * powerFade * spinGate);
+    const circle = Math.sqrt(Math.max(0.04, 1 - (used / Math.max(capR, 1)) ** 2)) * (1 - WS.side * Math.max(wSpin, boost) * powerFade * spinGate);   // a deliberate kick (drift memory) counts as full wheelspin while it lasts
     // the rear's own side grip (which holds the tail) shrinks with the drive and the wheelspin: the tail swings out. Part of what they
     // take stays in the carried grip below (powerCarry), so in a power slide the tyres still pull the car round towards the nose
     capR *= circle; capRfull *= circle + (1 - circle) * A.powerCarry * loose;
@@ -654,7 +654,9 @@ class Car {
         // lower gear stays under driftHigh) and never up before upSlide, so the gas always has wheelspin to give in the corner
         const sliding = slideDeg > GB.slideDeg || driftGear, pinned = this.rpm >= E.redlineRpm - 50 && now > GB.upPinned;
         const upAt = GB.upLight + (E.shiftUpRpm - GB.upLight) * smoothstep(clamp((this.gasAvg - 0.3) / 0.6, 0, 1));
-        if (driftGear && throttle > 0.5 && this.gear > 2 && roadS(this.gear) < GB.driftLow && roadS(this.gear - 1) < GB.driftHigh) { shift(-1); this.kickHold = GB.kickHold; }
+        // past this gear's limiter on the road speed alone (a reset or rescue at speed): straight to the lowest gear that fits, in one change
+        if (now > E.redlineRpm && this.gear < G.length) { let gr = this.gear; while (gr < G.length && road(gr) > GB.upSlide) gr++; shift(gr - this.gear); }
+        else if (driftGear && throttle > 0.5 && this.gear > 2 && roadS(this.gear) < GB.driftLow && roadS(this.gear - 1) < GB.driftHigh) { shift(-1); this.kickHold = GB.kickHold; }
         else if (this.gear < G.length && (now > GB.upSlide || (pinned && !driftGear) || (!sliding && this.kickHold <= 0 && now > upAt))) shift(1);
         else if (this.gear > 1 && throttle > 0.9 && lifted && now < GB.kick && road(this.gear - 1) < GB.kickMax) { shift(-1); this.kickHold = GB.kickHold; }
         // down when the revs fall (the real revs, wheelspin included: a power slide keeps its gear); in a slide only when they are really low
