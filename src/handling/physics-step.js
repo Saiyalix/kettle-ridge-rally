@@ -37,6 +37,10 @@
     const tiltSteer = isTouch && tiltMode ? tiltToSteer(tiltDeg, H) : 0;
     inp.steer = driving ? (keySteer || tiltSteer) : 0;
     inp.handbrake = driving && !!k('hb');
+    // gears (Car.drivetrain): automatic unless a manual-gears option exists and is on (ui's job; not in this build yet).
+    // One change per press of the 'gup' / 'gdn' keys once ui maps them
+    inp.manual = typeof manualGears !== 'undefined' && !!manualGears;
+    inp.shiftUp = driving && !!tapped.gup; inp.shiftDown = driving && !!tapped.gdn;
     for (const t in tapped) tapped[t] = false;
     car.prevPos.copy(car.pos); car.prevQ.copy(car.q);
     if (state === 'finished' || state === 'gameover') { inp.throttle = 0; inp.steer = 0; inp.brake = car.vForward > 1 ? 0.5 : 0; }
