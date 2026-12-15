@@ -337,13 +337,17 @@ class Car {
      - Each axle has a grip limit from the surface, the car and the load on it (weight transfer comes from the
        suspension). When the rear runs out first the tail swings out: wheelspin (Car.drivetrain: real revs, torque and
        gears; what the driven tyres can't hold spins them, and a spinning tyre loses side grip), a brake tap or lifting off
-       (weight forward) and the handbrake all make that happen. Off the gas the wheels stop spinning and the car mostly grips.
+       (weight forward) and the handbrake all make that happen. Off the gas the wheels stop spinning; on a loose surface the rear
+       still slides a little by itself (surface rear < 1).
+     - Team Revs (Drive Cup): on a loose surface the automatic picks the drift gear, light gas already gives the full drift
+       (wheelspin.gasFull, smoothed by gasLag), fast corners hold a smaller drift (fastHold), a brake tap or handbrake while steering
+       counts as full wheelspin once the gas is back on.
      - As the slide grows, a held key asks for less front grip (`slideHold`), so the slide settles at an angle
        set by the wheelspin, the surface and the car instead of spinning. The spin guard stops the rest.
      - So the gas steers a held slide: more gas (more revs, a lower gear) = more wheelspin = wider; lifting = the tyres bite, the nose tucks in.
      - The tyres decide where the car goes: in a slide the grip the rear lost is handed back as a side force that bends
        the path towards where the nose points, and throttle doesn't take that away (`powerCarry`), so on the gas the car
-       drives out along its nose. Sliding costs a little speed (`slideKeep`): a drift is never faster than gripping.
+       drives out along its nose. Sliding costs only a little speed (`slideKeep`): a drift is about as quick as gripping.
      - The engine pushes along the car's nose; brakes and drag act along the direction of travel. */
   arcadeForces(dt, inp, throttle, brake, fwd, up) {
     const A = CONFIG.arcade, D = A.drift, CAR = CONFIG.cars[CONFIG.carIndex] || CONFIG.cars[0], m = CONFIG.car.mass, g = CONFIG.gravity, R = CONFIG.wheels.radius;

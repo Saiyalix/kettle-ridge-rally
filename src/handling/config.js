@@ -100,13 +100,14 @@ const CONFIG = {
   //     With no key the front wheels follow the slide (automatic countersteer), so letting go straightens the car.
   //  2. The engine drives the wheels through real gears (Car.drivetrain, CONFIG.engine): the force at the wheels is the torque at
   //     these revs × gear × final drive × gas. What the driven tyres can't hold on this surface spins them (`wheelspin`). A spinning
-  //     tyre pulls mostly along the car and loses side grip, so wheelspin at the rear lets the tail out: low gear + high revs + loose
-  //     surface = big slide, a high gear on tarmac = grip. Off the gas the wheels stop spinning and the car mostly grips; lifting
-  //     off, a brake tap and the handbrake can still start a slide, the gas keeps it going. The slide settles where front and rear
-  //     balance, never in a spin.
+  //     tyre pulls mostly along the car and loses side grip, so wheelspin at the rear lets the tail out. Team Revs (Drive Cup): on a
+  //     loose surface the automatic picks the drift gear (gearbox.driftLow/High), so steer + any real gas (from wheelspin.gasFull)
+  //     gives a big held drift in any corner; tarmac mostly grips on the gas (its spin share is small). Off the gas a loose surface
+  //     still slides (rear < 1), but smaller (wheelspin.holdBase): lifting tucks the nose in. A brake tap or the handbrake while
+  //     steering starts a deliberate drift that the gas then keeps going. The slide settles where front and rear balance, never in a spin.
   //  3. The handbrake takes most of the rear grip away (tight turns, hairpins).
   //  The tyres decide where the car goes: in a slide the lost rear grip still bends the path towards the nose (slideCarry,
-  //  powerCarry), and a slide costs a little speed (slideKeep), so drifting is never faster than gripping.
+  //  powerCarry), and a slide costs only a little speed (slideKeep 0.95), so a drift is about as quick as gripping (Drive Cup).
   //  4. Spin guard: past guard.from degrees the car resists the slide growing, hard.
   // Weight (body roll, dive, squat, bounce) is drawn from the real accelerations: see `body` below.
   arcade: {
@@ -149,7 +150,7 @@ const CONFIG = {
       side: 0.85,                 // share of a tyre's side grip that full wheelspin takes away. Higher = the tail steps out harder on the gas
       gateDeg: 4,                 // °: ...only while a key turns the car the way it slides; it fades out as the slide turns against the key (gone 4° the other way)
       front: 0.1,                 // share of that at the front wheels (all-wheel drive: front wheelspin pushes the nose wide)
-      holdBase: 0.78,              // with the wheels gripping a held slide settles at this share of its full angle (slideHold); full wheelspin
+      holdBase: 0.78,             // with the wheels gripping a held slide settles at this share of its full angle (slideHold); full wheelspin
                                   //   = the full angle. Lower = gas off tucks the nose in more. Per car: CONFIG.cars[].holdBase
       push: 0.85,                 // share of the force beyond the tyres' hold that still drives the car (arcade: spinning tyres still push)
       cut: 0.05,                  // s the limiter cuts the power when the revs reach the redline: the wheels stop spinning, the tyres bite, the revs
@@ -157,7 +158,8 @@ const CONFIG = {
       shiftCut: 0.06,             // s without drive while the gearbox changes gear
       launch: 2800,               // rpm the clutch lets the engine rise to when pulling away (fades out by 12 m/s)
     },
-    // Automatic gearbox (the default). Manual gears are an option in the pause menu (Car.drivetrain, inp.manual).
+    // Automatic gearbox (the default). Manual gears work in Car.drivetrain (inp.manual / shiftUp / shiftDown) but this build has no
+    // pause-menu option or gear buttons for them yet (ui's job), so players always have the automatic.
     gearbox: {
       slideDeg: 9,                // ° of slide that counts as "in a slide": the box holds its gear (no change up mid-drift)...
       upSlide: 7000,              // ...unless the road speed alone needs this many revs in this gear (it can't hold any more)...
@@ -183,7 +185,7 @@ const CONFIG = {
     slideFrom: 7,                 // m/s (25 km/h): below this the rear grips like the front (no slides at a crawl)...
     slideFull: 19,                // m/s (68 km/h): ...above this the surface's full rear looseness applies
     slideCarry: 1.1,              // share of the rear grip lost to a loose surface that still bends your path towards the nose (at the
-                                  // centre, so the tail still swings out). Higher = slides corner as hard as gripping
+                                  // centre, so the tail still swings out). Higher = slides corner harder (1 = as hard as gripping; above 1 a drift corners a little harder)
     slideKeep: 0.95,              // share of the speed a slide scrubs (tyres and carried grip) that you keep. Higher = a held slide loses
                                   // less speed (1 = none, sliding gets faster than gripping); lower = drifting costs more speed
     powerCarry: 0.9,              // share of the rear side grip that the drive and wheelspin take (power slide) which still pulls the car round
@@ -245,11 +247,12 @@ const CONFIG = {
     // top = top speed share, drag = rolling drag,
     // trac = how much drive force the tyres hold along the car, in g per load on the driven axle: anything past it spins the wheels.
     //        Lower = wheelspin in higher gears (snow spins in most gears, tarmac only in 1st and 2nd at high revs)
-    // rear = rear side grip vs front with no wheelspin (lower = the tail lets go more easily by itself; the slide comes from wheelspin),
+    // rear = rear side grip vs front with no wheelspin (lower = the tail lets go more easily by itself, even off the gas; wheelspin adds the rest),
     // peak = slip angle of most grip (°; higher = softer, more progressive),
     // slide = angle (° × slideHold × car drift) where a held key stops adding rotation: the most a held slide grows
     // bite = share of a car's slideBite that works here (default 1; only the Nightjar has one). 0 on grass: no deep drifts off the road
-    // spin = share of wheelspin's side-grip loss that works here (default 1). Lower on grass: no deep drifts off the road
+    // spin = share of wheelspin's side-grip loss that works here (default 1). Low on tarmac (it mostly grips on the gas) and lower on grass;
+    //        under 0.8 the automatic never picks a drift gear here
     surfaces: {
       tarmac: { maxG: 1.6,  top: 1.0,  drag: 0.02, trac: 0.6,  rear: 1.02, peak: 6.5, slide: 16, spin: 0.4 },
       gravel: { maxG: 1.3,  top: 0.96, drag: 0.04, trac: 0.24, rear: 0.66,  peak: 9,   slide: 34 },
@@ -267,7 +270,7 @@ const CONFIG = {
     // drift = × the surfaces' slide angle, turn = rotation, rear = rear side grip vs front, rearDrive = × CONFIG.arcade.rearDrive (share of the
     // engine's force at the rear wheels: higher = more of the wheelspin at the rear, so the gas swings the tail out more).
     // Kestrel: planted all-wheel drive (near 50/50, its wheelspin is spread over all four wheels); Strada: rear-biased and punchy, loves a slide
-    // (its rear wheelspin already widens its drifts, so its drift is below 1 and the Nightjar stays the widest: 7° more, CLAUDE.md).
+    // (its rear wheelspin already widens its drifts, so its drift is below 1 and the Nightjar stays the widest).
     { id: 'kestrel', name: 'Kestrel GT4', blurb: 'Planted and precise. Grips hard and turns in sharply.', accel: 1.0, top: 1.0, grip: 1.06, drift: 0.8, turn: 1.0, rear: 1.0, rearDrive: 0.85,
       paint: 0xf4f6f8, stripe: 0xffc928, skirt: 0x1f4fa3, number: '7',
       liveries: [
@@ -292,10 +295,10 @@ const CONFIG = {
     //               deeper. A handbrake pull or brake tap brings it in at once; off on grass (CONFIG.arcade.surfaces.grass.bite).
     //               Quick taps and corrections never get it, so the car stays tidy when you are just placing it.
     //   slideCatch  its own CONFIG.arcade.slideCatch for slides from steering alone (higher = calmer swing-out, steadier drift)
-    //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; still slower than a clean line, rule 5)
+    //   slideKeep   its own CONFIG.arcade.slideKeep (higher = a drift loses less speed; 1 = none)
     //   slideFrom / slideFull   its own speeds (m/s) where the rear's looseness fades in (here: fully loose from 54 km/h)
-    //   holdBase / spinFull     its own CONFIG.arcade.wheelspin.holdBase / full: keeps more of its drift with the gas off (its long
-    //               drifts) and reaches the full drift with less wheelspin
+    //   holdBase / spinFull     its own CONFIG.arcade.wheelspin.holdBase / full: here the gas matters most (full gas holds the widest
+    //               drift of the three, lifting tucks it in the most) and it reaches the full drift with less wheelspin
     { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.03, drift: 1.04, turn: 1.05, rear: 0.85, rearDrive: 1.15,
       slideBite: 2, biteAfter: 0.6, biteRamp: 0.6, slideCatch: 0.4, slideKeep: 1.0, slideFrom: 8, slideFull: 15, holdBase: 0.66, spinFull: 0.1,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
