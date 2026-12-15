@@ -120,7 +120,7 @@
     const low = quality === 'low', sz = low ? 64 : 128, S = sz / 128, r = mulberry32(56), c = document.createElement('canvas'); c.width = c.height = sz;
     const g = c.getContext('2d'); g.fillStyle = '#9db0b0'; g.fillRect(0, 0, sz, sz);
     for (let i = 0; i < 46; i++) { const x = r() * sz, y = r() * sz, w = (8 + r() * 22) * S; g.fillStyle = r() < 0.6 ? 'rgba(255,255,255,0.14)' : 'rgba(30,50,60,0.14)'; for (const dx of [-sz, 0, sz]) for (const dy of [-sz, 0, sz]) { g.beginPath(); g.ellipse(x + dx, y + dy, w, (1 + r() * 1.6) * S, 0, 0, 7); g.fill(); } }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = low ? 1 : 4; return srgb(t);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = low ? 1 : 4; return pixelTex(srgb(t), low ? 1 : 2);
   }
   // heraldry (invented): Thornwick = a golden thorn-ring on crimson (A), a crimson thorn-branch on teal and cream (B), crimson to gold pennant stripes (C)
   function bannerTex() {
@@ -147,7 +147,7 @@
     g.fillStyle = 'rgba(255,255,255,0.1)'; for (let y = 0; y < 256; y += 20) g.fillRect(204, y, 52, 2);
     // cloth: soft folds and a worn edge
     for (let i = 0; i < 6; i++) { const x = 8 + i * 34; g.fillStyle = i % 2 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)'; g.fillRect(x, 0, 10, 256); }
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = low ? 1 : 4; return srgb(t);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = low ? 1 : 4; return pixelTex(srgb(t), low ? 1 : 2);
   }
   const BAN = { A: [0.012, 0.396], B: [0.416, 0.796], C: [0.81, 0.99] };          // u ranges of the three pictures
 

@@ -144,7 +144,7 @@
     for (const g of groups) spectatorGroup(g, { tag: g.tag, n: g.n, width: 5 });
     if (night) {                                                            // lit tents and towers: warm glows (night.js)
       for (const t of L.tents) glowSpots.push({ x: t.x, y: t.y + 2.9, z: t.z, c: 0xffd9a0, size: 2.2 });
-      for (const t of L.towers) glowSpots.push({ x: t.x, y: t.y + 7.8, z: t.z, c: 0xfff2d0, size: 2.4 });
+      for (const t of L.towers) glowSpots.push({ x: t.x, y: t.y + 4.0, z: t.z, c: 0xfff2d0, size: 2.4 });          // the timing hut's window (art/details.js tvTowers)
       for (const m of L.marshals) glowSpots.push({ x: m.x, y: m.y + 2.4, z: m.z, c: 0xff9a40, size: 0.5 });
     }
     return L;

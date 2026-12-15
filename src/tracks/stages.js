@@ -138,21 +138,22 @@ const STAGES = [
       ['R', 80, 48], ['S', 120], ['R', 45, 120], ['L', 120, 30], ['S', 100], ['R', 100, 34],
       ['S', 80], ['L', 40, 150], ['S', 150], ['S', 150],
     ],
-    // look: bright day. Big painted cumulus on deep blue, crisp sun. (sunEl / sunAz = degrees above the horizon / compass bearing, 0 = start direction)
+    // look: hazy sunny morning, late-90s arcade style. Big painted cumulus on a deep saturated blue, a warm hazy sun lower in the sky
+    // (longer shadows), and a warm cream haze at the horizon that the far forest melts into. (sunEl / sunAz = degrees above the horizon / compass bearing, 0 = start direction)
     look: {
-      skyTop: 0x0f55e0, skyMid: 0x3a95f5, horizon: 0xcfe8ff, fogNear: 150, fogFar: 640,
-      hemiSky: 0xcfe6ff, hemiGround: 0x5a6a58, hemi: 1.0, sun: 0xffeccc, sunI: 4.2, exposure: 1.1, sunEl: 52, sunAz: -123,
-      ink: 0x1c2440, env: [0x7ab8ff, 0xeaf5ff, 0x5a6a3a],
-      sky: { clouds: 'cumulus', seed: 5, sunCol: 0xfffbe8, sunSize: 0.03, glowCol: 0xfff0c0, glowAmt: 0.35, band: 0, shade: 0x9fb8e0, lit: 0xffffff, rim: 0xfff4cc },
+      skyTop: 0x1450c8, skyMid: 0x4f9ce8, horizon: 0xeee0c4, fogNear: 130, fogFar: 600,
+      hemiSky: 0xd4e2ff, hemiGround: 0x6a6448, hemi: 1.0, sun: 0xffe2b4, sunI: 4.3, exposure: 1.1, sunEl: 36, sunAz: -123,
+      ink: 0x1c2440, env: [0x6aa6f0, 0xf2e6d0, 0x5a6a3a],
+      sky: { clouds: 'cumulus', seed: 5, sunCol: 0xfff8e0, sunSize: 0.035, glowCol: 0xffdc9c, glowAmt: 0.62, band: 0.3, shade: 0x93a8d6, lit: 0xffffff, rim: 0xfff0c4 },
       // far landmarks (compass bearing from the start direction, + = to the left; docs/region.md: Kettle Tower on the ridge to the north-west, Port Sallow far to the south, a village spire in the next valley)
       landmarks: [{ kind: 'mast', az: 62, dist: 2300, h: 140 }, { kind: 'town', az: 236, dist: 2900, w: 1100, h: 60 }, { kind: 'spire', az: 18, dist: 1900, h: 55 }],
       ridge: [
-        { col: 0x9cbbe6, base: 2, amp: 80, per: 5, oct: 4, jag: 1, mist: 0.5, snow: 0xffffff },
-        { col: 0x86b2dc, base: -14, amp: 56, per: 7, oct: 4, jag: 0, mist: 0.45 },
-        { col: 0x6fa6a6, base: -30, amp: 40, per: 9, oct: 3, jag: 0, mist: 0.4, trees: 1, treeCol: 0x4f8f8a },
+        { col: 0xa2b4dc, base: 2, amp: 80, per: 5, oct: 4, jag: 1, mist: 0.55, snow: 0xffffff },
+        { col: 0x8aa8cc, base: -14, amp: 56, per: 7, oct: 4, jag: 0, mist: 0.5 },
+        { col: 0x6c9a88, base: -30, amp: 40, per: 9, oct: 3, jag: 0, mist: 0.42, trees: 1, treeCol: 0x4f8670 },
       ],
-      grade: { tint: [1.03, 1.0, 0.96], lift: [0.0, 0.004, 0.016], sat: 1.32, con: 1.1, bloom: 0.4, thresh: 0.86, vig: 0.3 },
-      grassA: [0.34, 0.62, 0.30], grassB: [0.48, 0.72, 0.32], dirt: [0.74, 0.60, 0.40], snow: [0.90, 0.94, 1.0], rock: [0.62, 0.60, 0.66],
+      grade: { tint: [1.06, 1.0, 0.93], lift: [0.008, 0.004, 0.018], sat: 1.3, con: 1.12, bloom: 0.45, thresh: 0.84, vig: 0.32 },
+      grassA: [0.38, 0.60, 0.26], grassB: [0.54, 0.70, 0.28], dirt: [0.76, 0.60, 0.40], snow: [0.90, 0.94, 1.0], rock: [0.64, 0.60, 0.62],
     },
   },
   {
@@ -179,10 +180,10 @@ const STAGES = [
     ],
     // look: late-afternoon sunset. Low warm sun, long shadows, orange-purple sky, purple haze in the distance
     look: {
-      skyTop: 0x241a68, skyMid: 0x9a4f9e, horizon: 0xb877a8, fogNear: 200, fogFar: 900,
+      skyTop: 0x2a1a6c, skyMid: 0xb4538e, horizon: 0xe08e8a, fogNear: 200, fogFar: 900,
       hemiSky: 0xa898f0, hemiGround: 0x483580, hemi: 2.0, sun: 0xffb070, sunI: 7.0, exposure: 1.0, sunEl: 17, sunAz: -60,
       ink: 0x2a1c44, env: [0x6a4a9a, 0xff9a70, 0x4a3050], shadowBias: -0.0006, shadowNormal: 0.05, dust: 0.8,
-      sky: { clouds: 'sunset', seed: 12, sunCol: 0xfff2c0, sunSize: 0.05, glowCol: 0xff9238, glowAmt: 0.9, band: 0.9, shade: 0x4a2a70, lit: 0xff9a52, rim: 0xffe08a },
+      sky: { clouds: 'sunset', seed: 12, sunCol: 0xfff2c0, sunSize: 0.055, glowCol: 0xff8a30, glowAmt: 1.1, band: 1.1, shade: 0x4a2a70, lit: 0xff9a52, rim: 0xffe08a },
       ridge: [
         { col: 0xf0a49a, base: 4, amp: 100, per: 5, oct: 4, jag: 1, mist: 0.55 },
         { col: 0xc87ba4, base: -10, amp: 84, per: 6, oct: 4, jag: 1, mist: 0.5 },
@@ -192,7 +193,7 @@ const STAGES = [
       // far landmarks: Red Mesa itself (flat-topped rock, ahead of the finish) and a wind farm on the horizon (docs/region.md)
       landmarks: [{ kind: 'mesa', az: -72, dist: 2300, w: 900, h: 170, mist: 0.2 }, { kind: 'windfarm', az: 38, dist: 2600, w: 1100, h: 90, mist: 0.3 }],
       noPeaks: true,
-      grade: { tint: [1.05, 0.98, 0.94], lift: [0.014, 0.0, 0.036], sat: 1.14, con: 1.13, bloom: 0.5, thresh: 0.8, bloom2: 0.2, vig: 0.38 },
+      grade: { tint: [1.08, 0.98, 0.92], lift: [0.016, 0.0, 0.034], sat: 1.2, con: 1.13, bloom: 0.5, thresh: 0.8, bloom2: 0.2, vig: 0.38 },
       grassA: [0.42, 0.62, 0.30], grassB: [0.56, 0.68, 0.34], dirt: [0.70, 0.56, 0.40], snow: [0.95, 0.97, 1.0], rock: [0.50, 0.43, 0.47],
     },
   },
@@ -295,7 +296,7 @@ const STAGES = [
       skyTop: 0x3f78c4, skyMid: 0xe6b27a, horizon: 0xf6d6a6, fogNear: 100, fogFar: 560,
       hemiSky: 0x9cc0ee, hemiGround: 0xc09068, hemi: 1.55, sun: 0xffe0b0, sunI: 6.4, exposure: 1.0, sunEl: 13, sunAz: -70,
       ink: 0x3a2018, env: [0x9ec0e8, 0xffd8a8, 0x9a6040], shadowBias: -0.0006, shadowNormal: 0.05, dust: 1.1,
-      sky: { clouds: 'sunset', seed: 18, sunCol: 0xfff4d0, sunSize: 0.05, glowCol: 0xffb060, glowAmt: 0.7, band: 0.55, shade: 0xb48aa0, lit: 0xffcf8c, rim: 0xfff0c0 },
+      sky: { clouds: 'sunset', seed: 18, sunCol: 0xfff4d0, sunSize: 0.055, glowCol: 0xffa050, glowAmt: 0.9, band: 0.7, shade: 0xb48aa0, lit: 0xffcf8c, rim: 0xfff0c0 },
       ridge: [
         { col: 0xe0b08a, base: 4, amp: 90, per: 5, oct: 4, jag: 1, mist: 0.6 },
         { col: 0xb87060, base: -10, amp: 74, per: 6, oct: 4, jag: 1, mist: 0.5 },
@@ -304,7 +305,7 @@ const STAGES = [
       // far landmarks: Red Mesa itself (flat-topped rock, ahead of the finish) and a wind farm on the horizon (docs/region.md)
       landmarks: [{ kind: 'mesa', az: -72, dist: 2300, w: 900, h: 170, mist: 0.2 }, { kind: 'windfarm', az: 38, dist: 2600, w: 1100, h: 90, mist: 0.3 }],
       noPeaks: true,
-      grade: { tint: [1.03, 1.0, 0.96], lift: [0.008, 0.006, 0.02], sat: 1.02, con: 1.1, bloom: 0.4, thresh: 0.86, bloom2: 0.15, vig: 0.3 },
+      grade: { tint: [1.05, 1.0, 0.94], lift: [0.01, 0.006, 0.02], sat: 1.12, con: 1.12, bloom: 0.42, thresh: 0.84, bloom2: 0.15, vig: 0.32 },
       grassA: [0.86, 0.76, 0.60], grassB: [0.95, 0.87, 0.69], dirt: [0.50, 0.28, 0.20], snow: [0.95, 0.97, 1.0], rock: [0.47, 0.29, 0.22],
     },
   },
@@ -321,10 +322,23 @@ const STAGES = [
     flatRoad: [{ from: TEST_AT[testIdx('DRIFT AREA')] - 40, to: TEST_AT[testIdx('DRIFT AREA')] + TEST_LEN[testIdx('DRIFT AREA')] + 40, ramp: 150 }],
     signs: TEST_SECTIONS.map((g, i) => ({ s: i ? TEST_AT[i] + 24 : 70, text: g[0], bg: TEST_SIGN_COL[g[1]][0], fg: TEST_SIGN_COL[g[1]][1] })),
     segments: TEST_SECTIONS.flatMap(g => g[2]),
-    look: null,   // set below: the SS1 daytime look, with the fog pushed back so the whole playground can be seen
+    look: null,   // set below: the SS1 world under an overcast sky, with the fog pushed back so the whole playground can be seen
   },
 ];
-STAGES[STAGES.length - 1].look = Object.assign({}, STAGES[0].look, { fogNear: 260, fogFar: 1100 });
+// Test Track look (art): a flat grey overcast day, soft light from high up, short soft shadows, muted but not dull (the era's "testing day" look)
+STAGES[STAGES.length - 1].look = Object.assign({}, STAGES[0].look, {
+  fogNear: 260, fogFar: 1100,
+  skyTop: 0x7d8ea8, skyMid: 0xaab6c6, horizon: 0xd6dade,
+  hemiSky: 0xe4eaf2, hemiGround: 0x6c6a5c, hemi: 1.7, sun: 0xf4f0e8, sunI: 2.2, exposure: 1.12, sunEl: 62, sunAz: -123,
+  env: [0x9aa8bc, 0xdfe3e8, 0x5c6450],
+  sky: { clouds: 'overcast', seed: 9, sunCol: 0xf6f4ee, sunSize: 0.03, glowCol: 0xffffff, glowAmt: 0.18, band: 0, shade: 0x8d97a8, lit: 0xe8ecf0, rim: 0xf4f4f2 },
+  ridge: [
+    { col: 0x9aa6b6, base: 2, amp: 76, per: 5, oct: 4, jag: 1, mist: 0.6 },
+    { col: 0x8a98a4, base: -14, amp: 54, per: 7, oct: 4, jag: 0, mist: 0.55 },
+    { col: 0x66806e, base: -30, amp: 40, per: 9, oct: 3, jag: 0, mist: 0.45, trees: 1, treeCol: 0x4c6c5a },
+  ],
+  grade: { tint: [1.0, 1.0, 1.0], lift: [0.006, 0.008, 0.014], sat: 1.12, con: 1.1, bloom: 0.3, thresh: 0.9, vig: 0.3 },
+});
 const CHAMP_STAGES = STAGES.filter(s => !s.practice).length;      // the championship runs the stages that are not practice stages (they come first in the list)
 CONFIG.stage = STAGES[0];
 

@@ -17,6 +17,13 @@
     }
     out[0] = clamp(px, 2, CT.W - 3) / CT.W; out[1] = 1 - py / CT.H;
   }
+  // mud-flap picture: a corner of the left side tile that no body face uses (below every nose), as big as the flap itself.
+  // flapUV maps a point on a flap (u 0..1 across, v 0..1 top to bottom) into that patch; the livery painter (art/car-livery.js) draws the flap there.
+  const FLAP_PATCH = { z0: 2.2, z1: 1.88, y0: -0.33, y1: -0.56 };
+  function flapUV(u, v, out) {
+    const z = FLAP_PATCH.z0 + (FLAP_PATCH.z1 - FLAP_PATCH.z0) * clamp(u, 0.04, 0.96), y = FLAP_PATCH.y0 + (FLAP_PATCH.y1 - FLAP_PATCH.y0) * clamp(v, 0.04, 0.96);
+    out[0] = (CT.zMax - z) * CT.ppm / CT.W; out[1] = 1 - (CT.yTop - y) * CT.ppm / CT.H;
+  }
   const hx3 = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
   const newPart = () => ({ pos: [], nor: [], uv: [], col: [] });
   const _xm = new THREE.Matrix4(), _xq = new THREE.Quaternion(), _xe = new THREE.Euler(), _xp = new THREE.Vector3(), _xs = new THREE.Vector3();
@@ -30,14 +37,16 @@
       part.pos.push(p[k * 3], p[k * 3 + 1], p[k * 3 + 2]); part.nor.push(n[k * 3], n[k * 3 + 1], n[k * 3 + 2]);
       part.col.push(col[0], col[1], col[2]);
     }
-    if (uvOn) {
+    if (typeof uvOn === 'function') { const o = [0, 0]; for (let k = 0; k < 3; k++) { uvOn(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], o); part.uv.push(o[0], o[1]); } }     // own mapping (e.g. mud flaps onto their patch of the livery)
+    else if (uvOn) {
       const ax = p[3] - p[0], ay = p[4] - p[1], az = p[5] - p[2], bx = p[6] - p[0], by = p[7] - p[1], bz = p[8] - p[2];
       let fx = ay * bz - az * by, fy = az * bx - ax * bz, fz = ax * by - ay * bx; const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy /= l; fz /= l;
       const o = [0, 0];
       for (let k = 0; k < 3; k++) { carUV(p[k * 3], p[k * 3 + 1], p[k * 3 + 2], fx, fy, fz, o); part.uv.push(o[0], o[1]); }
     } else for (let k = 0; k < 3; k++) part.uv.push(0.004, 0.004);
   }
-  // add a three.js primitive (Box, Cylinder, Lathe, ...) to a part; m = Matrix4 (or null); col = hex or [r,g,b] or fn(x,y,z) -> [r,g,b]
+  // add a three.js primitive (Box, Cylinder, Lathe, ...) to a part; m = Matrix4 (or null); col = hex or [r,g,b] or fn(x,y,z) -> [r,g,b];
+  // uvOn = true (livery atlas by position and facing), false (none) or fn(x, y, z, out) that writes the uv of a car-space point into out
   function addGeo(part, geo, m, col, uvOn) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (m) g.applyMatrix4(m);

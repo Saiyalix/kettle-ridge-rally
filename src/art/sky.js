@@ -5,6 +5,7 @@
      The ring is a cylinder around the camera at 1850 m with the ridge silhouettes. Its foot is the fog colour,
      so the far ground melts into it. Both follow the camera, so they never come closer.
      Stage looks set it all in `look.sky` and `look.ridge` (see tracks/stages.js). 'low' draws the same pictures at half size.
+     Cloud styles (`look.sky.clouds`): 'cumulus' (fair-weather towers) | 'sunset' (long flat lit streaks) | 'overcast' (a grey deck over the whole sky) | 'night' / other (a few thin wisps).
      Far landmarks: a stage look may list `landmarks: [ { kind, az, dist, ... } ]`, painted on the ring in front of a ridge layer (nothing is drawn if the look has none).
        kind: 'mast' (lattice radio mast, red lights) | 'dam' (concrete wall) | 'town' (far town: roofs and warm lights) | 'spire' (village church with a spire) |
              'bridge' (a viaduct on arches) | 'tower' (stone lookout / lit tower; lit: true) | 'mesa' (flat-topped red rock) | 'windfarm' (little turbines)
@@ -117,6 +118,20 @@
       for (let i = 0; i < 8; i++) { const el = 24 + r() * 14, wd = 14 + r() * 22; list.push([r() * 360, el, wd, wd * (0.22 + r() * 0.1), { puffs: 12 + Math.floor(wd / 2.5), lx: -0.28, ly: -0.38, flat: true, tall: 1 }]); }
     } else if (S.clouds === 'sunset') {
       for (let i = 0; i < 40; i++) { const el = 3 + Math.pow(r(), 1.25) * 34, wd = (20 + r() * 46) * (0.55 + el / 50); list.push([r() * 360, el, wd, wd * (0.045 + r() * 0.04), { puffs: 16 + Math.floor(wd / 2), lx: 0.05, ly: 0.5, squash: 0.55, tall: 0.5, round: 0.5 }]); }
+    } else if (S.clouds === 'overcast') {
+      // a grey deck over the whole sky: one even sheet, then long soft bands of thinner (lighter) and heavier (darker) cloud.
+      // (grey = how much light the cloud gets; the shader colours it with shade / lit.) Bands get thinner and flatter towards the horizon.
+      g.fillStyle = 'rgba(150,150,150,0.96)'; g.fillRect(0, 0, W, H);
+      const ky = H / 512;
+      for (let i = 0; i < 300; i++) {
+        const el = 0.5 + Math.pow(r(), 0.85) * 44, cy = yOf(el), hh = (5 + r() * 14) * ky * (0.35 + el / 26), ww = (24 + r() * 90) * pxX, x0 = r() * W, v = r() < 0.55 ? 200 + r() * 55 : 70 + r() * 60, a = 0.25 + r() * 0.35;
+        for (const dx of [-W, 0, W]) {
+          const cx = x0 + dx; if (cx + ww < 0 || cx - ww > W) continue;
+          g.save(); g.translate(cx, cy); g.scale(ww / hh, 1);
+          const gr = g.createRadialGradient(0, 0, 0, 0, 0, hh); gr.addColorStop(0, `rgba(${v | 0},${v | 0},${v | 0},${a})`); gr.addColorStop(1, `rgba(${v | 0},${v | 0},${v | 0},0)`);
+          g.fillStyle = gr; g.beginPath(); g.arc(0, 0, hh, 0, 7); g.fill(); g.restore();
+        }
+      }
     } else {
       for (let i = 0; i < 12; i++) { const el = 4 + r() * 30, wd = 25 + r() * 40; list.push([r() * 360, el, wd, wd * 0.05, { puffs: 14, lx: -0.2, ly: -0.5, squash: 0.5, tall: 0.5, round: 0.5 }]); }
     }

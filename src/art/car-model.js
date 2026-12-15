@@ -42,6 +42,7 @@
       z0: 0.86, z1: -1.56, belt: 0.0, tumble: 0.15, bz: [-0.42, 0.05],
       yR: curve1([[-1.56, 0.285], [-1.25, 0.52], [-0.95, 0.75], [-0.55, 0.815], [-0.1, 0.815], [0.12, 0.795], [0.55, 0.52], [0.86, 0.255]]),
       wB: curve1([[-1.56, 0.64], [-1.2, 0.74], [-0.9, 0.8], [0.1, 0.8], [0.5, 0.7], [0.86, 0.6]]),
+      ws: [0.1, 0.3], rw: [-1.0, -0.66],      // sun-strip banner rows: top of the windscreen / of the rear window (z range, painted on the top tile)
     },
   };
   KESTREL.w = (z) => KESTREL.w0(z) + 0.05 * bump(z, 1.24, 0.55) + 0.055 * bump(z, -1.33, 0.58);
@@ -55,6 +56,7 @@
       z0: 0.62, z1: -1.74, belt: 0.0, tumble: 0.1, bz: [-0.56, 0.05],
       yR: curve1([[-1.74, 0.36], [-1.5, 0.68], [-1.3, 0.86], [-1.0, 0.9], [-0.4, 0.91], [0.02, 0.89], [0.2, 0.8], [0.45, 0.5], [0.62, 0.31]]),
       wB: curve1([[-1.74, 0.7], [-1.5, 0.77], [-1.2, 0.82], [0.0, 0.82], [0.35, 0.76], [0.62, 0.7]]),
+      ws: [0.04, 0.24], rw: [-1.46, -1.22],
     },
   };
   STRADA.w = (z) => STRADA.w0(z) + 0.04 * bump(z, 1.24, 0.55) + 0.04 * bump(z, -1.33, 0.55);
@@ -69,6 +71,7 @@
       z0: 0.55, z1: -1.45, belt: 0.0, tumble: 0.15, bz: [-0.35, 0.05],
       yR: curve1([[-1.45, 0.3], [-1.2, 0.5], [-0.9, 0.67], [-0.5, 0.74], [-0.1, 0.74], [0.15, 0.7], [0.4, 0.5], [0.55, 0.27]]),
       wB: curve1([[-1.45, 0.66], [-1.1, 0.78], [-0.6, 0.82], [0.1, 0.8], [0.55, 0.62]]),
+      ws: [0.12, 0.3], rw: [-1.08, -0.78],
     },
   };
   NIGHTJAR.w = (z) => NIGHTJAR.w0(z) + 0.05 * bump(z, 1.24, 0.55) + 0.08 * bump(z, -1.33, 0.62);
@@ -118,7 +121,12 @@
       if (f.band === 1 || f.cap) return { part: P.cabin, col: wh, uv: true };
       if (f.band === 3) return { part: P.cabin, col: black, uv: false };
       if (f.band === 2) return Math.abs(f.z - c.bz[0]) < c.bz[1] * 0.5 ? { part: P.cabin, col: black, uv: false } : { part: P.glass, col: [1, 1, 1], uv: false };
-      return (f.n[2] > 0.28 || f.n[2] < -0.28) ? { part: P.glass, col: [1, 1, 1], uv: false } : { part: P.cabin, col: wh, uv: true };
+      if (f.n[2] > 0.28 || f.n[2] < -0.28) {
+        // the top rows of the windscreen and of the rear window carry a printed sun strip; tested on the row's middle so the strip's edge is straight
+        const bn = f.n[2] > 0 ? c.ws : c.rw, zq = i >= 0 && i < st.length - 1 ? (st[i].z + st[i + 1].z) / 2 : f.z;
+        return bn && zq > bn[0] && zq < bn[1] ? { part: P.cabin, col: wh, uv: true } : { part: P.glass, col: [1, 1, 1], uv: false };
+      }
+      return { part: P.cabin, col: wh, uv: true };
     }, { N: 7, crease: 40 });
   }
 
@@ -146,6 +154,16 @@
       }
     }
     return p;
+  }
+
+  /* rally mud flaps: a plate hanging just behind each rear wheel arch, seen from behind; the picture comes from the livery (flapUV, art/car-geo.js) */
+  function mudFlaps(P, sp, low) {
+    const [zc, , R] = sp.arches[1], z = zc - R - 0.06, yT = Math.min(-0.24, sp.yb(z) + 0.05), yB = -0.47;
+    both((s) => {
+      const xi = s * 0.56, xo = s * 0.88;
+      box(P.body, 0.32, yT - yB, 0.012, (xi + xo) / 2, (yT + yB) / 2, z, [1, 1, 1], { uv: (x, y, zz, out) => flapUV((x - xi) / (xo - xi), (yT - y) / (yT - yB), out) });
+      if (!low) box(P.dark, 0.3, 0.018, 0.03, (xi + xo) / 2, yT - 0.01, z + 0.01, hx3(DARK));                      // the bracket it hangs from
+    });
   }
 
   /* small shared bits */
@@ -348,15 +366,36 @@
   }
 
   // high quality paint: clear-coated, mirroring the blurred sky. Devices that cannot make the blurred sky (no float targets) get the plain glossy paint
-  function glossPaint(map) {
+  function glossPaint(map, mud = MUD) {
     const env = envPMREM();
-    if (!env) return new THREE.MeshPhongMaterial({ map, vertexColors: true, specular: 0x666666, shininess: 80, envMap, reflectivity: 0.22, combine: THREE.MixOperation });
-    return new THREE.MeshPhysicalMaterial({ map, vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, envMap: env, envMapIntensity: 0.65 });
+    if (!env) return muddy(new THREE.MeshPhongMaterial({ map, vertexColors: true, specular: 0x666666, shininess: 80, envMap, reflectivity: 0.22, combine: THREE.MixOperation }), mud);
+    return muddy(new THREE.MeshPhysicalMaterial({ map, vertexColors: true, roughness: 0.4, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, envMap: env, envMapIntensity: 0.65 }), mud);
+  }
+  /* Mud on the paint (drawn only). A shader patch on the paint material: the car is cut into 7 cm blocks (car space), each block gets mud
+     once the mud level passes its height on the body plus a random offset, so dirt starts at the sills and creeps up in chunky specks,
+     thickest low down and behind the wheels; even fully dirty, the roof, the belt line and most of the door number stay clean.
+     mud = { uMud: 0..1, uMudCol } uniforms shared by every material that uses them (MUD: the player, RIVAL_MUD: all rivals). */
+  function muddy(m, mud) {
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uMud = mud.uMud; sh.uniforms.uMudCol = mud.uMudCol;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMudP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMudP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uMud; uniform vec3 uMudCol; varying vec3 vMudP;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (uMud > 0.001) {
+            vec3 cb = floor(vMudP * vec3(14.0, 14.0, 7.0)), cc = floor(vMudP * vec3(5.0, 5.0, 2.5));     // 7 x 14 cm blocks (streaks along the car) in 20 x 40 cm blotches
+            float n = 0.55 * fract(sin(dot(cb, vec3(12.9898, 78.233, 37.719))) * 43758.5453) + 0.45 * fract(sin(dot(cc, vec3(39.346, 11.135, 83.155))) * 23421.631);
+            float az = abs(vMudP.z);
+            float h = (vMudP.y + 0.5) + 0.18 * step(az, 0.75) - 0.12 * step(1.62, az);       // doors stay cleaner, the ends behind the wheels get more
+            diffuseColor.rgb = mix(diffuseColor.rgb, uMudCol * (0.8 + 0.4 * n), step(h + n * 0.5, uMud * 0.8) * 0.9);
+          }`);
+    };
+    m.customProgramCacheKey = () => 'mud-' + m.type;
+    return m;
   }
   function carMaterials(low, L) {
     const m = {};
     if (low) {
-      m.paint = new THREE.MeshLambertMaterial({ map: carTex, vertexColors: true });
+      m.paint = muddy(new THREE.MeshLambertMaterial({ map: carTex, vertexColors: true }), MUD);
       m.dark = new THREE.MeshLambertMaterial({ vertexColors: true }); m.trim = m.dark;
       m.glass = new THREE.MeshLambertMaterial({ color: 0x2a3d50 });
     } else {
@@ -388,6 +427,7 @@
       return { P, det: { frontPlate: [0, 0, 0, 0], rearPlate: [0, 0, 0, 0] } };
     }
     const det = [buildKestrelDetails, buildStradaDetails, buildNightjarDetails][ci](P, L, low, mats);
+    mudFlaps(P, sp, low);
     return { P, det };
   }
 
@@ -401,8 +441,8 @@
       const cv = document.createElement('canvas'); cv.width = size; cv.height = Math.round(size * CT.H / CT.W);
       paintLivery(cv, ci, L);
       if (carTex) carTex.dispose();
-      carTex = new THREE.CanvasTexture(cv); carTex.anisotropy = maxAniso; carTex.colorSpace = THREE.SRGBColorSpace; carTexKey = key;
-      carStats.texBytes = Math.round(cv.width * cv.height * 4 * 1.33);
+      carTex = pixelTex(new THREE.CanvasTexture(cv), low ? 2 : 4); carTex.anisotropy = maxAniso; carTex.colorSpace = THREE.SRGBColorSpace; carTexKey = key;     // 256 texels across, square texels: the era's car skins
+      carStats.texBytes = Math.round(carTex.image.width * carTex.image.height * 4 * 1.33);
     }
     for (const m of carMatsLive) m.dispose();
     const mats = carMaterials(low, L); carMatsLive = [...new Set(Object.values(mats))];

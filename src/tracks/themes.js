@@ -295,13 +295,28 @@
   }
 
   /* ---------- trackside: spectators behind tape and sponsor boards (all brands invented) ---------- */
-  const SPONSORS = [['ROTOR OIL', '#d32f2f', '#ffffff'], ['KAISER TYRES', '#ffd600', '#111111'], ['NOVA FUEL', '#1565c0', '#ffffff'], ['GRIPMAX', '#111111', '#ffd600'],
-    ['SOLARIS', '#ef6c00', '#ffffff'], ['TURBO COLA', '#c62828', '#ffe082'], ['VELOCE', '#2e7d32', '#ffffff'], ['ZENITH WATCHES', '#283593', '#ffd54f']];
+  // the same made-up companies that sponsor the cars (art/car-livery.js); each board: flat colour, two rules, a simple badge, heavy italic name
+  const SPONSORS = [['ROTOR OIL', '#d32f2f', '#ffffff', 'disc'], ['TAMARACK TYRES', '#ffd600', '#111111', 'tread'], ['HALCYON FILM', '#1565c0', '#ffffff', 'sun'], ['AUROC PLUGS', '#111111', '#ffd600', 'bolt'],
+    ['KETTLE CO-OP', '#ef6c00', '#ffffff', 'ring'], ['RIDGE COLA', '#c62828', '#ffe082', 'diamond'], ['NORTHGATE RADIO', '#2e7d32', '#ffffff', 'bars'], ['BRINDLE BANK', '#283593', '#ffd54f', 'chevron']];
+  function sponsorBadge(g, kind, x, y, r, fg, bg) {
+    g.fillStyle = fg; g.strokeStyle = fg; g.lineWidth = r * 0.28; g.beginPath();
+    if (kind === 'disc') { g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = bg; g.beginPath(); g.arc(x, y, r * 0.45, 0, 7); g.fill(); }
+    else if (kind === 'tread') { for (let i = -2; i <= 2; i++) g.fillRect(x + i * r * 0.42 - r * 0.12, y - r, r * 0.24, r * 2); }
+    else if (kind === 'sun') { g.arc(x, y, r * 0.55, 0, 7); g.fill(); for (let a = 0; a < 8; a++) { g.save(); g.translate(x, y); g.rotate(a * Math.PI / 4); g.fillRect(r * 0.7, -r * 0.1, r * 0.3, r * 0.2); g.restore(); } }
+    else if (kind === 'bolt') { g.moveTo(x + r * 0.3, y - r); g.lineTo(x - r * 0.5, y + r * 0.1); g.lineTo(x, y + r * 0.1); g.lineTo(x - r * 0.3, y + r); g.lineTo(x + r * 0.5, y - r * 0.1); g.lineTo(x, y - r * 0.1); g.closePath(); g.fill(); }
+    else if (kind === 'ring') { g.arc(x, y, r * 0.8, 0, 7); g.stroke(); g.fillRect(x - r * 0.2, y - r * 0.2, r * 0.4, r * 0.4); }
+    else if (kind === 'diamond') { g.moveTo(x, y - r); g.lineTo(x + r * 0.8, y); g.lineTo(x, y + r); g.lineTo(x - r * 0.8, y); g.closePath(); g.fill(); }
+    else if (kind === 'bars') { for (let i = 0; i < 3; i++) g.fillRect(x - r + i * r * 0.75, y + r - r * (0.8 + i * 0.6), r * 0.5, r * (0.8 + i * 0.6)); }
+    else { for (const dx of [-0.45, 0.25]) { g.beginPath(); g.moveTo(x + (dx - 0.3) * r, y - r * 0.8); g.lineTo(x + (dx + 0.3) * r, y); g.lineTo(x + (dx - 0.3) * r, y + r * 0.8); g.lineTo(x + (dx - 0.05) * r, y + r * 0.8); g.lineTo(x + (dx + 0.55) * r, y); g.lineTo(x + (dx - 0.05) * r, y - r * 0.8); g.closePath(); g.fill(); } }
+  }
   let sponsorMats = null;
   function getSponsorMats() {
-    if (!sponsorMats) sponsorMats = SPONSORS.map(([txt, bg, fg]) => lit({ map: canvasTex(512, 96, (g, w, h) => {
+    if (!sponsorMats) sponsorMats = SPONSORS.map(([txt, bg, fg, badge]) => lit({ map: canvasTex(512, 96, (g, w, h) => {
       g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; g.fillRect(0, 6, w, 4); g.fillRect(0, h - 10, w, 4);
-      g.font = 'italic 900 58px "Arial Black", "Saira Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(txt, w / 2, h / 2 + 2);
+      sponsorBadge(g, badge, 58, h / 2, 26, fg, bg);
+      g.font = 'italic 900 58px "Arial Black", "Saira Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg;
+      const tw = g.measureText(txt).width, room = w - 130, k = Math.min(1, room / tw);
+      g.save(); g.translate(104 + room / 2, h / 2 + 2); g.scale(k, 1); g.fillText(txt, 0, 0); g.restore();
     }) }));
     for (const m of sponsorMats) { m.userData.keep = true; m.map.userData.keep = true; }     // cached for every stage: the stage dispose leaves them
     return sponsorMats;

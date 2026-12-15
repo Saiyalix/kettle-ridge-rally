@@ -79,10 +79,11 @@
     const low = rivalKit.low, look = RIVAL_LOOKS[i], L = rivalLiveryOf(i), ci = look.ci;
     const size = low ? 256 : 512, cv = document.createElement('canvas'); cv.width = size; cv.height = Math.round(size * CT.H / CT.W);
     paintLivery(cv, ci, L);
-    const tex = new THREE.CanvasTexture(cv); tex.anisotropy = low ? 1 : 2; tex.colorSpace = THREE.SRGBColorSpace;
-    rivalTexBytes += Math.round(cv.width * cv.height * 4 * 1.33);
-    const lod = { tex, bytes: Math.round(cv.width * cv.height * 4 * 1.33), mats: [], casters: [], hi: null, lo: new THREE.Group(), far: new THREE.Group(), plates: [], tris: { lo: 0, hi: 0, far: 0 } };
-    const matLo = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true }); lod.mats.push(matLo);
+    const tex = pixelTex(new THREE.CanvasTexture(cv), low ? 2 : 4); tex.anisotropy = low ? 1 : 2; tex.colorSpace = THREE.SRGBColorSpace;     // 128 texels across: chunky, like the player's
+    const texBytes = Math.round(tex.image.width * tex.image.height * 4 * 1.33);
+    rivalTexBytes += texBytes;
+    const lod = { tex, bytes: texBytes, mats: [], casters: [], hi: null, lo: new THREE.Group(), far: new THREE.Group(), plates: [], tris: { lo: 0, hi: 0, far: 0 } };
+    const matLo = muddy(new THREE.MeshLambertMaterial({ map: tex, vertexColors: true }), RIVAL_MUD); lod.mats.push(matLo);     // as dirty as the stage is loose (art/renderer.js applyLook)
     const mk = (grp, geo, mat, shadow) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; if (shadow) lod.casters.push(m); grp.add(m); return m; };
     const lo = rivalShape(ci, look.pod, true); lod.tris.lo = lo.tris;
     mk(lod.lo, lo.geo.paint, matLo, true); mk(lod.lo, lo.geo.dark, rivalKit.lo.dark, true); mk(lod.lo, lo.geo.glass, rivalKit.lo.glass, false); mk(lod.lo, lo.geo.emit, rivalKit.lo.lamp, false);
@@ -90,7 +91,7 @@
     mk(lod.far, fs.geo.paint, matLo, false); mk(lod.far, fs.geo.dark, rivalKit.lo.dark, false); mk(lod.far, fs.geo.emit, rivalKit.lo.lamp, false);
     r.g.add(lod.lo, lod.far); r.wheels = [];
     if (!low) {
-      const hs = rivalShape(ci, look.pod, false), K = rivalKit.hi, matHi = glossPaint(tex); lod.mats.push(matHi);
+      const hs = rivalShape(ci, look.pod, false), K = rivalKit.hi, matHi = glossPaint(tex, RIVAL_MUD); lod.mats.push(matHi);
       const g = lod.hi = new THREE.Group(); g.visible = false;
       mk(g, hs.geo.paint, matHi, true); mk(g, hs.geo.dark, K.dark, true); if (hs.geo.trim) mk(g, hs.geo.trim, K.trim, false);
       mk(g, hs.geo.glass, K.glass, false); mk(g, hs.geo.emit, K.lamp, false);
