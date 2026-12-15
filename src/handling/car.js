@@ -503,7 +503,7 @@ class Car {
     this.betaRate += ((beta - this.prevBeta) / dt - this.betaRate) * Math.min(1, dt * 30); this.prevBeta = beta;
     // + = already rotated towards the key (looking slideCatch s ahead, so a fast swing is caught early)
     const into = (beta + clamp(this.betaRate, -3, 3) * catchNow) * Math.sign(sc);
-    const aim = into > 0 ? clamp(1 - into / holdKey, -0.6, 1) : 1;      // past the hold angle the key even countersteers a little
+    const aim = into > 0 ? clamp((1 - into / holdKey) * A.holdGain, -0.6, 1) : 1;   // holdGain: how firmly the slide is held near holdKey      // past the hold angle the key even countersteers a little
     const deltaHigh = travF * A.selfAlign + sc * peakF * A.frontAim * (aim > 0 ? Math.min(1, biteK * aim) : aim);
     const maxLock = 0.62;                                              // rad (35°): the wheels' real lock
     const delta = clamp(sc * lockLow * (1 - sf) + deltaHigh * sf, -maxLock, maxLock);

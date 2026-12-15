@@ -602,7 +602,7 @@ const CONFIG = {
 
   car: {
     mass: 1230,                   // kg, R5-class rally car with crew
-    inertia: { pitch: 1650, yaw: 1550, roll: 480 }, // kg·m² around local x, y, z. Lower yaw = quicker rotation
+    inertia: { pitch: 1650, yaw: 2200, roll: 480 }, // kg·m² around local x, y, z. Lower yaw = quicker rotation
     stability: 0.6,               // spin protection (like art of rally's stability slider): past stabilityAngle, resists the slide growing. 0 = off
     stabilityAngle: 38,           // degrees of slide before it starts helping
   },
@@ -711,8 +711,10 @@ const CONFIG = {
     steerFrom: 4,                 // m/s: below this a key is plain wheel angle (full lock for hairpins)...
     steerFull: 12,                // m/s: ...above this a key asks the front tyres for grip (blend in between)
     frontAim: 1.0,                // held key = front tyres at this × their peak slip angle. Higher = sharper turn-in, more rotation
-    slideHold: 1.15,              // × the surface's `slide` angle where a held key stops adding rotation (the slide settles there).
+    slideHold: 1.4,               // × the surface's `slide` angle where a held key stops adding rotation (the slide settles there).
                                   // Higher = bigger, longer slides from steering alone
+    holdGain: 1.0,                // how firmly a held key keeps the slide near that angle: 1 = it settles at about 0.6× it, 2.5 = about 0.85×.
+                                  // Higher = deeper, steadier drifts that need less from the rear; lower = the rear's grip decides more
     partHold: 1.0,                // part steering (phone tilt): a held part key settles the slide at (share ^ partHold) × the full
                                   // key's hold angle. 1 = in proportion; higher = small tilts slide even less. Keys are always full
     // The gas steers a held slide (owner 2026-11-12: "control the drift based on how much gas I give"). It moves the angle where a held
@@ -749,13 +751,13 @@ const CONFIG = {
       rearLat: 0.3,               // rear grip lost per share of weight leaning sideways (loose surfaces, at speed). Higher = loose corners go sideways sooner
       swing: 0.3,                 // rear grip lost per share of weight still swinging across (a flick). Higher = bigger pendulum
       frontLat: 0.05,             // front grip lost per share of sideways lean (a little: the fronts keep steering)
-      rearMin: 0.35,
+      rearMin: 0.35,              // the rear never gets lighter than this share of its normal load
       holdMin: 0.35,              // share of the full drift angle a held key gets before any weight leans sideways (a quick press on a straight)...
+      leanFull: 0.8,              // ...and the full angle once the sideways lean reaches this × the surface's grip (g). Lower = drifts deepen sooner
       hiFrom: 24, hiTo: 40,       // m/s (86 / 144 km/h): from hiFrom the drift angle shrinks, down to hiKeep × at hiTo. The car is planted at speed
       hiKeep: 0.55,               // lower = fast sweepers are taken nearer straight (steadier at speed); 1 = as deep as slow corners
-      leanFull: 0.8,              // ...and the full angle once the sideways lean reaches this × the surface's grip (g). Lower = drifts deepen sooner
       fadeFrom: 0.4,              // × the held-key settle angle: from this slide on, an unloaded rear starts getting its grip back...
-      fadeTo: 0.9,                // ...and has it all back here, so the weight starts drifts but never swings them into a spin              // the rear never gets lighter than this share of its normal load
+      fadeTo: 0.9,                // ...and has it all back here, so the weight starts drifts but never swings them into a spin
     },
     powerSlide: 1.0,              // share of the rear drive force that eats rear grip. Higher = throttle pushes the tail out more
     brakeRear: 0.35,              // share of braking done by the rear wheels
@@ -2332,7 +2334,7 @@ class Car {
     this.betaRate += ((beta - this.prevBeta) / dt - this.betaRate) * Math.min(1, dt * 30); this.prevBeta = beta;
     // + = already rotated towards the key (looking slideCatch s ahead, so a fast swing is caught early)
     const into = (beta + clamp(this.betaRate, -3, 3) * catchNow) * Math.sign(sc);
-    const aim = into > 0 ? clamp(1 - into / holdKey, -0.6, 1) : 1;      // past the hold angle the key even countersteers a little
+    const aim = into > 0 ? clamp((1 - into / holdKey) * A.holdGain, -0.6, 1) : 1;   // holdGain: how firmly the slide is held near holdKey      // past the hold angle the key even countersteers a little
     const deltaHigh = travF * A.selfAlign + sc * peakF * A.frontAim * (aim > 0 ? Math.min(1, biteK * aim) : aim);
     const maxLock = 0.62;                                              // rad (35°): the wheels' real lock
     const delta = clamp(sc * lockLow * (1 - sf) + deltaHigh * sf, -maxLock, maxLock);
