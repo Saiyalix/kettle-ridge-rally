@@ -131,9 +131,9 @@ const CONFIG = {
     shareLag: 0.1,                // s: smoothing of how far the key is turned, for the drift angle only (steadier phone tilt drifts)
     partCurve: 1.3,               // phone part tilt: drift angle × (share ^ partCurve). Higher = small tilts slide even less
     liftTuck: 0.32,               // gas off: drift angle × (1 − liftTuck × car gasDrift). Higher = lifting tucks the nose in more
-    liftFrom: 0.3,                // gas below this share starts to tuck the drift in (fully at no gas). Part throttle holds the drift
+    liftDelay: 0.08,              // s the gas must be off before lifting counts (feathering the gas never tucks the drift in)...
+    liftIn: 0.2,                  // ...and then s until the tuck is complete. Higher = lifting tucks in more gently
     gripSlip: 3,                  // ° of slide any surface shows at full turn (tyres working). Higher = more alive on tarmac
-    gasLag: 0.3,                  // s: how smoothly a gas change reaches the drift angle
     brakeKick: 8,                 // ° added to the drift angle while braking with a key held (weight forward). Higher = a tap rotates more
     brakeTurn: 0.15,              // a brake tap or handbrake pull with the key held: the line bends this much tighter for a moment
     kickFade: 0.5,                // s: after a brake tap or handbrake pull the extra angle fades over this
@@ -210,7 +210,7 @@ const CONFIG = {
       ] },
     // Third car, the drift car (owner 2026-11-12: "slidey, distinctly different, built for long drifts"). Own body + liveries by art.
     // Biggest angles, slides on fast tarmac too, swings a little lazier, and a drift costs it half the speed it costs the others.
-    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.15, turn: 1.05, gasDrift: 1.0, scrub: 0.25,
+    { id: 'nightjar', name: 'Nightjar KR', blurb: 'Long, loose and happiest sideways. Throws its tail out early and holds a drift all the way round.', accel: 1.0, top: 1.0, grip: 1.0, drift: 1.15, turn: 1.05, gasDrift: 1.0, scrub: 0.2, 
       driftIn: 0.17, driftOut: 0.24, tarmacDrift: 15, tarmacFrom: 8, tarmacFull: 20,
       paint: 0x14161c, stripe: 0xff8a1e, skirt: 0x14161c, number: '9',
       liveries: [
