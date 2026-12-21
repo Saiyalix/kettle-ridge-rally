@@ -54,5 +54,16 @@ export default async function ({ browser, base, expected, shot }) {
     }
     add('No errors with Low graphics', low.errors.length === 0, low.errors.length ? low.errors.slice(0, 3).join(' | ') : 'none');
   } finally { await low.ctx.close(); }
+  // No connection to the 3D engine: the page says so instead of loading forever
+  const ctx3 = await browser.newContext({ viewport: { width: 800, height: 360 } });
+  try {
+    const page = await ctx3.newPage();
+    await page.route(/cdn\.jsdelivr\.net/, r => r.abort());
+    await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+    await page.goto(base);
+    const said = await page.waitForFunction(() => /could not load/i.test(document.getElementById('boot-msg').textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    const text = await page.$eval('#boot-msg', e => e.textContent);
+    add('Without a connection to the 3D engine the page says so (no endless loading)', said, text);
+  } finally { await ctx3.close(); }
   return { checks, data };
 }

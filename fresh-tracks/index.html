@@ -51,6 +51,16 @@
 <div id="rotate"><div><b>Turn your phone sideways</b><span>Fresh Tracks plays in landscape.</span></div></div>
 <div id="boot"><b>FRESH TRACKS</b><span id="boot-msg">Loading…</span></div>
 
+<script>
+  // If the game or the 3D engine (three.js, from the internet) can't be downloaded, say so instead of loading forever.
+  (function () {
+    var say = function (t) { var b = document.getElementById('boot'), m = document.getElementById('boot-msg'); if (b && !b.hidden && m) m.textContent = t; };
+    addEventListener('error', function (e) {
+      if (e.target && e.target.tagName === 'SCRIPT') say('The game could not load: no connection to the 3D engine. Check the connection, then reload the page.');
+    }, true);
+    setTimeout(function () { if (!window.FT) say('Still loading… On a slow connection this can take a while. If nothing happens, reload the page.'); }, 20000);
+  })();
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
