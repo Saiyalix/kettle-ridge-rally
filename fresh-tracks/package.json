@@ -1,0 +1,12 @@
+{
+  "name": "fresh-tracks",
+  "private": true,
+  "type": "module",
+  "description": "The game needs no build: open index.html. three is only here so the QA test kit in tests/ can run when the CDN is blocked.",
+  "scripts": {
+    "test": "node tests/run.js"
+  },
+  "devDependencies": {
+    "three": "0.186.1"
+  }
+}

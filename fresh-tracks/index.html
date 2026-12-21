@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fresh Tracks</title>
+<meta name="claude:search" content="Fresh Tracks is a 3D motorbike time-trial racing game in the browser where every track is generated new. Players pick a setting (snowy mountains, a neon city at night, a desert rally raid or Mars), get a fresh circuit or point-to-point run, choose a bike and take turns on one device to set the best time. Arcade handling with grippy and drifty bikes, ghosts, track codes to share, keyboard, gamepad and touch controls.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" hidden>
+  <div class="hud-tl">
+    <div class="chip"><i id="h-dot"></i><b id="h-name">Rider</b></div>
+    <div id="h-lap">Lap 1/2</div>
+    <div id="h-best"></div>
+  </div>
+  <div class="hud-tc">
+    <div id="h-time">0:00.00</div>
+    <div id="h-delta"></div>
+    <div id="h-bar"><i id="h-fill"></i><i id="h-ghost"></i></div>
+  </div>
+  <div class="hud-tr">
+    <button id="h-pause" aria-label="Pause"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg></button>
+    <canvas id="h-map" width="160" height="160"></canvas>
+  </div>
+  <div class="hud-bc"><b id="h-speed">0</b><small>km/h</small></div>
+  <div id="h-big"></div>
+  <div id="h-msg"></div>
+</div>
+
+<div id="touch" hidden>
+  <div id="steerpad" aria-label="Steer">
+    <span class="l"><svg viewBox="0 0 24 24" width="38" height="38"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <span class="r"><svg viewBox="0 0 24 24" width="38" height="38"><path d="m9 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+  </div>
+  <div class="pedals">
+    <button id="brake" aria-label="Brake">BRAKE</button>
+    <button id="gas" aria-label="Gas">GAS</button>
+  </div>
+</div>
+
+<div id="screen"></div>
+<div id="toast" role="status"></div>
+<div id="rotate"><div><b>Turn your phone sideways</b><span>Fresh Tracks plays in landscape.</span></div></div>
+<div id="boot"><b>FRESH TRACKS</b><span id="boot-msg">Loading…</span></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
