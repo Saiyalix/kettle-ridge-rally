@@ -32,7 +32,8 @@ class App {
     this.trip = null; this.saved = store.loadTrip();
     const unlock = () => this.sound.unlock(); for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlock);
     addEventListener('resize', () => this.view.resize());
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode === 'ride') this.pause(); });
+    const away = () => { if (!this.trip || this.mode === 'end') return; if (this.mode === 'photo') this.photoDone(); if (this.mode === 'ride') { this.pause(); this.save(); } };
+    document.addEventListener('visibilitychange', () => { if (document.hidden) away(); }); addEventListener('pagehide', away);
     this.titleWorld(); this.screens.show('title');
   }
   get canContinue() { return !!this.saved; }
@@ -52,7 +53,7 @@ class App {
     this.world(new Route({ seed: demo.seed, firstSpec: first, makeFork: leg => demo.makeFork(leg).map(s => ({ ...s, trouble: [], meets: [], amount: 0, weather: 'clear' })) }));
     this.robot = new Robot({ seed: demo.seed, side: 'random' }); this.robot.pace = 0.6; this.view.setGear([]); this.view.setRider({ jacket: book.jacketHex(this.meta) });
   }
-  toTitle() { this.mode = 'title'; this.paused = false; this.trip = null; this.saved = store.loadTrip(); this.hud.show(false); this.hud.prompt(null); this.hud.fork(null); this.titleWorld(); this.screens.show('title'); }
+  toTitle() { this.save(); this.mode = 'title'; this.paused = false; this.trip = null; this.saved = store.loadTrip(); this.hud.show(false); this.hud.prompt(null); this.hud.fork(null); this.titleWorld(); this.screens.show('title'); }
 
   // ---- trips ------------------------------------------------------------------------------------------------------
   newTrip() { this.sound.cue('choose'); this.seed = this.nextSeed ?? (Math.random() * 0xffffffff) >>> 0; this.screens.show('pack', { packs: Trip.offerPacks(this.seed, this.meta) }); }
@@ -69,8 +70,10 @@ class App {
   begin() {
     const trip = this.trip; this.hud.fork(null); this.hud.prompt(null);
     this.world(new Route({ seed: trip.seed, firstSpec: trip.firstSpec(), makeFork: leg => trip.makeFork(leg) }));
+    const leg = this.route.legs[0]; if (trip.isUsed) for (const t of leg.things) if (trip.isUsed(t)) { if (t.kind === 'meet') { if (t.data) t.data.met = true; } else t.gone = true; }
+    if (trip.at > 0) { const q = leg.at(clamp(trip.at, 6, leg.length - 60), 0, {}); this.bike.reset({ x: q.x, z: q.z, heading: q.heading }, this.route); for (const e of this.route.update(q.x, q.z)) this.routeEvent(e); this.route.locate(q.x, q.z, this.loc); this.copyPose(this.now); this.copyPose(this.was); }
     this.view.setGear(trip.gear); this.view.setRider({ jacket: book.jacketHex(this.meta) }); this.robot = new Robot({ seed: trip.seed, side: 'random' });
-    this.mode = 'ride'; this.paused = false; this.scene = null; this.ending = 0; this.troubleAt = 0; this.screens.hide(); this.hud.show(true); this.sound.cue('go');
+    this.mode = 'ride'; this.place = null; this.entered = true; this.far = 0; this.hud.wayBack?.(null); this.paused = false; this.scene = null; this.ending = 0; this.troubleNow = false; this.screens.hide(); this.hud.show(true); this.sound.cue('go');
   }
   finish() { this.endTrip(); }
   endTrip() {
@@ -80,10 +83,11 @@ class App {
     const sum = trip.summary(); store.saveMeta(this.meta); this.sound.cue('postcard'); this.screens.show('end', sum);
   }
   goHome() { this.sound.cue('back'); this.endTrip(); }
-  save() { if (this.trip && !this.trip.over) { this.saved = this.trip.save(); store.saveTrip(this.saved); store.saveMeta(this.meta); } }
+  // Saving is possible at any moment on the road; in the middle of a talk the last save stays (choices are saved as they are made).
+  save() { const t = this.trip; if (t && !t.over && this.mode !== 'end') { t.at = this.mode === 'ride' || this.mode === 'photo' ? this.loc?.s ?? null : this.place?.type === 'stop' ? null : t.at ?? null; this.saved = this.trip.save(); store.saveTrip(this.saved); store.saveMeta(this.meta); } }
 
   // ---- pausing and settings -----------------------------------------------------------------------------------------
-  pause() { if (this.mode !== 'ride' || this.paused) return; this.paused = true; this.sound.cue('back'); this.screens.show('pause'); }
+  pause() { if (this.mode !== 'ride' || this.paused) return; this.paused = true; this.save(); this.sound.cue('back'); this.screens.show('pause'); }
   resume() { this.paused = false; this.sound.cue('choose'); this.screens.hide(); }
   setSetting(k, v) {
     this.settings[k] = v; store.saveSettings(this.settings); this.applyVolumes();
@@ -129,10 +133,11 @@ class App {
   }
   showScene(scene) {
     this.scene = scene; for (const t of scene?.toasts || []) this.toast(t); this.view.setGear(this.trip.gear);
-    if (scene) { this.hud.show(false); this.screens.show('scene', scene); return; }
+    const last = scene?.last && this.hud.say && !this.trip.over ? scene : null;
+    if (scene && !last) { this.hud.show(false); this.screens.show('scene', scene); return; }
     // ride on
     const p = this.place; this.place = null; this.screens.hide(); if (this.trip.over) return this.endTrip();
-    this.hud.show(true); this.mode = 'ride'; this.sound.cue('go'); if (p?.type === 'stop') this.save();
+    this.hud.show(true); this.mode = 'ride'; this.troubleNow = false; this.sound.cue('go'); this.save(); if (last) this.hud.say(last);
   }
   choose(id) {
     if (!this.scene) return; const s = this.scene, before = this.trip.coins, parts = this.trip.parts.length, next = s.choose(id);
@@ -145,8 +150,15 @@ class App {
   keepPhoto() { try { const url = this.view.snapshot(480, 300); if (url && this.trip) { const r = this.route.regionMix(this.bike.x, this.bike.z, {}); this.trip.addPhoto?.({ url, region: r.t > 0.5 ? r.b : r.a, km: this.trip.dist / 1000, day: this.trip.day }); } return url; } catch { return null; } }
   takePhoto() { if (this.mode !== 'ride' || this.bike.down > 0) return; this.mode = 'photo'; this.photoT = 0; this.hud.show(false); this.hud.prompt(null); }
 
-  rescue() {
-    const { leg, s } = this.loc, p = leg.at(clamp(s, 6, leg.length - 4), 0, {}); this.bike.reset({ x: p.x, z: p.z, heading: p.heading }, this.route); this.copyPose(this.now); this.copyPose(this.was); this.far = 0; this.toast({ icon: 'sign', text: 'Back on the road.', tone: 'info' });
+  honk() {
+    this.sound.cue('horn'); if (!this.trip?.honk) return; const b = this.bike; let best = null, bd = 45;
+    for (const t of this.route.thingsNear(b.x, b.z, 45, [])) if (!t.gone && ['meet', 'sheep', 'cow', 'tractor', 'camper'].includes(t.kind)) { const d = Math.hypot(t.x - b.x, t.z - b.z); if (d < bd) { bd = d; best = t; } }
+    if (best) this.toast(this.trip.honk(best));
+  }
+  photoDone() { this.snapped = false; this.mode = 'ride'; this.hud.show(true); }
+
+  rescue(text = 'Back on the road.') {
+    const { leg, s } = this.loc, p = leg.at(clamp(s, 6, leg.length - 4), 0, {}); this.bike.reset({ x: p.x, z: p.z, heading: p.heading }, this.route); this.copyPose(this.now); this.copyPose(this.was); this.far = 0; this.toast({ icon: 'sign', text, tone: 'info' });
   }
 
   // ---- the loop -----------------------------------------------------------------------------------------------------------
@@ -162,7 +174,7 @@ class App {
       for (const e of route.updateThings(dt, b)) if (e.type === 'scare') { if (trip && !(this.bleat > 0)) { this.bleat = 1.5; this.sound.cue(e.thing.kind); } } else if (e.type === 'take' && trip) { this.sound.cue(e.thing.kind, e.thing); this.view.effect(e.thing.kind, e.thing); if (e.thing.kind === 'photo') { trip.take(e.thing); this.takePhoto(); } else this.toast(trip.take(e.thing)); }
       if (this.bleat > 0) this.bleat -= dt;
       for (const e of b.events) this.bikeEvent(e); b.events.length = 0;
-      if (trip) { for (const e of trip.tick(dt, b, route) || []) this.tripEvent(e); if (p.dist > 160) { this.far = (this.far || 0) + dt; if (this.far > 5) this.rescue(); } else this.far = 0; }
+      if (trip) { for (const e of trip.tick(dt, b, route) || []) this.tripEvent(e); }
     }
     this.copyPose(this.now);
   }
@@ -174,7 +186,7 @@ class App {
     const v = clamp((e.v || 0) / 12, 0.15, 1); if (e.type !== 'up') this.sound.cue(e.type, { v }); this.view.effect(e.type, { x: this.bike.x, y: this.bike.y, z: this.bike.z, v, surface: this.bike.surface });
     if (this.trip) this.toast(this.trip.hit(e)); if ((e.type === 'crash' || e.type === 'knock') && navigator.vibrate && this.touch) try { navigator.vibrate(e.type === 'crash' ? 120 : 30); } catch { /* not allowed here */ }
   }
-  tripEvent(e) { if (e.toast) this.toast(e.toast); if (e.type === 'lowFuel') this.sound.cue('lowfuel'); if (e.cue) this.sound.cue(e.cue); if (e.type === 'gear') this.view.setGear(this.trip.gear); }
+  tripEvent(e) { if (e.type === 'trouble') this.troubleNow = true; if (e.toast) this.toast(e.toast); if (e.type === 'lowFuel') this.sound.cue('lowfuel'); if (e.cue) this.sound.cue(e.cue); if (e.type === 'gear') this.view.setGear(this.trip.gear); }
 
   frame(ms) {
     requestAnimationFrame(m => this.frame(m)); const real = Math.min(0.1, (ms - (this.last ?? ms)) / 1000); this.last = ms; this.watchSpeed(real);
@@ -183,7 +195,7 @@ class App {
     if (this.mode === 'ride') {
       if (inp.pause) this.paused ? this.resume() : this.pause();
       if (!this.paused) {
-        if (inp.rescue && this.loc.leg) this.rescue(); if (inp.camera) this.setSetting('camera', this.settings.camera === 'near' ? 'far' : 'near'); if (inp.horn && !this.honked) this.sound.cue('horn'); this.honked = inp.horn; if (inp.photo) this.takePhoto();
+        if (inp.rescue && this.loc.leg && !(this.rescued > 0)) { this.rescued = 1; this.rescue(); } if (this.rescued > 0) this.rescued -= real; if (inp.camera) this.setSetting('camera', this.settings.camera === 'near' ? 'far' : 'near'); if (inp.horn && !this.honked) this.honk(); this.honked = inp.horn; if (inp.photo) this.takePhoto();
       }
     }
     if (!this.paused && this.mode !== 'end') {
@@ -191,7 +203,7 @@ class App {
       while (this.acc >= STEP && n++ < cap) { this.step(STEP, inp); this.acc -= STEP; } if (n >= cap) this.acc = 0;
     }
     if (this.mode === 'ride' && !this.paused) this.rideLogic(real, inp);
-    if (this.mode === 'photo') { this.photoT += real; if (this.photoT > 0.9 && !this.snapped) { this.snapped = true; this.keepPhoto(); this.sound.cue('photo'); this.hud.flash?.(); } if (this.photoT > 2.1) { this.snapped = false; this.mode = 'ride'; this.hud.show(true); } }
+    if (this.mode === 'photo') { this.photoT += real; if (this.photoT > 0.9 && !this.snapped) { this.snapped = true; this.keepPhoto(); this.sound.cue('photo'); this.hud.flash?.(); } if (this.photoT > 2.1 || this.snapped && this.photoT > 1.1 && (inp.gas > 0 || inp.brake > 0 || inp.pause || inp.use)) this.photoDone(); }
     if (this.wantPhoto > 0 && (this.wantPhoto -= real) <= 0) { this.keepPhoto(); this.sound.cue('photo'); this.hud.flash?.(); }
     this.draw(real);
   }
@@ -200,11 +212,14 @@ class App {
     if (trip.over) { this.ending += dt; if (this.ending > 1.2) this.endTrip(); return; }
     const near = b.down > 0 ? null : this.nearby(); this.hud.prompt(near ? near.label : null, near?.type); if (near && (inp.use || this.autoStop)) return this.rollTo(near);
     if (this.entered) { this.entered = false; this.save(); }
-    // out of petrol, or the bike has had enough: wait until it has rolled to a stop
-    if ((trip.fuel <= 0 || trip.health <= 0) && Math.abs(b.speed) < 3 && b.down <= 0) { this.troubleAt += dt; if (this.troubleAt > 0.7) { this.troubleAt = 0; const sc = trip.troubleScene(); if (sc) { this.mode = 'scene'; this.place = { type: 'trouble' }; return this.showScene(sc); } } } else this.troubleAt = 0;
+    // out of petrol, or the bike has had enough: the trip says when it is time for the choice
+    if (this.troubleNow && b.down <= 0) { this.troubleNow = false; const sc = trip.troubleScene(); if (sc) { this.mode = 'scene'; this.place = { type: 'trouble' }; return this.showScene(sc); } }
     // new region: show its name once
     const m = this.route.regionMix(b.x, b.z, this.mix), r = m.t > 0.6 ? m.b : m.t < 0.4 ? m.a : this.region; if (r && r !== this.region) { if (this.region || trip.dist < 50) { const R = REGIONS[r]; if (this.region) this.hud.banner(R.name, R.tagline); } this.region = r; }
     const left = leg.length - s, show = leg.next && left < 300 && left > -5; if (show) { this.hud.fork({ left: leg.next[0].spec, right: leg.next[1].spec, dist: left }); this.forkShown = leg; } else if (this.forkShown) { this.hud.fork(null); this.forkShown = null; }
+    // Off exploring? An arrow points home. Only at the very edge of the known world do we bring you back ourselves.
+    const off = this.loc.dist ?? 0, w = off > 70 && this.route.wayBack ? this.route.wayBack(b.x, b.z) : null; if (w) { const c = this.view.camera, h = c ? Math.atan2(-c.matrixWorld.elements[8], -c.matrixWorld.elements[10]) : b.heading; this.hud.wayBack?.({ angle: -wrapAngle(Math.atan2(w.x - b.x, w.z - b.z) - h), dist: w.dist }); this.arrow = true; } else if (this.arrow) { this.arrow = false; this.hud.wayBack?.(null); }
+    if (off > 600) this.rescue('That was the edge of the map. Back on the road.');
     this.hud.update(trip.hud(Math.abs(b.speed) * 3.6));
   }
   draw(dt) {
