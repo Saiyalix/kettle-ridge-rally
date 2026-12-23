@@ -30,11 +30,11 @@ export function tintOf(kind, region, tint, x, z, out) {
 export class Scenery {
   constructor(root, M) {
     this.root = root; this.M = M; this.route = null; this.chunks = new Map(); this.pools = new Map(); this.queue = [];
-    this.ox = 0; this.oz = 0; this.version = 0; this.last = { x: 1e9, z: 0, yaw: 0, v: -1 }; this.low = false; this.nearR = 62; this.midR = 118;
+    this.ox = 0; this.oz = 0; this.version = 0; this.last = { x: 1e9, z: 0, yaw: 0, v: -1 }; this.low = false; this.nearR = 50; this.midR = 118;
   }
   setRoute(r) { this.clear(); this.route = r; }
   clear() { this.chunks.clear(); this.queue.length = 0; this.version++; for (const p of this.pools.values()) for (const m of [p.near, p.far, p.dot]) if (m) m.count = 0; }
-  setLow(low) { this.low = low; this.nearR = low ? 34 : 62; this.midR = low ? 110 : 118; this.version++; }
+  setLow(low) { this.low = low; this.nearR = low ? 34 : 50; this.midR = low ? 110 : 118; this.version++; }
   pool(kind) {
     let p = this.pools.get(kind); if (p) return p; const K = KINDS[kind] || KINDS.bush;
     const mk = (fn, cast) => { if (!fn) return null; const m = new THREE.InstancedMesh(geometryOf(fn), this.M[K.mat], 64); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3); m.frustumCulled = false; m.count = 0; m.castShadow = cast; m.receiveShadow = cast; m.userData.cap = 64; m.visible = false; this.root.add(m); return m; };

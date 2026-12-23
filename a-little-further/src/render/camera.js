@@ -17,7 +17,7 @@ export class ChaseCam {
   update(dt, b, route, o, aspect) {
     const mode = o.mode || 'ride', W = this.want, focus = o.focus || null; this.t += dt; this.dtl = Math.max(dt, 1e-4);
     const jumped = !this.first && Math.hypot(b.x - this.px, b.z - this.pz) > 25;
-    if (this.first || jumped) { this.yaw = b.heading; this.y = b.y; this.ly = b.y; this.first = false; this.mode = mode; this.focus = focus; this.k = 1; this.enter = true; this.speed = b.speed || 0; this.lift = 0; this.free = 1; this.snap = true; this.t0 = this.t; }
+    if (this.first || jumped) { this.yaw = b.heading; this.y = b.y; this.ly = 0; this.first = false; this.mode = mode; this.focus = focus; this.k = 1; this.enter = true; this.speed = b.speed || 0; this.lift = 0; this.free = 1; this.snap = true; this.t0 = this.t; }
     this.px = b.x; this.pz = b.z;
     if (mode !== this.mode || focus !== this.focus && mode !== 'ride') { this.from.p.copy(this.out.p).sub(_a.set(b.x, b.y, b.z)); this.from.l.copy(this.out.l).sub(_a); this.from.fov = this.out.fov; this.from.roll = this.out.roll; this.from.shift = this.out.shift; this.from.sy = this.out.sy; this.k = 0; this.mode = mode; this.t0 = this.t; this.enter = true; } this.focus = focus;
     this.track(dt, b, route, o, aspect);
@@ -71,8 +71,8 @@ export class ChaseCam {
     // bike in the space of the stop
     const k = f.park || b, dx = k.x - f.x, dz = k.z - f.z, bx = clamp(dx * c - dz * s, -7, 7), bz = clamp(dx * s + dz * c, 7, 15); if (this.enter) this.stopA = bx > 0 ? -1 : 1;
     // The bike big in front, the building behind it; both inside the left half when a panel covers the right half.
-    const q = this.stopA, H = this.half, sway = Math.sin(this.t * 0.16) * 0.4, D = lerp(6.0, 6.2, H); at(bx + q * lerp(4.4, 3.0, H) + sway, 2.15, bz + D, W.p); const g = this.floor(route, W.p.x, W.p.z) + 0.9; if (W.p.y < g) W.p.y = g;
-    at(bx * lerp(0.5, 1.02, H) - q * lerp(0.4, 0.1, H), 1.75, 2.8, W.l); W.fov = lerp(52, 56, H); W.shift = 0.5 * H; W.sy = 0.06 * H;
+    const q = this.stopA, H = this.half, sway = Math.sin(this.t * 0.16) * 0.4, D = lerp(6.0, 6.2 + Math.abs(bx) * 0.5, H); at(bx + q * lerp(4.4, 3.0, H) + sway, 2.15, bz + D, W.p); const g = this.floor(route, W.p.x, W.p.z) + 0.9; if (W.p.y < g) W.p.y = g;
+    at(bx * lerp(0.5, 0.84, H) - q * lerp(0.4, 0.1, H), 1.75, 2.8, W.l); W.fov = lerp(52, 56, H); W.shift = 0.5 * H; W.sy = 0.06 * H;
   }
   meet(b, route, o, aspect) {
     // Person and bike (where it will stand) side by side, seen from the road, calm and with air around them. A panel covers the right side: both stay in the left half.
