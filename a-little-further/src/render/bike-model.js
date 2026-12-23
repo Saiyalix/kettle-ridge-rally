@@ -14,14 +14,15 @@ export const RIDER = { seat: P(905, 868), grip: v3(0.4, Y(707), Z(1176)), peg: v
 const C = { black: '#1b1c1f', soft: '#26282c', frame: '#2c2e33', tyre: '#2a2b2e', rim: '#1d222a', alu: '#c9ccd1', steel: '#a9a9a6', engine: '#8f9092', engineDark: '#5c5e62', cover: '#b4ac9c', seat: '#55565c', seatRear: '#3b3c41', shield: '#3a3b40', rust: '#6b5a50', disc: '#d2d4d8' };
 
 // ---- body shells: a side outline, puffed out to a width -------------------------------------------------------
-// top/bottom: matching lists of photo points (column i runs from bottom[i] to top[i]). width(z, y, v, u) = half width.
+// top/bottom: matching lists of photo points (column i runs from bottom[i] to top[i]). width(px, py, v, u) = half width.
+// uv: use the side picture, but nothing of it past this photo column (the tank runs on under the fairing's lettering).
 function shell(top, bottom, width, rows, side, uv) {
   const n = top.length, pos = [], uvs = [], idx = [], L = side === 'left';
   for (let i = 0; i < n; i++) for (let j = 0; j <= rows; j++) {
     const v = j / rows, px = bottom[i][0] + (top[i][0] - bottom[i][0]) * v, py = bottom[i][1] + (top[i][1] - bottom[i][1]) * v;
     const x = width(px, py, v, i / (n - 1));
     pos.push(L ? x : -x, Y(py), Z(px));
-    if (uv) uvs.push(L ? (SIDE.x1 - px) / (SIDE.x1 - SIDE.x0) : (px - SIDE.x0) / (SIDE.x1 - SIDE.x0), 1 - (py - SIDE.y0) / (SIDE.y1 - SIDE.y0));
+    if (uv) { const q = Math.min(px, uv); uvs.push(L ? (SIDE.x1 - q) / (SIDE.x1 - SIDE.x0) : (q - SIDE.x0) / (SIDE.x1 - SIDE.x0), 1 - (py - SIDE.y0) / (SIDE.y1 - SIDE.y0)); }
   }
   const w = rows + 1;
   for (let i = 0; i < n - 1; i++) for (let j = 0; j < rows; j++) {
@@ -117,7 +118,7 @@ export function makeBike({ shadows = true } = {}) {
     m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.045, 0.046, 0.05);'); };   // black on the inside
     const rs = refine(SP.map(c => [c[0], c[1]]), 2), rb = refine(SP.map(c => [c[2], c[3]]), 2);
     const panelW = (px, py, v) => curve([[670, 0.115], [760, 0.15], [860, 0.158], [930, 0.145], [966, 0.125]], px) * (0.93 + 0.07 * Math.sin(Math.PI * Math.min(1, v * 1.1)));
-    const skin = new THREE.Mesh(joinUv([shell(TOP, BOT, tankW, 12, s, true), fairing(s), shell(rs, rb, panelW, 5, s, true)]), m); skin.castShadow = shadows; body.add(skin);
+    const skin = new THREE.Mesh(joinUv([shell(TOP, BOT, tankW, 12, s, 1115), fairing(s), shell(rs, rb, panelW, 5, s, 9999)]), m); skin.castShadow = shadows; body.add(skin);
   }
   // the edge of the tail under the seat
   p.add(plate(PL([[590, 850], [700, 862], [830, 905], [960, 960], [940, 975], [800, 925], [690, 885], [600, 872]]), 0, 0.24), C.soft);

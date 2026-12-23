@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Parts, v3, at, rod, box, ball, rbox } from './bike-parts.js';
 import { RIDER } from './bike-model.js';
+import { hondaTexture, HONDA_ASPECT } from './decals.js';
 
 const HELMET = '#ece6d8', TRIM = '#1c5a40', DARK = '#26282c', PANTS = '#4b4a45', BOOT = '#2a2623', GLOVE = '#33353a';
 const UP = v3(0, 1, 0), d = v3(0, 0, 0);
@@ -21,7 +22,7 @@ export function makeRider({ jacket = '#8a3b2e' } = {}) {
   const add = (bone, geo, col, m) => p.add(geo, col, { bone, m });
   // torso: origin at the hips
   add(1, rbox(0.32, 0.17, 0.25, 0.07), PANTS, at(v3(0, -0.035, -0.01))); add(1, rbox(0.33, 0.2, 0.23, 0.07), SHADE, at(v3(0, 0.08, 0))); add(1, rbox(0.37, 0.3, 0.25, 0.085), JACKET, at(v3(0, 0.27, 0.005))); add(1, rbox(0.43, 0.15, 0.22, 0.07), JACKET, at(v3(0, 0.415, 0.005))); add(1, rbox(0.17, 0.07, 0.17, 0.03), SHADE, at(v3(0, 0.505, 0.015)));
-  add(1, rbox(0.35, 0.035, 0.245, 0.015), DARK, at(v3(0, 0.01, 0))); add(1, box(0.012, 0.36, 0.01), DARK, at(v3(0, 0.27, 0.133))); add(1, box(0.36, 0.022, 0.012), '#e8e6dc', at(v3(0, 0.33, -0.128))); for (const s of [-1, 1]) add(1, box(0.1, 0.06, 0.012), DARK, at(v3(s * 0.09, 0.13, 0.12)));
+  add(1, rbox(0.35, 0.035, 0.245, 0.015), DARK, at(v3(0, 0.01, 0))); add(1, box(0.012, 0.36, 0.01), DARK, at(v3(0, 0.27, 0.133))); add(1, box(0.36, 0.022, 0.012), '#e8e6dc', at(v3(0, 0.3, -0.122))); for (const s of [-1, 1]) add(1, box(0.1, 0.06, 0.012), DARK, at(v3(s * 0.09, 0.13, 0.12)));
   // helmet
   const shell = ball(0.142, 20, 16), sq = shell.attributes.position;                 // the lower front of the shell reaches forward: chin bar
   for (let i = 0; i < sq.count; i++) { const y = sq.getY(i) / 0.142, z = sq.getZ(i) / 0.142, f = Math.max(0, z) * Math.max(0, Math.min(1, -0.12 - y * 1.7)); sq.setXYZ(i, sq.getX(i) * (0.93 - 0.05 * f), sq.getY(i) * 1.04, sq.getZ(i) * (1.08 + 0.26 * f)); }
@@ -38,6 +39,9 @@ add(2, rbox(0.012, 0.012, 0.16, 0.004), TRIM, at(v3(0, 0.276, -0.02)));
     add(b + 4, rbox(0.09, 0.055, 0.085, 0.022), GLOVE); add(b + 5, rbox(0.1, 0.09, 0.28, 0.03), BOOT, at(v3(0, 0.03, 0.045))); add(b + 5, rod(v3(0, 0.05, -0.04), v3(0, 0.26, -0.03), 0.06, 0.068, 10), BOOT); add(b + 5, box(0.105, 0.018, 0.27), '#151412', at(v3(0, -0.018, 0.045)));
   }
   const mesh = p.skinned(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), B); group.add(mesh);
+  // HONDA across the shoulders: what you look at for most of the trip
+  const word = new THREE.Mesh(new THREE.PlaneGeometry(0.27, 0.27 / HONDA_ASPECT * 1.08), new THREE.MeshLambertMaterial({ map: hondaTexture('#f0ecdf', 96), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  word.position.set(0, 0.415, -0.1085); word.rotation.y = Math.PI; torso.add(word);
   const col = mesh.geometry.attributes.color, jc = []; for (let i = 0; i < col.count; i++) if (col.getX(i) === 1 && col.getY(i) === 0) jc.push(i, col.getZ(i) === 1 ? 1 : 0.82);
   const hip = v3(0, 0, 0), A = v3(0, 0, 0), E = v3(0, 0, 0), M = v3(0, 0, 0), pole = v3(0, 0, 0), grip = v3(0, 0, 0), foot = v3(0, 0, 0), up2 = v3(0, 0, 0); let look = 0, lean = 0, stand = 0, down = 0;
   const R = {
