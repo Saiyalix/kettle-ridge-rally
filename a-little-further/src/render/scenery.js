@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { KINDS, geometryOf } from './models.js';
 import { REGIONS } from './palettes.js';
 import { lin } from './geo.js';
-import { hash2, noise2, lerp } from '../core/math.js';
+import { hash2, noise2, lerp, clamp } from '../core/math.js';
 
 const CHUNK = 64, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _sph = new THREE.Sphere();
 const ROOFS = { meadow: ['#c4654a', '#b85a42', '#8d6a58'], pines: ['#6f4f42', '#5a6a5c', '#8a4b3c'], coast: ['#e07a5a', '#5f93a8', '#d8a04c'], autumn: ['#7d4336', '#9a5a3c', '#5e5560'], canyon: ['#c98a5c', '#a85a3e', '#7a9088'], snow: ['#e8f0f6', '#dfe9f2', '#f4f8fb'] };
@@ -29,11 +29,11 @@ export function tintOf(kind, region, tint, x, z, out) {
 
 export class Scenery {
   constructor(root, M) {
-    this.root = root; this.M = M; this.route = null; this.chunks = new Map(); this.pools = new Map(); this.queue = [];
+    this.root = root; this.M = M; this.route = null; this.chunks = new Map(); this.pools = new Map(); this.queue = []; this.falls = [];
     this.ox = 0; this.oz = 0; this.version = 0; this.last = { x: 1e9, z: 0, yaw: 0, v: -1 }; this.low = false; this.nearR = 50; this.midR = 118;
   }
   setRoute(r) { this.clear(); this.route = r; }
-  clear() { this.chunks.clear(); this.queue.length = 0; this.version++; for (const p of this.pools.values()) for (const m of [p.near, p.far, p.dot]) if (m) m.count = 0; }
+  clear() { this.chunks.clear(); this.falls.length = 0; this.queue.length = 0; this.version++; for (const p of this.pools.values()) for (const m of [p.near, p.far, p.dot]) if (m) m.count = 0; }
   setLow(low) { this.low = low; this.nearR = low ? 34 : 50; this.midR = low ? 110 : 118; this.version++; }
   pool(kind) {
     let p = this.pools.get(kind); if (p) return p; const K = KINDS[kind] || KINDS.bush;
@@ -57,18 +57,33 @@ export class Scenery {
     const dx = this.ox - ox, dz = this.oz - oz; this.ox = ox; this.oz = oz; this.version++;
     for (const c of this.chunks.values()) for (const k of c.kinds) for (let i = 0; i < k.n; i++) { k.m[i * 16 + 12] += dx; k.m[i * 16 + 14] += dz; }
   }
+  // Where a piece stands. down 0..1 = how far a broken fence has tipped over, to the side it was hit towards.
+  pose(o, s, sq, down = 0) {
+    const h = o.broken ? hash2(Math.round(o.x * 3), Math.round(o.z * 3), 61) - 0.5 : 0;
+    _e.set(-(o.pitch || 0) + h * 0.10 * down, (o.rot || 0) + h * 0.35 * down, (o.fall || 0) * 1.42 * down); _q.setFromEuler(_e); _p.set(o.x - this.ox, o.y - (o.r > 0 ? 0.12 : 0.04) + 0.10 * down, o.z - this.oz); _s.set(s, s * sq, s); return _m.compose(_p, _q, _s);
+  }
+  // Somebody rode through a fence: that piece tips over now.
+  knock(o) {
+    const c = this.chunks.get(o.cx + ',' + o.cz), k = c && c.kinds.find(k => k.kind === o.kind), i = k && k.keys ? k.keys.indexOf(o.key) : -1; if (i >= 0) this.falls.push({ o, k, i, t: 0 });
+  }
+  fall_(dt) {
+    if (!this.falls.length) return; for (const f of this.falls) { f.t = Math.min(1, f.t + dt / 0.38); this.pose(f.o, f.o.scale || 1, 1, f.t * f.t); f.k.m.set(_m.elements, f.i * 16); } this.falls = this.falls.filter(f => f.t < 1); this.version++;
+  }
   dirty(i, j) { const c = this.chunks.get(i + ',' + j); if (c) c.dirty = true; }
   step() { const q = this.queue.pop(); if (!q) return false; this.chunks.set(q.i + ',' + q.j, this.build(q.i, q.j)); this.version++; return true; }
   build(i, j) {
     const list = this.route.scatter(i, j) || [], by = new Map(), mix = { a: 'meadow', b: 'meadow', t: 0 }, col = [0, 0, 0]; let y0 = 1e9, y1 = -1e9;
     this.route.regionMix((i + 0.5) * CHUNK, (j + 0.5) * CHUNK, mix); const single = mix.t < 0.02 || mix.t > 0.98;
+    const trails = []; for (const L of this.route.legs) for (const t of L.trails || []) if (Math.hypot(t.x - (i + 0.5) * CHUNK, t.z - (j + 0.5) * CHUNK) < 190) trails.push(t);
+    const onTrail = (x, z) => { for (const t of trails) for (let k = 1; k < t.pts.length; k++) { const a = t.pts[k - 1], b = t.pts[k], ex = b.x - a.x, ez = b.z - a.z, u = clamp(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez || 1), 0, 1), dx = x - a.x - ex * u, dz = z - a.z - ez * u; if (dx * dx + dz * dz < 5.3) return true; } return false; };
     const extras = [], own = [], C = this.route.groundChunk ? this.route.groundChunk(i, j, 4) : null, loc = this._loc || (this._loc = {}), more = this.low ? 1 : 3;
     for (const o of list) if (MORE[o.kind]) for (let q = 0; q < Math.min(more, MORE[o.kind]); q++) {   // small plants grow in company
       const h = hash2(Math.round(o.x * 9), Math.round(o.z * 9) + q, 31), a = h * 40, r = 2.0 + 2.6 * hash2(Math.round(o.z * 7), q, 33), x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r;
       if (C && C.road) { this.route.locate(x, z, loc); if (loc.dist < loc.halfWidth + 1.5) continue; if (loc.leg && loc.leg.stop && Math.hypot(loc.leg.stop.x - x, loc.leg.stop.z - z) < 17) continue; }
-      const y = this.route.height(x, z); if (y < 0.3 || Math.abs(y - o.y) > 1.4 || (this.route.water && this.route.water(x, z) !== null)) continue; own.push({ kind: o.kind, x, y, z, rot: a, scale: (o.scale || 1) * (0.75 + 0.4 * h), r: 0, tint: h });
+      const y = this.route.height(x, z); if (y < 0.3 || Math.abs(y - o.y) > 1.4 || (this.route.water && this.route.water(x, z) !== null)) continue; if (trails.length && onTrail(x, z)) continue; own.push({ kind: o.kind, x, y, z, rot: a, scale: (o.scale || 1) * (0.75 + 0.4 * h), r: 0, tint: h });
     }
     for (const o of own.length ? list.concat(own) : list) {
+      if (trails.length && (KINDS[o.kind] || KINDS.bush).small && onTrail(o.x, o.z)) continue;                      // nothing grows on the footpath to a detour
       if (o.kind === 'house') { const h = hash2(Math.round(o.x), Math.round(o.z), 77); this.route.regionMix(o.x, o.z, mix); const R = mix.t > 0.5 ? mix.b : mix.a; o._k = (R === 'meadow' || R === 'coast') && h < 0.4 ? 'windmill' : R !== 'canyon' && h > 0.82 ? 'church' : 'house'; }
       const kd = o._k || o.kind; if (kd === 'windmill' || kd === 'lighthouse' || kd === 'house') extras.push({ kind: kd, x: o.x, y: o.y, z: o.z, rot: o.rot || 0, scale: o.scale || 1 });
       let b = by.get(kd); if (!b) by.set(kd, b = []); b.push(o);
@@ -78,13 +93,13 @@ export class Scenery {
       const n = L.length, m = new Float32Array(n * 16), c = new Float32Array(n * 3);
       for (let q = 0; q < n; q++) {
         const o = L[q], s = o.scale || 1, sq = kind === 'mesa' || kind === 'pole' || kind === 'fence' || kind === 'house' || kind === 'windmill' || kind === 'church' || kind === 'barn' || kind === 'lighthouse' || kind === 'wall' || kind === 'hedge' ? 1 : 1 + (hash2(Math.round(o.x * 7), Math.round(o.z * 7), 3) - 0.5) * 0.22;
-        _e.set(-(o.pitch || 0), o.rot || 0, 0); _q.setFromEuler(_e); _p.set(o.x - this.ox, o.y - (o.r > 0 ? 0.12 : 0.04), o.z - this.oz); _s.set(s, s * sq, s); _m.compose(_p, _q, _s); m.set(_m.elements, q * 16);
+        this.pose(o, s, sq, o.broken ? 1 : 0); m.set(_m.elements, q * 16);
         if (!single) this.route.regionMix(o.x, o.z, mix);
         const region = hash2(Math.round(o.x), Math.round(o.z), 19) < mix.t ? mix.b : mix.a;
         tintOf(kind, region, o.tint === undefined ? hash2(Math.round(o.x * 5), Math.round(o.z * 5), 2) : typeof o.tint === 'number' ? o.tint : 0.5, o.x, o.z, col); c.set(col, q * 3);
         if (o.y < y0) y0 = o.y; if (o.y + 14 * s > y1) y1 = o.y + 14 * s;
       }
-      kinds.push({ kind, n, m, c });
+      kinds.push({ kind, n, m, c, keys: L[0].key ? L.map(o => o.key) : null });
     }
     if (!list.length) { y0 = 0; y1 = 1; }
     return { i, j, kinds, extras, cy: (y0 + y1) / 2, r: Math.hypot(46, (y1 - y0) / 2), dirty: false };

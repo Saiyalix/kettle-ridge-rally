@@ -111,8 +111,8 @@ export class Ground {
   }
   // Lakes and streams.
   updateWaters() {
-    const list = this.route.waters || [], seen = new Set();
-    for (const w of list) { seen.add(w); if (this.waters.has(w)) continue; const m = w.type === 'stream' ? this.stream(w) : this.lake(w); this.waters.set(w, m); this.root.add(m); }
+    const list = this.route.waters || [], seen = new Set(); let built = false; this.moreWater = false;       // one at a time
+    for (const w of list) { seen.add(w); if (this.waters.has(w)) continue; if (built) { this.moreWater = true; continue; } built = true; const m = w.type === 'stream' ? this.stream(w) : this.lake(w); this.waters.set(w, m); this.root.add(m); }
     for (const [w, m] of this.waters) if (!seen.has(w)) { this.root.remove(m); m.geometry.dispose(); this.waters.delete(w); }
   }
   lake(w) {

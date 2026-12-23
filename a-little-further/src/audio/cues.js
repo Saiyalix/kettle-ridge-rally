@@ -25,6 +25,10 @@ const RECIPES = {
     for (const [t, f] of [[0.33, 660], [0.61, 740], [0.98, 660]]) grain(y, t, 0.10, f, 0.05, r, { wrap: false });         // something small rolls away
     return y;
   },
+  // brushing past things: planks clattering, leaves rustling, a boot along stone
+  *fence() { const y = arr(0.95), r = prng(31); thud(y, 0, 120, 0.7, 0.04, 0.4); for (const [t, f, g] of [[0.001, 310, 0.9], [0.01, 520, 0.45], [0.13, 390, 0.5], [0.21, 270, 0.42], [0.34, 440, 0.26], [0.47, 330, 0.18], [0.56, 360, 0.1]]) { grain(y, t, g, f, 0.03, r, { wrap: false, dirt: 0.15 }); grain(y, t + 0.002, g * 0.4, f * 2.3, 0.012, r, { wrap: false }); } yield* puff(0.2, 700, 0.7, 0.025, 32, y, 0, 0.4); return y; },
+  *hedge() { const y = arr(0.75), r = prng(33); for (let i = 0; i < 120; i++) { const t = r() * 0.62; grain(y, t, 0.45 * r() * Math.sin(Math.PI * (t + 0.03) / 0.7), 900 + 1900 * r(), 0.003 + 0.005 * r(), r, { wrap: false, dirt: 0.85 }); } yield; yield* puff(0.7, 1300, 0.5, 0.2, 34, y, 0, 0.25); yield* lp(y, 3200); return y; },
+  *wall() { const y = arr(0.6), r = prng(35), n = yield* noise(y.length, r); yield* filt(n, coef('bp', 780, 0.7)); for (let i = 0; i < y.length; i++) { const t = i / SR; y[i] = n[i] * Math.min(1, t / 0.02) * Math.exp(-t * 7) * (0.75 + 0.25 * Math.sin(TAU * 27 * t)); } thud(y, 0, 140, 0.35, 0.03); return y; },
   *splash() {
     const L = 1.15, y = arr(L), r = prng(9), n = yield* noise(y.length, r), m = yield* noise(y.length, r);
     yield* filt(n, coef('bp', 900, 0.5)); yield* filt(m, coef('bp', 2100, 0.7));
@@ -90,6 +94,7 @@ export const CUES = {
   photo: { sample: ['click', 0.34], notes: [[0.22, 7, 'glass', 0.13], [0.30, 9, 'glass', 0.12]] },
   land: { sample: ['land', 0.62], hard: true }, bump: { sample: ['bump', 0.42], hard: true }, knock: { sample: ['knock', 0.52], hard: true },
   crash: { sample: ['crash', 0.62], hard: true }, splash: { sample: ['splash', 0.5], hard: true },
+  fence: { sample: ['fence', 0.46], hard: true }, hedge: { sample: ['hedge', 0.3], pitch: 0.08 }, wall: { sample: ['wall', 0.32], hard: true, pitch: 0.06 },
   horn: { sample: ['horn', 0.36] },
   stop: { notes: [[0.18, 0, 'guitar', 0.32], [0.24, 3, 'guitar', 0.26], [0.30, 5, 'guitar', 0.28], [0.37, 7, 'guitar', 0.28]] },
   go: { notes: [[0, 0, 'guitar', 0.28], [0.045, 3, 'guitar', 0.25], [0.09, 5, 'guitar', 0.27], [0.135, 8, 'guitar', 0.28], [0.18, 10, 'guitar', 0.26]] },

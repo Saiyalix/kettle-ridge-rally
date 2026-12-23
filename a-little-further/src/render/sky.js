@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { REGIONS, REGION_IDS } from './palettes.js';
 import { Geo, lin, make } from './geo.js';
-import { U, HAZE, setSrgb } from './materials.js';
+import { U, HAZE, NOISE, setSrgb } from './materials.js';
 import { hash2, noise2, Rng, clamp, lerp, smoothstep, TAU } from '../core/math.js';
 
 const srgbOf = hex => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
@@ -19,8 +19,8 @@ export class Sky {
     const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), new THREE.ShaderMaterial({ side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: this.u,
       vertexShader: `varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position * 100.0, 1.0); gl_Position = p; }`,
       fragmentShader: /* glsl */`
-        varying vec3 vD; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uSunC; uniform vec3 uMoonDir; uniform vec3 uSunTrue; uniform float uVeil; uniform float uNightK;
-        ${HAZE}
+        varying vec3 vD; uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uSunC; uniform vec3 uMoonDir; uniform vec3 uSunTrue; uniform float uVeil; uniform float uNightK; uniform float uStar;
+        ${HAZE}${NOISE}
         void main() {
           vec3 d = normalize(vD); float e = d.y;
           vec3 c = mix(hazeAt(d), uMid, smoothstep(0.005, 0.30, e)); c = mix(c, uTop, smoothstep(0.10, 0.80, e));
@@ -29,23 +29,37 @@ export class Sky {
           c = mix(c, mix(uSunC, vec3(1.0), 0.55), smoothstep(0.99875, 0.99905, s) * smoothstep(-0.05, 0.0, e) * up);
           float m = dot(d, uMoonDir), mu = uNightK * (1.0 - uVeil * 0.9);
           c = mix(c, vec3(0.62, 0.72, 0.95), (pow(max(m, 0.0), 40.0) * 0.16 + pow(max(m, 0.0), 400.0) * 0.22) * mu);
+          if (uStar > 0.03) {                                              // the milky way
+            vec3 bn = vec3(0.6203, 0.4202, -0.6623), bu = vec3(0.7299, 0.0, 0.6836); float b = dot(d, bn); vec2 q = vec2(atan(dot(d, bu), dot(d, cross(bn, bu))) * 5.0, b * 6.5) + 40.0;
+            float n = vnoise(q, 1024.0) * 0.5 + vnoise(q * 2.3 + 9.0, 1024.0) * 0.32 + vnoise(q * 5.1 + 3.0, 1024.0) * 0.18, w = exp(-b * b * 26.0);
+            c += (vec3(0.17, 0.20, 0.30) * w + vec3(0.30, 0.32, 0.42) * w * w * smoothstep(0.38, 0.72, n)) * smoothstep(0.05, 0.36, e) * uStar * 0.62;
+          }
           vec3 md = d - uMoonDir * m; float disc = smoothstep(0.99930, 0.99942, m);
           float crater = smoothstep(0.0095, 0.0075, length(md - vec3(0.012, 0.010, 0.0))) + smoothstep(0.0065, 0.005, length(md - vec3(-0.012, -0.004, 0.004))) + smoothstep(0.0050, 0.0038, length(md - vec3(0.002, -0.016, 0.0)));
           c = mix(c, vec3(1.0, 0.975, 0.89) - clamp(crater, 0.0, 1.0) * 0.09, disc * mu);
           gl_FragColor = vec4(c, 1.0);
         }` }));
     dome.frustumCulled = false; dome.renderOrder = -10; this.group.add(dome); this.dome = dome;
-    this.makeStars(); this.makeHills(); this.makeClouds(); this.makeBirds();
+    this.makeStars(); this.makeLights(); this.makeHills(); this.makeClouds(); this.makeBirds();
   }
   makeStars() {
-    const r = new Rng(77), n = 520, p = new Float32Array(n * 3), s = new Float32Array(n * 2);
-    for (let i = 0; i < n; i++) { const a = r.range(0, TAU), y = Math.pow(r.next(), 0.8), q = Math.sqrt(1 - y * y); p[i * 3] = Math.cos(a) * q; p[i * 3 + 1] = y + 0.03; p[i * 3 + 2] = Math.sin(a) * q; s[i * 2] = r.chance(0.1) ? r.range(2.6, 3.6) : r.range(1.1, 2.1); s[i * 2 + 1] = r.next(); }
+    const r = new Rng(77), n = 980, p = new Float32Array(n * 3), s = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { const a = r.range(0, TAU), y = Math.pow(r.next(), 0.8), q = Math.sqrt(1 - y * y); let X = Math.cos(a) * q, Y = y + 0.03, Z = Math.sin(a) * q; if (i > 620) { const k = X * 0.6203 + Y * 0.4202 - Z * 0.6623 - (r.next() + r.next() - 1) * 0.26; X -= 0.6203 * k; Y -= 0.4202 * k; Z += 0.6623 * k; if (Y < 0) { X = -X; Y = -Y; Z = -Z; } const l = Math.hypot(X, Y, Z); X /= l; Y /= l; Z /= l; } p[i * 3] = X; p[i * 3 + 1] = Y; p[i * 3 + 2] = Z; s[i * 2] = i < 90 ? r.range(3.4, 4.8) : i > 620 ? r.range(1.2, 2.2) : r.range(1.7, 2.7); s[i * 2 + 1] = r.next(); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('aS', new THREE.BufferAttribute(s, 2));
     this.uPx = { value: 1 };
     this.stars = new THREE.Points(g, new THREE.ShaderMaterial({ ...BLEND, depthTest: false, depthWrite: false, uniforms: { ...this.u, uPx: this.uPx },
       vertexShader: `attribute vec2 aS; varying float vA; uniform float uTime; uniform float uPx; uniform float uStar; void main() { gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position * 100.0, 1.0); gl_PointSize = aS.x * uPx; vA = uStar * (0.62 + 0.38 * sin(uTime * (1.0 + aS.y * 2.0) + aS.y * 40.0)) * smoothstep(0.02, 0.25, position.y); }`,
       fragmentShader: `varying float vA; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(1.0, 0.97, 0.88, vA * smoothstep(0.5, 0.2, d)); }` }));
     this.stars.frustumCulled = false; this.stars.renderOrder = -9; this.group.add(this.stars);
+  }
+  // Lights of farms and villages on the far hills.
+  makeLights() {
+    const r = new Rng(31), P = [], S = [], R = 840; for (let c = 0; c < 13; c++) { const a = (c + r.range(-0.3, 0.3)) / 13 * TAU, big = c % 3 === 0, y = r.range(9, 24); for (let i = 0, n = big ? 9 : r.int ? r.int(2, 4) : 3; i < n; i++) { const b = a + r.range(-1, 1) * (big ? 0.045 : 0.014); P.push(Math.sin(b) * R, y + r.range(-3, 3), Math.cos(b) * R); S.push(r.range(1.8, 3.2), r.next()); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(S), 2));
+    this.farms = new THREE.Points(g, new THREE.ShaderMaterial({ ...BLEND, depthTest: false, depthWrite: false, uniforms: { ...this.u, uPx: this.uPx },
+      vertexShader: `attribute vec2 aS; varying float vA; uniform float uTime; uniform float uPx; uniform float uNightK; uniform float uVeil; void main() { gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_PointSize = aS.x * uPx * 2.0; vA = uNightK * (1.0 - uVeil) * (0.85 + 0.15 * sin(uTime * (1.0 + aS.y * 3.0) + aS.y * 40.0)); }`,
+      fragmentShader: `varying float vA; void main() { float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(1.0, 0.78, 0.42, vA * (smoothstep(0.24, 0.16, d) + 0.35 * smoothstep(0.5, 0.1, d))); }` }));
+    this.farms.frustumCulled = false; this.farms.renderOrder = -7.5; this.group.add(this.farms);
   }
   // Far hills: two rings of simple facets per region. They rise and sink when you ride into another region.
   makeHills() {
@@ -123,7 +137,7 @@ export class Sky {
     this.t += dt; u.uTurn.value += dt * 0.0011 * (0.4 + air.wind * 1.4);
     this.group.position.copy(camPos);
     for (const id of REGION_IDS) { const m = this.hills[id], k = w[id] || 0; m.visible = k > 0.02 && air.veil < 0.98; m.material.uniforms.uRise.value = smoothstep(0, 1, k); m.renderOrder = -8 + k * 0.1; }
-    this.stars.visible = u.uStar.value > 0.02; const bv = air.night < 0.6 && air.veil < 0.9; this.birds.visible = bv;
+    this.stars.visible = u.uStar.value > 0.02; this.farms.visible = u.uNightK.value * (1 - u.uVeil.value) > 0.05; const bv = air.night < 0.6 && air.veil < 0.9; this.birds.visible = bv;
     if (bv) { const a = this.t * 0.035, R = 120; this.birds.position.set(camPos.x + Math.cos(a) * R, camPos.y + 38 + Math.sin(this.t * 0.13) * 6, camPos.z + Math.sin(a * 1.3) * R + 40); this.birds.rotation.y = -a + Math.PI; }
   }
 }

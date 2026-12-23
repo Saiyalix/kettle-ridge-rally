@@ -53,6 +53,11 @@ export function cottage(g, { w = 8, d = 6, h = 2.7, rh = 2.3, wall = '#f4ead6', 
   g.in(-w / 2, 0, 0, -Math.PI / 2, () => { windowAt(g, 0, h + 0.35, 0, 0.8, 0.8); windowAt(g, 0, 1, 0, 1.1, 1.05); });
   if (beams) { g.col('#6b4a38'); for (const x of [-w / 2, -w / 6, w / 6, w / 2]) g.box(x, 0.3, d / 2 + 0.02, 0.16, h - 0.3, 0.06); g.box(0, h - 0.18, d / 2 + 0.02, w, 0.16, 0.06); }
 }
+// Washing on a line beside the house.
+function washing(g) {
+  g.col('#7a5a45'); for (const x of [5.4, 10.2]) g.box(x, 0, -1.2, 0.12, 2.0, 0.12); g.col('#efe7d4').box(7.8, 1.9, -1.2, 4.8, 0.025, 0.025);
+  [['#e8705a', 0.6, 0.75], ['#fbf4e2', 0.95, 1.05], ['#4f9db5', 0.5, 0.7], ['#fbf4e2', 0.55, 0.6], ['#f0c04e', 0.9, 0.95]].forEach(([c, w, h], i) => g.col(c).box(5.95 + i * 0.92, 1.9 - h, -1.2 + (i % 2) * 0.03, w * 0.92, h, 0.03, 1, 1.4));
+}
 function rockShape(g, r, seed, det) { g.shade(0, r * 1.2, 0.78, 1.12).col(W, 1).blob(0, r * 0.32, 0, r, r * 0.8, r * 0.86, det, 0.17, seed); g.shade(); }
 
 // kind: { near(g), far(g) | null (only drawn close by), mat, small: true = only near the camera, cast: shadows }
@@ -92,7 +97,7 @@ export const KINDS = {
   fence: { near: g => { g.col(WOOD); for (const x of [-2, 0, 2]) g.box(x, 0, 0, 0.14, 1.15, 0.14, 0.8); g.col('#b58c62').box(0, 0.42, 0.07, 4.1, 0.13, 0.06); g.box(0, 0.82, 0.07, 4.1, 0.13, 0.06); }, far: g => { g.col('#b58c62').box(0, 0.42, 0, 4.1, 0.13, 0.08); g.box(0, 0.82, 0, 4.1, 0.13, 0.08); g.box(0, 0, 0, 0.16, 1.1, 0.12); }, mat: 'solid' },
   wall: { near: g => { for (let i = 0; i < 6; i++) { g.col(['#b3a898', '#a2988a', '#beb4a4'][i % 3]); g.box(-1.75 + i * 0.7, 0, 0, 0.7, 0.62, 0.55, 0.94); g.col(['#a2988a', '#beb4a4', '#aca090'][i % 3]); g.box(-1.6 + i * 0.66, 0.6, 0, 0.62, 0.22 + 0.06 * (i % 2), 0.48, 0.86); } }, far: g => { g.shade(0, 0.9, 0.85, 1.05).col('#b0a595').box(0, 0, 0, 4.2, 0.82, 0.55, 1, 0.8); g.shade(); }, mat: 'solid' },
   hay: { near: g => { g.in(0, 0.72, 0, 0, () => g.in(0, 0, 0, 0, () => { g.col('#e2bd62').cyl(0, -0.62, 0, 0.74, 0.74, 1.24, 12, false); g.col('#f0d58a').cyl(0, 0.60, 0, 0.74, 0.7, 0.03, 12); g.cyl(0, -0.63, 0, 0.7, 0.74, 0.02, 12); g.col('#cfa650').cyl(0, 0.62, 0, 0.36, 0.34, 0.03, 8); g.cyl(0, -0.65, 0, 0.34, 0.36, 0.02, 8); }, 1, 0, Math.PI / 2)); }, far: g => { g.in(0, 0.72, 0, 0, () => g.col('#e2bd62').cyl(0, -0.62, 0, 0.74, 0.74, 1.24, 7), 1, 0, Math.PI / 2); }, mat: 'solid' },
-  house: { near: g => cottage(g, {}), far: g => { g.col('#f1e7d3').box(0, 0, 0, 8, 2.7, 6).gable(0, 2.7, 0, 8, 2.3, 6); g.col(W, 1).roof(0, 2.7, 0, 8, 2.3, 6, 0.42, 0.18); g.col('#b0705a').box(2.2, 3.5, -0.7, 0.7, 2.2, 0.7); g.col('#8fb4c4', -1); for (const z of [3.02, -3.02]) for (const x of [-2.4, 2.4]) g.box(x, 0.95, z, 1.1, 1, 0.04); }, mat: 'solid', big: true },
+  house: { near: g => { cottage(g, {}); washing(g); }, far: g => { g.col('#f1e7d3').box(0, 0, 0, 8, 2.7, 6).gable(0, 2.7, 0, 8, 2.3, 6); g.col(W, 1).roof(0, 2.7, 0, 8, 2.3, 6, 0.42, 0.18); g.col('#b0705a').box(2.2, 3.5, -0.7, 0.7, 2.2, 0.7); g.col('#8fb4c4', -1); for (const z of [3.02, -3.02]) for (const x of [-2.4, 2.4]) g.box(x, 0.95, z, 1.1, 1, 0.04); }, mat: 'solid', big: true },
   barn: { near: g => barn(g, true), far: g => barn(g, false), mat: 'solid', big: true },
   hut: { near: g => { g.col('#8d7a62'); for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(x, 0, z, 0.2, 0.5, 0.2); for (let i = 0; i < 6; i++) { g.col(i % 2 ? '#fdf8ec' : W, i % 2 ? 0 : 1); g.box(-1.0 + i * 0.4, 0.45, 0, 0.4, 2.0, 2.4); } g.col('#fdf8ec').gable(0, 2.45, 0, 2.4, 0, 0.01); g.in(0, 0, 0, Math.PI / 2, () => { g.col('#fdf8ec').gable(0, 2.45, 0, 2.4, 0.95, 2.4); g.col('#8a99a3').roof(0, 2.45, 0, 2.4, 0.95, 2.4, 0.22, 0.1); }); g.col('#fdf8ec').box(0, 0.45, 1.2, 0.95, 1.8, 0.05); g.col('#6f8a96').box(0, 0.5, 1.23, 0.78, 1.65, 0.05); g.col('#a08a6c').box(0, 0.2, 1.55, 1.3, 0.12, 0.7); },
     far: g => { g.col(W, 1).box(0, 0, 0, 2.4, 2.45, 2.4); g.in(0, 0, 0, Math.PI / 2, () => { g.col('#fdf8ec').gable(0, 2.45, 0, 2.4, 0.95, 2.4); g.col('#8a99a3').roof(0, 2.45, 0, 2.4, 0.95, 2.4, 0.22, 0.1); }); }, mat: 'solid' },

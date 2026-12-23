@@ -66,6 +66,17 @@ export class Road {
     A('position', pos, 3); A('normal', nor, 3); A('color', col, 4); A('aRoad', road, 4); A('aKind', kind, 4); A('aTop', top, 3); A('aVerge', ver, 3); G.setIndex(new THREE.BufferAttribute(idx, 1)); G.computeBoundingSphere();
     const m = new THREE.Mesh(G, this.M.road); m.position.set(ox, oy, oz); m.receiveShadow = true; m.renderOrder = 1; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); return m;
   }
+  // A worn footpath from the road to a detour's end: two pale tracks in the grass, a trodden round place where it stops.
+  trail(T, c, B, ox, oy, oz) {
+    const P = T.pts, n = P.length - 1, long = P.reduce((a, p, i) => i ? a + Math.hypot(p.x - P[i - 1].x, p.z - P[i - 1].z) : 0, 0), m = Math.max(4, Math.round(long / 1.6)), cross = [[-1.35, 0], [-0.95, 0.72], [-0.5, 0.74], [0, 0.42], [0.5, 0.74], [0.95, 0.72], [1.35, 0]], K = cross.length, base = B.p.length / 3, H = (x, z) => this.route.height(x, z) - oy + 0.05;
+    for (let i = 0; i <= m; i++) {
+      const f = Math.min(i / m * n, n - 1e-4), k = f | 0, u = f - k, a = P[k], b = P[k + 1], q = P[Math.max(k - 1, 0)], r = P[Math.min(k + 2, n)], x = a.x + (b.x - a.x) * u, z = a.z + (b.z - a.z) * u, tx = lerp(b.x - q.x, r.x - a.x, u), tz = lerp(b.z - q.z, r.z - a.z, u), l = Math.hypot(tx, tz) || 1, end = smoothstep(m, m - 3, i), start = smoothstep(-1, 1, i);
+      for (const [d, al] of cross) { const px = x - tz / l * d, pz = z + tx / l * d; B.p.push(px - ox, H(px, pz), pz - oz); B.n.push(0, 1, 0); B.c.push(c[0], c[1], c[2], al * end * start); B.q.push(px, pz); }
+      if (i) for (let j = 0; j < K - 1; j++) { const g = base + (i - 1) * K + j, h = g + K; B.i.push(g, g + 1, h, g + 1, h + 1, h); }
+    }
+    const e = P[n], b2 = B.p.length / 3, R = 14; for (let k = 0; k < 3; k++) for (let i = 0; i < R; i++) { const a = i / R * TAU, rr = [0, 1.7, 2.9][k] * (1 + (hash2(i, Math.round(e.x), 5) - 0.5) * 0.3), x = e.x + Math.cos(a) * rr, z = e.z + Math.sin(a) * rr; B.p.push(x - ox, H(x, z) + 0.01, z - oz); B.n.push(0, 1, 0); B.c.push(c[0], c[1], c[2], [0.8, 0.74, 0][k]); B.q.push(x, z); }
+    for (let k = 0; k < 2; k++) for (let i = 0; i < R; i++) { const a = b2 + k * R + i, b = b2 + k * R + (i + 1) % R; B.i.push(a, b, a + R, b, b + R, a + R); }
+  }
   buildPatches(leg, e) {
     e.patches = []; const matte = { p: [], n: [], c: [], q: [], i: [] }, wet = { p: [], n: [], c: [], q: [], i: [] }, o = { x: 0, y: 0, z: 0, heading: 0 }, at = leg.at.bind(leg);
     const ox = leg.x[0], oy = leg.y[0], oz = leg.z[0];
@@ -80,6 +91,7 @@ export class Road {
       }
       for (let k = 0; k < rings.length - 1; k++) for (let i = 0; i < n; i++) { const a = base + k * n + i, b = base + k * n + (i + 1) % n, d = a + n, f = b + n; B.i.push(a, b, d, b, f, d); }
     }
+    for (const T of leg.trails || []) this.trail(T, lin(REGIONS[leg.spec.region].road.dirt), matte, ox, oy, oz);
     for (const [B, mat, ord] of [[matte, this.M.patch, 2], [wet, this.M.puddle, 3]]) {
       if (!B.i.length) continue; const g = new THREE.BufferGeometry(), A = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
       A('position', B.p, 3); A('normal', B.n, 3); A('color', B.c, 4); A('aP', B.q, 2); g.setIndex(B.i); g.computeBoundingSphere();

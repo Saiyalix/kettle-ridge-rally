@@ -6,7 +6,7 @@ export const U = {
   uTime: { value: 0 }, uWind: { value: 0.4 }, uNight: { value: 0 }, uFar: { value: 700 }, uDens: { value: 0.002 },
   uHazeA: { value: new THREE.Vector3(0.8, 0.9, 0.95) }, uHazeB: { value: new THREE.Vector3(1, 0.9, 0.7) }, uGlow: { value: new THREE.Vector2(1, 0) },
   uWet: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSkyMid: { value: new THREE.Vector3(0.5, 0.7, 0.9) }, uDay: { value: new THREE.Vector3(1, 1, 1) },
-  uEye: { value: new THREE.Vector3() },
+  uEye: { value: new THREE.Vector3() }, uBike: { value: new THREE.Vector3(0, 0, 0) },      // uBike: from the camera to the middle of the bike
 };
 export const setSrgb = (u, c) => u.value.set(c[0], c[1], c[2]);
 
@@ -29,11 +29,22 @@ float vnoise(vec2 p, float wrap) {
   return mix(mix(hsh(a), hsh(vec2(b.x, a.y)), f.x), mix(hsh(vec2(a.x, b.y)), hsh(b), f.x), f.y);
 }`;
 
+// What stands right in front of the camera, or between the camera and the bike, thins out like a veil, so a porch post never hides the bike.
+const SEE = /* glsl */`
+uniform vec3 uBike;
+bool seeThrough(vec3 r) {
+  float d = length(r), k = 1.0 - smoothstep(1.0, 2.3, d), bl = length(uBike);
+  if (d < bl) { vec3 n = uBike / max(bl, 0.1); float al = dot(r, n); k = max(k, 0.82 * (1.0 - smoothstep(0.75, 1.15, length(r - n * al) / mix(0.5, 1.0, al / max(bl, 0.1)))) * (1.0 - smoothstep(bl - 1.9, bl - 1.2, al))); }
+  if (k <= 0.0) return false;
+  ivec2 q = ivec2(gl_FragCoord.xy) & 3; int a = q.x ^ q.y, b = ((a & 1) << 3) | ((q.y & 1) << 2) | (a & 2) | ((q.y & 2) >> 1);
+  return k > (float(b) + 0.5) / 16.0;
+}`;
+
 const DECL_V = /* glsl */`
 varying vec3 vRay; varying float vTag; uniform float uTime; uniform float uWind;`;
 
 // A Lambert material with our air, tags (see geo.js) and optional extra code.
-export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd = '', fPars = '', fColor = '', fEnd = '', emissive = '', params = {} } = {}) {
+export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd = '', fPars = '', fColor = '', fEnd = '', fNormal = '', see = false, emissive = '', params = {} } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, ...params });
   m.name = name;
   m.onBeforeCompile = s => {
@@ -59,7 +70,9 @@ export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd 
         ${vMove}`)
       .replace('#include <fog_vertex>', `vRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n${vEnd}`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRay; varying float vTag; uniform float uTime; uniform float uNight; uniform vec3 uSkyMid; uniform float uWet;\n' + HAZE + NOISE + fPars)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRay; varying float vTag; uniform float uTime; uniform float uNight; uniform vec3 uSkyMid; uniform float uWet;\n' + HAZE + NOISE + (see ? SEE : '') + fPars)
+      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + (see ? '\nif (seeThrough(vRay)) discard;' : ''))
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + fNormal)
       .replace('#include <color_fragment>', `diffuseColor.rgb *= vColor.rgb;\n${fColor}`)
       .replace('#include <emissivemap_fragment>', /* glsl */`
         if (vTag < -0.5) { totalEmissiveRadiance += vTag < -1.5 ? diffuseColor.rgb * mix(0.55, 1.15, uNight) : vec3(1.0, 0.62, 0.24) * uNight * 1.1; if (vTag > -1.5) diffuseColor.rgb *= 1.0 - uNight * 0.7; }
@@ -74,8 +87,8 @@ export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd 
 
 export function makeMaterials() {
   const M = {};
-  M.solid = lit('solid');
-  M.plant = lit('plant', { sway: 0.012 });
+  M.solid = lit('solid', { see: true });
+  M.plant = lit('plant', { sway: 0.012, see: true });
   M.grass = lit('grass', { sway: 0.1, vMove: `
       #ifdef USE_INSTANCING
         { float gd = length((modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz); transformed *= 1.0 - smoothstep(62.0, 96.0, gd); }
@@ -91,6 +104,8 @@ export function makeMaterials() {
   M.ground = lit('ground', {
     params: { flatShading: true }, vPars: 'varying vec2 vG;', vEnd: 'vG = (modelMatrix * vec4(position, 1.0)).xz;',
     fPars: 'varying vec2 vG;',
+    // the skirts under the tile edges are upright; where a hair of one shows, light it like the ground beside it
+    fNormal: '{ vec3 gu = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; if (abs(dot(normal, gu)) < 0.08) normal = gu; }',
     fColor: /* glsl */`
       { float gd = length(vRay);
         float n1 = vnoise(vG / 4.0, 16.0), n2 = vnoise(vG / 0.8 + 3.7, 80.0);
@@ -133,6 +148,8 @@ export function makeMaterials() {
         vec3 land = mix(diffuseColor.rgb, vVerge * (1.0 + (step(0.7, nP) * 0.08 - step(nP, 0.27) * 0.07) * fine), 1.0 - smoothstep(ve - max(fwidth(d), 0.09), ve + max(fwidth(d), 0.09), abs(d)));
         diffuseColor.rgb = mix(land, col, on); }`,
     fEnd: /* glsl */`
+      { float ex = abs(vRoad.x) - vRoad.z, gn = uNight * (0.55 + 0.45 * (1.0 - vKind.x)); // moonlight along the edge of the road, so you see where it goes
+        gl_FragColor.rgb += vec3(0.10, 0.135, 0.19) * gn * mix(0.30, 1.15, smoothstep(6.0, 40.0, length(vRay))) * smoothstep(-0.42, -0.04, ex) * smoothstep(0.42, 0.02, ex); }
       { float hw = vRoad.z, on = step(abs(vRoad.x), hw) * vKind.x * uWet; vec3 vd = normalize(vRay); float fr = pow(1.0 - clamp(-vd.y, 0.0, 1.0), 5.0);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(vRay), on * fr * 0.5); }`,
     params: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 },

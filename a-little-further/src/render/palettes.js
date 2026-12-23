@@ -100,10 +100,11 @@ export function airAt(hour, w, mix, out) {
   let far = 0, dens = 0, grey = 0, sun = 0, amb = 0, cloud = 0, dark = 0, wind = 0, veil = 0;
   for (const id in w) { const W = WEATHER[id], k = w[id]; if (!W || !k) continue;
     far += W.far * k; dens += W.dens * k; grey += W.grey * k; sun += W.sun * k; amb += W.amb * k; cloud += W.cloud * k; dark += W.dark * k; wind += W.wind * k; veil += W.veil * k; }
+  dark *= 1 - 0.75 * out.night; const soft = 1 - 0.42 * out.night; amb *= 1 + 0.30 * out.night * grey;              // a wet night stays blue and readable, not grey and black
   const ta = TINT[mix.a] || TINT.meadow, tb = TINT[mix.b] || ta;
   for (const c of COLS) {
     const v = out[c], g = v[0] * 0.3 + v[1] * 0.5 + v[2] * 0.2, day = 1 - out.night;
-    const gr = [g * 0.97, g * 1.0, g * lerp(1.12, 1.045, day)], amt = grey * (c === 'sun' || c === 'gnd' ? 0.6 : c === 'top' ? 0.92 : 0.86);
+    const gr = [g * 0.97, g * 1.0, g * lerp(1.12, 1.045, day)], amt = grey * soft * (c === 'sun' || c === 'gnd' ? 0.6 : c === 'top' ? 0.92 : 0.86);
     for (let j = 0; j < 3; j++) v[j] = lerp(v[j], gr[j], amt) * (1 - dark) * lerp(ta[j], tb[j], mix.t);
   }
   // In thick weather the whole sky becomes the colour of the haze.

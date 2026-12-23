@@ -183,7 +183,7 @@ class App {
     else if (e.type === 'legEntered' && this.trip) { this.hud.fork(null); this.forkShown = null; this.entered = true; }
   }
   bikeEvent(e) {
-    const v = clamp((e.v || 0) / 12, 0.15, 1); if (e.type !== 'up') this.sound.cue(e.type, { v }); this.view.effect(e.type, { x: this.bike.x, y: this.bike.y, z: this.bike.z, v, surface: this.bike.surface });
+    const v = clamp((e.v || 0) / 12, 0.15, 1); if (e.type !== 'up') this.sound.cue(e.type === 'brush' ? e.what : e.type, { v }); this.view.effect(e.type, { x: this.bike.x, y: this.bike.y, z: this.bike.z, v, surface: this.bike.surface, what: e.what, vx: this.bike.vx, vz: this.bike.vz });
     if (this.trip) this.toast(this.trip.hit(e)); if ((e.type === 'crash' || e.type === 'knock') && navigator.vibrate && this.touch) try { navigator.vibrate(e.type === 'crash' ? 120 : 30); } catch { /* not allowed here */ }
   }
   tripEvent(e) { if (e.type === 'trouble') this.troubleNow = true; if (e.toast) this.toast(e.toast); if (e.type === 'lowFuel') this.sound.cue('lowfuel'); if (e.cue) this.sound.cue(e.cue); if (e.type === 'gear') this.view.setGear(this.trip.gear); }
