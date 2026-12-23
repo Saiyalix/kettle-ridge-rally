@@ -186,6 +186,7 @@ export class Hud {
   }
   fork(f) {
     const key = f ? `${f.left && f.left.key}|${f.right && f.right.key}|${f.left && f.left.stopName}|${f.right && f.right.stopName}|${f.left && f.left.length}|${f.left && f.left.tip}|${f.right && f.right.tip}` : '';
+    if (f && f.dist < 170 && this.sayLeft > 2500) this.sayLeft = 2500;      // the fork is close: last words make way for the signs
     if (this.last.fork === key) return;
     this.last.fork = key;
     const el = this.q('.fork');

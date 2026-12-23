@@ -6,7 +6,7 @@ import { startServer, launch, openGame, startTrip, until, screenIs, toucher, aud
 
 export default async function ({ expected: E, part, shot }) {
   const c = new Checks(), { server, base } = await startServer(); let browser, data;
-  try { browser = await launch(); data = await ({ trip, phone, look, long })[part.replace(/\d/, '')](c, E.play, { browser, base, shot, half: part.endsWith('2') }); } finally { await browser?.close(); server.close(); }
+  try { browser = await launch(); data = await ({ trip, close, phone, look, long })[part.replace(/\d/, '')](c, E.play, { browser, base, shot, half: part.endsWith('2') }); } finally { await browser?.close(); server.close(); }
   return { checks: c.list, data: { [part.replace(/\d/, '')]: data || null } };
 }
 const wait = (p, ms) => p.waitForTimeout(ms), name = p => p.evaluate(() => GAME.screens.name || GAME.mode);
@@ -27,7 +27,7 @@ async function trip(c, X, { browser, base, shot }) {
   c.add('Starts quickly', g.bootMs < X.bootMs, `${(g.bootMs / 1000).toFixed(1)} s to the title here`); await shot(p, 'title');
   await wait(p, 400); step('title is shown', await name(p) === 'title'); await p.evaluate(() => { GAME.nextSeed = 7; }); await p.keyboard.press('Enter'); step('Enter opens packing', await screenIs(p, 'pack', 5000)); await wait(p, 500); await shot(p, 'pack');
   await p.keyboard.press('Enter'); step('Enter starts the trip', await until(p, () => GAME.mode === 'ride', null, 8000)); await wait(p, 300);
-  await p.keyboard.down('KeyW'); await wait(p, 3500); const b = await bikeAt(p); await p.keyboard.down('KeyD'); await wait(p, 600); const r = await bikeAt(p); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyW'); await p.keyboard.down('Space'); await wait(p, 2500); await p.keyboard.up('Space'); const s = await bikeAt(p);
+  await p.keyboard.down('KeyW'); await wait(p, 3500); const b = await bikeAt(p); await p.keyboard.down('KeyD'); await wait(p, 600); const r = await bikeAt(p); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyW'); await p.keyboard.down('Space'); await until(p, v => GAME.bike.speed * 3.6 < v, b.v - 25.5, 6000); await p.keyboard.up('Space')      /* a busy computer plays in slow motion, so no fixed seconds */; const s = await bikeAt(p);
   c.add('W rides, D leans right, Space stops', b.v > 25 && r.lean > 0.1 && s.v < b.v - 25, `${b.v.toFixed(0)} km/h after 3.5 s, lean ${(r.lean * 57.3).toFixed(0)}°, ${s.v.toFixed(0)} km/h after braking`); 
   await p.keyboard.press('KeyR'); await wait(p, 150); step('R puts you back on the road', await p.evaluate(() => Math.abs(GAME.loc.d) < 1 && GAME.mode === 'ride'));
   await p.keyboard.press('KeyC'); await wait(p, 200); step('C changes the camera', await p.evaluate(() => GAME.settings.camera === 'far')); await p.keyboard.press('KeyC');
@@ -59,6 +59,15 @@ async function trip(c, X, { browser, base, shot }) {
   const errs = [...g.errors, ...g2.errors, ...g3.errors]; c.none('No errors in the console', errs, 'three pages, none'); const out = [...g.outside, ...g2.outside, ...g3.outside]; c.none('Asks nothing of any other website, except Google for its lettering', out, 'and all of this ran without that lettering');
 }
 
+async function close(c, X, { browser, base }) {
+  // the page closes while a screen is up: at a stop the stop is still open, with a person they still wait by the road
+  const lost = [], h = await openGame(browser, base, { width: 640, height: 360 }), q = h.page; await startTrip(q, { seed: 7 }); const again = async () => { await q.reload(); await q.waitForFunction(() => window.GAME && document.body.classList.contains('ready'), null, { timeout: 45000 }); await q.evaluate(() => GAME.continueTrip()); await wait(q, 300); };
+  await ride(q, () => GAME.nearby()?.type === 'meet'); await q.evaluate(() => { const n = GAME.nearby(); if (n) GAME.rollTo(n); }); await until(q, () => GAME.screens.name === 'scene' && GAME.scene, null, 25000); await again(); if (!await ride(q, () => GAME.nearby()?.type === 'meet')) lost.push('the person is gone');
+  await ride(q, () => GAME.nearby()?.type === 'stop'); await q.evaluate(() => { const n = GAME.nearby(); if (n) GAME.rollTo(n); }); await until(q, () => GAME.screens.name === 'scene' && GAME.scene, null, 25000); const was = await q.evaluate(() => [GAME.scene?.title, GAME.trip.coins]); await again(); const now = await q.evaluate(() => [GAME.scene?.title, GAME.trip.coins]); if (String(was) !== String(now)) lost.push(`at the stop: ${was} became ${now}`);
+  lost.push(...h.errors); await h.ctx.close();
+  c.none('Close the page while somebody is talking or a stop is open: nothing is missed', lost, 'the person still waits, the stop is still open');
+}
+
 async function phone(c, X, { browser, base, shot, half }) {
   const bad = [], errs = [], ctl = [], sizes = half ? [[667, 375]] : [[800, 360]];
   for (const [w, h] of sizes) {
@@ -67,7 +76,7 @@ async function phone(c, X, { browser, base, shot, half }) {
     await check('title'); await p.evaluate(() => { GAME.nextSeed = 7; }); await p.tap('[data-do=new]'); await screenIs(p, 'pack'); await check('pack'); await p.tap('[data-do=start]'); await until(p, () => GAME.mode === 'ride'); await wait(p, 400); await check('ride');
     // two thumbs
     const bar = await p.locator('#touch .bar').boundingBox(), gas = await p.locator('#touch .gas').boundingBox(), brk = await p.locator('#touch .brake').boundingBox(), mx = bar.x + bar.width / 2, my = bar.y + bar.height / 2, G = [gas.x + gas.width / 2, gas.y + gas.height / 2, 2];
-    await T('touchStart', [G]); await wait(p, 3000); const a = await bikeAt(p); await T('touchStart', [G, [mx, my, 1]]); await T('touchMove', [G, [mx + 60, my, 1]]); await wait(p, 700); const b = await bikeAt(p); await T('touchEnd', []); await wait(p, 700); const d = await bikeAt(p); await T('touchStart', [[brk.x + brk.width / 2, brk.y + brk.height / 2, 3]]); await wait(p, 2200); const e = await bikeAt(p); await T('touchEnd', []);
+    await T('touchStart', [G]); await wait(p, 3000); const a = await bikeAt(p); await T('touchStart', [G, [mx, my, 1]]); await T('touchMove', [G, [mx + 60, my, 1]]); await wait(p, 700); const b = await bikeAt(p); await T('touchEnd', []); await wait(p, 700); const d = await bikeAt(p); await T('touchStart', [[brk.x + brk.width / 2, brk.y + brk.height / 2, 3]]); await until(p, v => GAME.bike.speed * 3.6 < v, a.v - 25.5, 6000); const e = await bikeAt(p); await T('touchEnd', []);
     if (!(a.v > 20 && b.lean > 0.08 && Math.abs(d.lean) < Math.abs(b.lean) && e.v < a.v - 25)) ctl.push(`${id}: ${a.v.toFixed(0)} km/h, lean ${(b.lean * 57).toFixed(0)}°, then ${(d.lean * 57).toFixed(0)}°, ${e.v.toFixed(0)} km/h after braking`);
     await p.tap('#touch [data-act=rescue]'); await wait(p, 200); if (!await p.evaluate(() => Math.abs(GAME.loc.d) < 1.5)) ctl.push(`${id}: the back-on-the-road button`);
     await p.tap('.hud [data-act=pause]'); if (!await screenIs(p, 'pause', 4000)) ctl.push(`${id}: the pause button`); await check('pause'); await p.tap('[data-do=settings]'); await check('settings'); await p.tap('[data-do=back]'); await wait(p, 400); await p.tap('[data-do=resume]'); await wait(p, 300);

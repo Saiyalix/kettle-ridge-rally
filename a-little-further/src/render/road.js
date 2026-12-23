@@ -29,10 +29,16 @@ export class Road {
         if (!has && d < far && d < bd) { bd = d; best = [leg, e, k, i, j]; }
         if (has && d > far + 160) { this.kill(has); e.segs.delete(k); }
       }
-      if (!e.patches && bd > 0 && Math.hypot(leg.x[0] - x, leg.z[0] - z) < far * 3) { if (!best) { this.buildPatches(leg, e); return true; } }
+      if (!e.patches && bd > 0 && Math.hypot(leg.x[0] - x, leg.z[0] - z) < far * 3) { if (!best) { if (!this.landUnder(leg)) this.buildPatches(leg, e); return true; } }
     }
     if (!best) return false;
     const [leg, e, k, i, j] = best; e.segs.set(k, this.build(leg, i, j)); return true;
+  }
+  // A footpath may cross land that nobody has made yet: make one piece of it per step. True = made one, come again.
+  landUnder(leg) {
+    const R = this.route; if (!R.groundReady) return false;
+    for (const T of leg.trails || []) for (const p of T.pts) for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) { const cx = Math.floor((p.x + dx) / 64), cz = Math.floor((p.z + dz) / 64); if (!R.groundReady(cx, cz)) { R.groundChunk(cx, cz); return true; } }
+    return false;
   }
   build(leg, i0, i1) {
     const route = this.route, S = route.strip(leg, i0, i1), R = S.rows, C = S.cols, nv = R * C, ox = leg.x[i0], oy = leg.y[i0], oz = leg.z[i0];

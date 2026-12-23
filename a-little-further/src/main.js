@@ -34,6 +34,7 @@ class App {
     addEventListener('resize', () => this.view.resize());
     const away = () => { if (!this.trip || this.mode === 'end') return; if (this.mode === 'photo') this.photoDone(); if (this.mode === 'ride') { this.pause(); this.save(); } };
     document.addEventListener('visibilitychange', () => { if (document.hidden) away(); }); addEventListener('pagehide', away);
+    addEventListener('storage', e => { if (e.key?.endsWith('.meta') && e.newValue) Object.assign(this.meta, store.loadMeta()); });      // the game is open twice: keep what the other one added to the scrapbook
     this.titleWorld(); this.screens.show('title');
   }
   get canContinue() { return !!this.saved; }
@@ -65,7 +66,10 @@ class App {
   continueTrip() {
     const t = this.saved; if (!t) return this.newTrip();
     try { this.trip = Trip.load(t, this.meta); } catch (e) { console.warn('saved trip could not be read', e); store.clearTrip(); this.saved = null; return this.newTrip(); }
-    this.begin(); this.hud.banner('Back on the road', `Day ${this.trip.day}, ${(this.trip.dist / 1000).toFixed(1)} km so far`);
+    const inside = this.trip.atStop && this.trip.at === null; this.begin(); this.hud.banner('Back on the road', `Day ${this.trip.day}, ${(this.trip.dist / 1000).toFixed(1)} km so far`);
+    if (inside) {                                                       // the page closed while you were at a stop: the stop is still open
+      const leg = this.route.legs[0], q = leg.stop.park; this.bike.reset({ x: q.x, z: q.z, heading: q.heading }, this.route); this.route.update(q.x, q.z).forEach(e => this.routeEvent(e)); this.route.locate(q.x, q.z, this.loc); this.copyPose(this.now); this.copyPose(this.was); this.arrive({ type: 'stop', leg });
+    }
   }
   begin() {
     const trip = this.trip; this.hud.fork(null); this.hud.prompt(null);
@@ -107,6 +111,7 @@ class App {
     return null;
   }
   rollTo(place) {
+    this.save();                                                        // the page may close while you talk
     const b = this.bike, o = this.route; let x, z, h;
     if (place.type === 'stop') ({ x, z, heading: h } = place.leg.stop.park);
     else {                                                              // pull up on the road side, just short of them
@@ -213,7 +218,7 @@ class App {
     const near = b.down > 0 ? null : this.nearby(); this.hud.prompt(near ? near.label : null, near?.type); const use = inp.use || this.useNext; this.useNext = false; if (near && (use || this.autoStop)) return this.rollTo(near);
     if (this.entered) { this.entered = false; this.save(); }
     // out of petrol, or the bike has had enough: the trip says when it is time for the choice
-    if (this.troubleNow && b.down <= 0) { this.troubleNow = false; const sc = trip.troubleScene(); if (sc) { this.mode = 'scene'; this.place = { type: 'trouble' }; return this.showScene(sc); } }
+    if (this.troubleNow && b.down <= 0) { this.troubleNow = false; this.save(); const sc = trip.troubleScene(); if (sc) { this.mode = 'scene'; this.place = { type: 'trouble' }; return this.showScene(sc); } }
     // new region: show its name once
     const m = this.route.regionMix(b.x, b.z, this.mix), r = m.t > 0.6 ? m.b : m.t < 0.4 ? m.a : this.region; if (r && r !== this.region) { if (this.region || trip.dist < 50) { const R = REGIONS[r]; if (this.region) this.hud.banner(R.name, R.tagline); } this.region = r; }
     const left = leg.length - s, show = leg.next && left < 300 && left > -5; if (show) { this.hud.fork({ left: leg.next[0].spec, right: leg.next[1].spec, dist: left }); this.forkShown = leg; } else if (this.forkShown) { this.hud.fork(null); this.forkShown = null; }

@@ -295,7 +295,7 @@ export class Trip {
     this.atStop = true;
     return openStop(this, leg);
   }
-  meetLabel(thing) { const e = ENCOUNTER[thing?.data?.id]; return e && !thing.data.done && !this.met.includes(e.id) ? `Stop for ${e.who[0] === 'A' && e.who[1] === ' ' ? 'a' + e.who.slice(1) : e.who.startsWith('Your ') ? 'your' + e.who.slice(4) : e.who.split(',')[0]}` : null; }
+  meetLabel(thing) { const e = ENCOUNTER[thing?.data?.id]; return e && !thing.data.done && !this.met.includes(e.id) ? `Stop for ${(/^(An?|The|Two|Your|Somebody's) /.test(e.who) ? e.who[0].toLowerCase() + e.who.slice(1) : e.who).split(',')[0]}` : null; }
   meetScene(thing) {
     const e = ENCOUNTER[thing?.data?.id];
     if (!e || thing.data.done || this.met.includes(e.id)) return null;

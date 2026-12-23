@@ -1,6 +1,6 @@
 // Whole trips without a browser: the robot rides real roads with real petrol, stops at the stops and talks to people. Also: riders who do
 // silly things, every choice of every scene, saving, and the petrol rule over thousands of forks.
-import { Checks, rideTrip, Trip, newMeta, makeForkSpecs, firstRoad, Rng, mixSeed, wrapAngle, DT, KMH } from './lib/world.js';
+import { Checks, rideTrip, Trip, newMeta, makeForkSpecs, firstRoad, Route, Bike, Robot, Rng, mixSeed, wrapAngle, DT, KMH } from './lib/world.js';
 import { ENCOUNTERS } from '../src/game/encounters.js';
 import { PACKS, PARTS } from '../src/game/parts.js';
 import { wrapUp } from '../src/game/trip.js';
@@ -16,10 +16,12 @@ const look = (s, bad) => {
   if (s.kind === 'meet' && !hasArt(s.art)) bad.push(`no portrait for ${s.id}`); if (!s.options.some(o => !o.disabled && !o.cost)) bad.push(`no free way out of ${s.id}`);
 };
 
+// Last words (scene.last) are shown on a card while you already ride (hud.say), so they count as riding, not as reading; the game never presses their button.
 // How an ordinary player chooses. Returns the number of choices made; adds seconds of reading to o.talk.
 function talk(o, scene, rng, bad) {
   const { trip } = o, read = (o.read ||= new Set()); let n = 0, shopped = false; o.scenes = (o.scenes || 0) + 1;
   while (scene) {
+    if (scene.last && !trip.over) { look(scene, bad); break; }
     if (++n > 40) { bad.push(`${scene.id} never ends`); break; } look(scene, bad); o.talk += 1 + words(scene, read) / 4.5;
     const os = scene.options.filter(q => !q.disabled), by = id => os.find(q => q.id === id), fuel = trip.fuel / trip.tank * 100; let p = null;
     if (scene.kind === 'trouble') p = by('can') || by('kit') || by('push') || by('wait') || by('call') || by('go') || by('home');
@@ -52,7 +54,7 @@ export default async function ({ expected: E, part = 0, parts = 1 }) {
   }
   c.none('Whole trips from start to postcard, nothing odd in any scene', bad, `${data.trips.length} trips`); c.none('Never stuck on the way', stuck, `never more than ${X.stuck} s in one spot`);
   // the numbers over all trips are judged in finish(), when the parts are together
-  if (part === 0) { silly(c, X); everyScene(c); petrol(c, X); saving(c, X); }
+  if (part === 0) { silly(c, X); everyScene(c); wayOut(c); petrol(c, X); saving(c, X); tips(c); }
   return { checks: c.list, data };
 }
 
@@ -93,6 +95,21 @@ function everyScene(c) {
   c.none('Everything you can do at every kind of stop works', b2);
 }
 
+// 3b. Esc (or B) leaves every person at once: a free choice marked leave: true, then at most last words on the card while you ride. For everybody,
+// rich or poor, first trip or tenth, and also in the middle of a talk.
+function wayOut(c) {
+  const bad = []; let n = 0; const free = s => s.options.filter(o => o.leave && !o.disabled && !o.cost);
+  const check = (s, who) => { n++; const f = free(s); if (f.length !== 1) return bad.push(`${who}: ${f.length} ways out (${s.options.map(o => o.id)})`); };
+  for (const e of ENCOUNTERS) for (let k = 0; k < 4; k++) {
+    const mk = () => { const m = newMeta(); m.stats.trips = k > 1 ? 9 : 0; const t = new Trip({ seed: k + 3, meta: m }); t.coins = k % 2 ? 0 : 90; if (k === 3) { t.fuel = 6; t.health = 5; } return t; };
+    const open = t => { if (e.where !== 'stop') return t.meetScene({ data: { id: e.id } }); t.spec = { ...t.spec, stop: e.when.stops[k % e.when.stops.length] }; t.stopScene({ spec: t.spec, stop: {} }); t.stop.event = e.id; return t.stopScene({ spec: t.spec, stop: {} }).choose('event'); };
+    const s0 = open(mk()); if (!s0) continue; check(s0, e.id);
+    const out = free(s0)[0]; if (out) { const t = mk(), s = open(t), coins = t.coins, q = s.choose(out.id); if (q && !q.last && e.where !== 'stop') bad.push(`${e.id}: leaving opens another screen`); if (t.coins < coins) bad.push(`${e.id}: leaving costs money`); }
+    for (const o of s0.options) if (!o.disabled) { const q = open(mk()).choose(o.id); if (q && !q.last) check(q, `${e.id}/${o.id}`); if (q && q.last && q.text.length > 180) bad.push(`${e.id}/${o.id}: last words too long to read while riding (${q.text.length} letters)`); }
+  }
+  c.none('Everybody can be left with one press of Esc, for free', bad, `${n} screens`);
+}
+
 // 4. rule 6: petrol is honest
 function petrol(c, X) {
   let forks = 0; const bad = []; for (let seed = 1; seed <= X.petrolSeeds; seed++) { const rng = new Rng(seed); let s = firstRoad(seed), left = 100 - petrolFor(s.length, s.road);
@@ -105,4 +122,36 @@ function saving(c, X) {
   const bad = []; let n = 0; for (let i = 0; i < X.saves; i++) { const o = rideTrip(500 + i, { seconds: 60 + i * 35, keepGoing: true }), t = o.trip; if (i % 2) t.stopScene(o.route.current); const j = JSON.stringify(t.save()), u = Trip.load(j, newMeta()); n++; if (JSON.stringify(u.save()) !== j) bad.push(`trip ${i}: something is lost`); if (JSON.stringify(u.makeFork({ spec: u.spec })) !== JSON.stringify(t.makeFork({ spec: t.spec }))) bad.push(`trip ${i}: other roads after loading`); }
   for (const x of [null, '', '{', '{}', { v: 9 }, { v: 1, spec: null }, '[]']) { let threw = false; try { Trip.load(x); } catch { threw = true; } if (!threw || wrapUp(x, newMeta()) !== null) bad.push(`a broken save ${JSON.stringify(x)} is not refused`); }
   c.none('Save and load give back the same trip and the same two roads', bad, `${n} trips and 7 broken saves`); void mixSeed;
+  anywhere(c, X);
+}
+// Close the page anywhere, continue later: a fresh Trip and Route each time, the way main.js does it (begin, save).
+function anywhere(c, X) {
+  const bad = []; let n = 0, far = 0;
+  for (let seed = 1; seed <= X.reloads; seed++) {
+    const rng = new Rng(seed * 97), meta = newMeta(); let trip = new Trip({ seed: 900 + seed, meta }), route, bike, robot; const loc = {}, got = new Map();
+    const boot = () => { route = new Route({ seed: trip.seed, firstSpec: trip.firstSpec(), makeFork: l => trip.makeFork(l) }); bike = new Bike(); robot = new Robot({ seed }); bike.reset(route.start, route); const leg = route.legs[0]; for (const t of leg.things) if (trip.isUsed(t)) { if (t.kind === 'meet') t.data.met = true; else t.gone = true; } if (trip.at > 0) { const q = leg.at(Math.max(6, Math.min(trip.at, leg.length - 60)), 0, {}); bike.reset({ x: q.x, z: q.z, heading: q.heading }, route); route.update(q.x, q.z); } route.locate(bike.x, bike.z, loc); };
+    boot(); let t = 0, next = rng.range(4, 30), back = 0;
+    while (t < 330) {
+      const inp = back > 0 ? { steer: 0, gas: 0, brake: 1 } : robot.read(bike, route, DT); back -= DT; bike.step(DT, inp, route, trip.mods); t += DT; route.locate(bike.x, bike.z, loc); route.update(bike.x, bike.z); trip.fuel = Math.max(trip.fuel, 40); trip.health = Math.max(trip.health, 40);
+      for (const e of route.updateThings(DT, bike)) if (e.type === 'take') { const k = `${e.thing.leg.spec.key} ${e.thing.kind}${e.thing.data?.detour ? ' on the detour' : ''}`, all = e.thing.leg.things.filter(q => q.kind === e.thing.kind && q.group === 'treat' && !!q.data?.detour === !!e.thing.data?.detour).length, g = (got.get(k) || 0) + 1; got.set(k, g); if (g > all) bad.push(`seed ${seed}: ${g} of ${all} ${k}, taken twice`); trip.take(e.thing); }
+      for (const e of bike.events) trip.hit(e); bike.events.length = 0; trip.tick(DT, bike, route);
+      if (t < next) continue; next = t + rng.range(4, 30); if (rng.chance(0.3)) back = 5;
+      trip.at = loc.s; const was = { dist: trip.dist, coins: trip.coins, fuel: trip.fuel, health: trip.health, key: trip.spec.key, toGo: route.current.length - (loc.leg === route.current ? loc.s : trip.s) }, j = JSON.stringify(trip.save()); trip = Trip.load(j, meta); boot(); trip.tick(DT, bike, route); n++;
+      for (const k of ['coins', 'fuel', 'health']) if (Math.abs(trip[k] - was[k]) > 0.05) bad.push(`seed ${seed} at ${t.toFixed(0)} s: ${k} ${was[k].toFixed(1)} became ${trip[k].toFixed(1)}`);
+      if (Math.abs(trip.dist - was.dist) > 1) bad.push(`seed ${seed} at ${t.toFixed(0)} s: ${was.dist.toFixed(0)} m became ${trip.dist.toFixed(0)}`); if (trip.spec.key !== was.key) bad.push(`seed ${seed}: another road`);
+      route.locate(bike.x, bike.z, loc); const off = Math.abs(loc.leg.length - loc.s - Math.max(was.toGo, 60));          // the road you continue on starts 120 m earlier, so count from its end far = Math.max(far, off); if (off > 3) bad.push(`seed ${seed} at ${t.toFixed(0)} s: ${off.toFixed(0)} m from where you were`);
+    }
+  }
+  c.none('Close the page anywhere on the road and nothing is lost or given twice: kilometres, coins, petrol, bike, place', bad, `${n} times closed and continued, back within ${far.toFixed(1)} m of where you were`);
+}
+// 6. the tips of a first trip: once each, ever, also after closing the page or on the next trip
+function tips(c) {
+  const bad = [], seen = {}, meta = newMeta(); let first = 0;
+  for (let k = 0; k < 4; k++) {
+    let trip = new Trip({ seed: 40 + k, meta }), t = 0; const route = new Route({ seed: trip.seed, firstSpec: trip.firstSpec(), makeFork: l => trip.makeFork(l) }), bike = new Bike(), robot = new Robot({ seed: k }); bike.reset(route.start, route);
+    while (t < 200) { bike.step(DT, robot.read(bike, route, DT), route, trip.mods); t += DT; route.update(bike.x, bike.z); for (const e of route.updateThings(DT, bike)) if (e.type === 'take') trip.take(e.thing); if (t > 100 && t < 100 + DT) { trip.take({ kind: "parcel", leg: route.current, group: "treat", data: {} }); trip.apply({ health: -20, fuel: -40 }); } bike.events.length = 0;
+      for (const e of trip.tick(DT, bike, route)) if (e.type === 'tip') { seen[e.id] = (seen[e.id] || 0) + 1; if (!k) first++; if (!e.toast?.tip && !e.toast?.text) bad.push(`${e.id}: nothing to read`); } if (Math.abs(t - 150) < DT / 2) { const m = JSON.parse(JSON.stringify(meta)); trip = Trip.load(JSON.stringify(trip.save()), meta); if (JSON.stringify(m.tips) !== JSON.stringify(meta.tips)) bad.push('the tips are forgotten'); trip.at = null; } }
+  }
+  for (const [id, n] of Object.entries(seen)) if (n !== 1) bad.push(`${id} said ${n} times`); if (first < 3) bad.push(`only ${first} tips on the first trip`);
+  c.none('The tips of a first trip come once and never again', bad, `${Object.keys(seen).join(', ')}: once each in 4 trips`);
 }

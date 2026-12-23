@@ -51,7 +51,9 @@ export class Route {
   }
 
   // ---------------------------------------------------------------- making and removing roads
-  makeLeg(spec, parent, side, sibling) {
+  makeLeg(spec, parent, side, sibling) { const j = this.startLeg(spec, parent, side, sibling); while (!j.done) this.moreLeg(j); return j.leg; }
+  // The same in three pieces, for a road made while you ride. Until the last one is done the leg is `waiting` and in no list.
+  startLeg(spec, parent, side, sibling) {
     const leg = new Leg(this.nextId++, spec, parent, side), seed = mixSeed(this.seed, leg.depth, parent ? parent.seed : 0, side === 'left' ? 1 : side === 'right' ? 2 : 0);
     leg.seed = seed;
     if (!parent) { leg.runUp = RUN_UP; leg.startDist = -RUN_UP; }
@@ -65,6 +67,11 @@ export class Route {
     const others = this.legs.concat(this.ghosts);
     makeLine(leg, seed, pose, others, sibling, this.waters.filter(w => w.type === 'lake').concat(others.filter(l => l.detour).map(l => ({ x: l.detour.x, z: l.detour.z, r: 28 }))));
     makeHeights(leg, seed, y0);
+    leg.waiting = !!parent;
+    return { leg, seed, others, step: 0, done: false };
+  }
+  moreLeg(j) {
+    const { leg, seed, others } = j; if (j.step++ === 0) {
     makeStop(leg, seed);
     placeThings(leg, seed);
     leg.stop.y = leg.pads.find(p => p.kind === 'stop').y;
@@ -72,17 +79,18 @@ export class Route {
     this.ground.addLeg(leg);
     settleStreams(leg, this.ground);
     for (const w of leg.waters) this.waters.push(w);
+    return; }
     placeDetour(leg, this.ground, seed, others); if (leg.detour) sortThings(leg);
     placeRoadside(leg, this.ground, seed);
-    this.legs.push(leg);
-    return leg;
+    this.legs.push(leg); j.done = true;
   }
   fork(leg) { const [L, R] = this.makeFork(leg); this.pending = { leg, specs: [L, R], step: 0, left: null, right: null }; }
-  // One piece of the fork per call, so no frame gets it all.
+  // One piece of the fork per call. update() calls it ten times a second, so no frame gets two.
   work() {
     const p = this.pending; if (!p) return;
-    if (p.step === 0) { p.left = this.makeLeg(p.specs[0], p.leg, 'left', null); p.left.waiting = true; }
-    else if (p.step === 1) { p.right = this.makeLeg(p.specs[1], p.leg, 'right', p.left); p.right.waiting = true; }
+    if (p.job && !p.job.done) { this.moreLeg(p.job); if (!p.job.done) return; }
+    else if (p.step === 0) { p.job = this.startLeg(p.specs[0], p.leg, 'left', null); p.left = p.job.leg; return; }
+    else if (p.step === 1) { p.job = this.startLeg(p.specs[1], p.leg, 'right', p.left); p.right = p.job.leg; return; }
     else {
       const { left, right, leg } = p; left.waiting = right.waiting = false;
       parted(left, right); leg.next = [left, right]; makeSign(leg, left.spec, right.spec);
@@ -111,7 +119,7 @@ export class Route {
     if (entered) { this.current = entered; this.queue.push({ type: 'legEntered', leg: entered, side: entered.side }); }
     const leg = this.current, s = near.leg === leg ? near.s : 0;
     if (!this.pending && !leg.next && leg.length - s < MAKE_AHEAD && near.leg === leg) this.fork(leg);
-    else if (this.pending) this.work();
+    else if (this.pending && this.ticks % 12 === 0) this.work();
     // the road not taken, once we are well down the other
     if (near.leg === leg && !this.pending) {
       if (s > LOSE_OTHER && leg.prev && leg.prev.next) { const o = leg.prev.next.find(l => l !== leg); if (o && this.legs.includes(o)) this.remove(o, GHOST_KEEP); }

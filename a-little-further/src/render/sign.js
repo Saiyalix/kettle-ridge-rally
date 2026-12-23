@@ -8,7 +8,8 @@ const ROAD = { tarmac: 'tarmac', gravel: 'gravel', dirt: 'dirt', sand: 'sand', s
 const FONT = 'Overpass, "Trebuchet MS", "Segoe UI", "Helvetica Neue", Arial, sans-serif';
 export const stopColor = { fuel: '#e2583e', garage: '#3f7fae', cafe: '#c9862f', market: '#b0508a', camp: '#4f8f52', view: '#6a6fb0' };
 
-function fit(c, text, max, size, weight = 700) { do { c.font = `${weight} ${size}px ${FONT}`; size -= 2; } while (c.measureText(text).width > max && size > 14); }
+// Measured once: every new font size costs the browser milliseconds, and width grows with size.
+function fit(c, text, max, size, weight = 700) { c.font = `${weight} ${size}px ${FONT}`; const w = c.measureText(text).width; if (w > max) c.font = `${weight} ${Math.max(14, Math.floor(size * max / w * 0.99))}px ${FONT}`; }
 // Little pictures, drawn in a 100 x 100 box.
 export function icon(c, kind, x, y, s, col = '#fff', bg = '#333') {
   c.save(); c.translate(x, y); c.scale(s / 100, s / 100); c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 9; c.lineCap = c.lineJoin = 'round';

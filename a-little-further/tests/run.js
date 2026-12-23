@@ -2,9 +2,9 @@
 /*
   A Little Further, test kit. Prints PASS / FAIL per check.
 
-    node tests/run.js                   everything, side by side (about 2 minutes)
-    node tests/run.js ride trips        only these: route, ride, trips (no browser) and play (browser)
-    node tests/run.js play:phone1       one part of play: trip, phone1, phone2, look1, look2, long
+    node tests/run.js                   everything, side by side (about 4 minutes; play:long first and alone, it measures time)
+    node tests/run.js ride trips        only these: route, ride, roadside, trips (no browser) and play (browser)
+    node tests/run.js play:phone1       one part of play: trip, close, phone1, phone2, look1, look2, long
     --jobs 2                            how many run at the same time (normally 4)
 
   Results: tests/results/report.md, results.json and screenshots.
@@ -16,7 +16,7 @@ import { fork } from 'child_process';
 import { fileURLToPath } from 'url';
 
 const FILE = fileURLToPath(import.meta.url), HERE = path.dirname(FILE), OUT = path.join(HERE, 'results'), expected = JSON.parse(fs.readFileSync(path.join(HERE, 'expected.json'), 'utf8'));
-const PIECES = { route: [0, 1], ride: [0], trips: [0, 1, 2], play: ['trip', 'phone1', 'phone2', 'look1', 'look2', 'long'] };
+const PIECES = { route: [0, 1], ride: [0], roadside: [0], trips: [0, 1, 2], play: ['trip', 'close', 'phone1', 'phone2', 'look1', 'look2', 'long'] };
 
 if (process.argv[2] === '--piece') {                          // a child: one piece of one test
   const [name, i] = process.argv[3].split(':'), part = name === 'play' ? i : +i, shot = (page, n) => page.screenshot({ path: path.join(OUT, `${n}.png`) }).catch(() => {});
@@ -30,6 +30,8 @@ async function main() {
   const want = (args.length ? args : Object.keys(PIECES)).flatMap(a => (a.includes(':') ? [a] : PIECES[a].map(i => `${a}:${i}`))), play = q => q.startsWith('play');
   const queue = [...new Set(want)].sort((a, b) => play(b) - play(a)), t0 = Date.now(), got = {}; fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true }); console.log(`${queue.length} pieces, ${jobs} at a time`);
   const one = piece => new Promise(done => { const t = Date.now(), k = fork(FILE, ['--piece', piece]); let r = null; const stop = setTimeout(() => { r = { checks: [{ name: `${piece} finished in time`, pass: false, detail: 'stopped after 4 minutes' }] }; k.kill('SIGKILL'); }, 240000); k.on('message', m => { r = m; }); k.on('exit', () => { clearTimeout(stop); got[piece] = { ...(r || { checks: [{ name: `${piece} ran to the end`, pass: false, detail: 'it crashed' }] }), seconds: (Date.now() - t) / 1000 }; console.log(`  ${piece} done in ${got[piece].seconds.toFixed(0)} s`); done(); }); });
+  // play:long measures milliseconds, so it gets the computer to itself. With others beside it it measured them, not the game (23 ms alone, 47 ms in a crowd).
+  if (queue.includes('play:long')) await one(queue.splice(queue.indexOf('play:long'), 1)[0]);
   await Promise.all(Array.from({ length: Math.max(1, jobs) }, async () => { while (queue.length) await one(queue.shift()); }));
 
   // pieces of one test together again: a check that ran in several pieces passes only if it passed in all

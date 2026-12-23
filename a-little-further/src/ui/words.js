@@ -8,6 +8,6 @@ export const TROUBLE = { rocks: 'Rocks', branches: 'Branches', potholes: 'Pothol
 export const TREAT = { coin: 'Coins', can: 'Fuel can', tools: 'Tools', parcel: 'Parcel', photo: 'Photo spot', ramp: 'Ramp' };
 
 export const km = (m, d = 1) => (m / 1000).toFixed(d);
-export const near = m => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m / 10) * 10)} m`);
+export const near = m => (m >= 995 ? `${(m / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(m / 10) * 10)} m`);
 export const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : '');
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
