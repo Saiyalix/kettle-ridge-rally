@@ -8,7 +8,6 @@ import { REGION_IDS, REGIONS, SIZES } from './regions.js';
 import { weightsAt, lakeRim } from './terrain.js';
 
 const MAX = 118, MAX_SOLID = 60;
-const LOW = new Set(['fern', 'flower', 'fireweed', 'grass', 'rock', 'reed']);
 // kinds as cumulative tables, once
 const table = o => { const ks = Object.keys(o); let sum = 0; for (const k of ks) sum += o[k]; let a = 0; return ks.map(k => [k, (a += o[k] / sum)]); };
 const T = REGION_IDS.map(id => ({ ...REGIONS[id], treeT: table(REGIONS[id].trees), lowT: table(REGIONS[id].low) }));
@@ -131,7 +130,6 @@ export function scatterChunk(ground, c) {
   if (items.length > 120) items.length = 120;
   return items;
 }
-export { LOW };
 
 // ---------------------------------------------------------------- what lines a road (made once, with the leg)
 
@@ -194,7 +192,7 @@ export function placeLake(leg, seed, legs) {
     const side = leg.side && s < 560 ? (leg.side === 'left' ? -1 : 1) : rng.sign();                  // not where the other road of the fork will come
     const p = leg.at(s, side * (r * 1.22 + rng.range(18, 34)));
     if (leg.length < 900) return;
-    let low = Infinity, ok = true;
+    let low = Infinity, ok = !leg.waters.some(w => w.type === 'stream' && Math.abs(w.s - s) < r * 1.6 + 110);
     for (const L of legs) for (let i = 0; i < L.n && ok; i += 3) {
       const d = Math.hypot(L.x[i] - p.x, L.z[i] - p.z); if (d < r * 1.22 + 12) ok = false; else if (d < r * 1.5 + 60) low = Math.min(low, L.y[i]);
     }

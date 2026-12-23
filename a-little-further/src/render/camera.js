@@ -15,11 +15,11 @@ export class ChaseCam {
   // How high the camera must be here.
   floor(route, x, z) { const g = route.height(x, z), w = route.water ? route.water(x, z) : null; return Math.max(g, w === null || w === undefined ? -1e9 : w); }
   update(dt, b, route, o, aspect) {
-    const mode = o.mode || 'ride', W = this.want; this.t += dt; this.dtl = Math.max(dt, 1e-4);
+    const mode = o.mode || 'ride', W = this.want, focus = o.focus || null; this.t += dt; this.dtl = Math.max(dt, 1e-4);
     const jumped = !this.first && Math.hypot(b.x - this.px, b.z - this.pz) > 25;
-    if (this.first || jumped) { this.yaw = b.heading; this.y = b.y; this.ly = b.y; this.first = false; this.mode = mode; this.k = 1; this.speed = b.speed || 0; this.lift = 0; this.free = 1; this.snap = true; if (mode === 'title') this.t0 = this.t; }
+    if (this.first || jumped) { this.yaw = b.heading; this.y = b.y; this.ly = b.y; this.first = false; this.mode = mode; this.focus = focus; this.k = 1; this.enter = true; this.speed = b.speed || 0; this.lift = 0; this.free = 1; this.snap = true; this.t0 = this.t; }
     this.px = b.x; this.pz = b.z;
-    if (mode !== this.mode || o.focus !== this.focus && mode !== 'ride') { this.from.p.copy(this.out.p).sub(_a.set(b.x, b.y, b.z)); this.from.l.copy(this.out.l).sub(_a); this.from.fov = this.out.fov; this.from.roll = this.out.roll; this.from.shift = this.out.shift; this.from.sy = this.out.sy; this.k = 0; this.mode = mode; this.t0 = this.t; this.enter = true; } this.focus = o.focus;
+    if (mode !== this.mode || focus !== this.focus && mode !== 'ride') { this.from.p.copy(this.out.p).sub(_a.set(b.x, b.y, b.z)); this.from.l.copy(this.out.l).sub(_a); this.from.fov = this.out.fov; this.from.roll = this.out.roll; this.from.shift = this.out.shift; this.from.sy = this.out.sy; this.k = 0; this.mode = mode; this.t0 = this.t; this.enter = true; } this.focus = focus;
     this.track(dt, b, route, o, aspect);
     W.roll = 0; W.shift = 0; W.sy = 0;
     if (mode === 'title') this.title(b, route, aspect); else if (mode === 'stop' && o.focus) this.stop(b, route, o, aspect); else if (mode === 'meet' && o.focus) this.meet(b, route, o, aspect); else if (mode === 'photo') this.photo(b, route, o); else if (mode === 'crash') this.crash(dt, b, route); else this.ride(b, route, aspect);
@@ -60,7 +60,8 @@ export class ChaseCam {
     W.fov = lerp(55, 64, v * v * 0.6 + v * 0.4); W.roll = this.roll; W.shift = clamp(this.psi / 0.56, -1, 1) * 0.15; W.sy = 0.0;
   }
   title(b, route, aspect) {
-    const W = this.want, a = b.heading - 1.45 + Math.sin((this.t - (this.t0 || 0)) * 0.11) * 0.75, D = 4.6; W.p.set(b.x - Math.sin(a) * D, this.y + 1.25 + 0.25 * Math.sin(this.t * 0.17), b.z - Math.cos(a) * D); const f = this.floor(route, W.p.x, W.p.z) + 0.6; if (W.p.y < f) W.p.y = f;
+    if (this.sunSide === undefined || this.t0 === this.t) { const L = this.light; this.sunSide = L && L.x * -Math.cos(b.heading) + L.z * Math.sin(b.heading) > 0 ? 1 : -1; }      // on the side the sun shines on
+    const W = this.want, a = b.heading + this.sunSide * 1.45 + Math.sin((this.t - (this.t0 || 0)) * 0.11) * 0.75, D = 4.6; W.p.set(b.x - Math.sin(a) * D, this.y + 1.25 + 0.25 * Math.sin(this.t * 0.17), b.z - Math.cos(a) * D); const f = this.floor(route, W.p.x, W.p.z) + 0.6; if (W.p.y < f) W.p.y = f;
     W.l.set(b.x, this.y + 0.92, b.z); W.fov = 46; W.shift = aspect > 1.2 ? -0.34 : 0; W.sy = 0.02;
   }
   stop(b, route, o, aspect) {
@@ -72,8 +73,12 @@ export class ChaseCam {
     at(bx * (half ? 1.02 : 0.5) - q * (half ? 0.1 : 0.4), 1.75, 2.8, W.l); W.fov = half ? 56 : 52; W.shift = half ? 0.5 : 0; W.sy = half ? 0.06 : 0;
   }
   meet(b, route, o, aspect) {
-    const f = o.focus, W = this.want; let dx = b.x - f.x, dz = b.z - f.z, d = Math.hypot(dx, dz); if (d < 0.5) { dx = Math.sin(f.heading || 0); dz = Math.cos(f.heading || 0); d = 1; } dx /= d; dz /= d; if (this.enter) this.stopA = 1; const q = this.stopA, D = clamp(d, 2.5, 6) + 2.5, sw = Math.sin(this.t * 0.2) * 0.12;
-    W.p.set(f.x + dx * D - dz * (1.9 * q + sw), b.y + 1.9, f.z + dz * D + dx * (1.9 * q + sw)); const g = this.floor(route, W.p.x, W.p.z) + 0.9; if (W.p.y < g) W.p.y = g; W.l.set(f.x + dx * 0.8, (f.y || b.y) + 1.05, f.z + dz * 0.8); W.fov = 42; W.shift = aspect > 1.2 ? 0.42 : 0;
+    // Person and bike side by side, seen from the road, calm and with air around them. A panel covers the right side: both stay in the left half.
+    const f = o.focus, W = this.want, half = o.panel !== false && aspect > 1.2; if (this.enter) { route.locate(f.x, f.z, _loc); const c = _loc.leg ? _loc.leg.at(_loc.s, 0, {}) : { x: b.x, z: b.z }, l = Math.hypot(c.x - f.x, c.z - f.z) || 1; this.rdx = (c.x - f.x) / l; this.rdz = (c.z - f.z) / l; }
+    const mx = (f.x + b.x) / 2, mz = (f.z + b.z) / 2, gap = Math.hypot(f.x - b.x, f.z - b.z), rx = this.rdx, rz = this.rdz, D = 6.4 + gap * 0.55 + (half ? clamp(2.15 - aspect, 0, 0.8) * 2.8 : 0), sw = -1.9 + Math.sin(this.t * 0.18) * 0.25, y = Math.max(f.y ?? b.y, b.y);
+    // a step to the side the bike is on, so the person looks our way
+    const px = -rz, pz = rx, q = (f.x - b.x) * px + (f.z - b.z) * pz >= 0 ? 1 : -1; W.p.set(mx + rx * D + px * q * sw, y + 1.75, mz + rz * D + pz * q * sw); const g = this.floor(route, W.p.x, W.p.z) + 0.9; if (W.p.y < g) W.p.y = g;
+    W.l.set(mx, y + 1.35, mz); W.fov = 44; W.shift = half ? 0.46 : 0; W.sy = 0;
   }
   photo(b, route, o) {
     const W = this.want; if (this.enter || this.snap) { const s = o.focus && o.focus.data && o.focus.data.side; this.stopA = s ? -s : (this.side || 1); }

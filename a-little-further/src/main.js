@@ -88,7 +88,7 @@ class App {
   setSetting(k, v) {
     this.settings[k] = v; store.saveSettings(this.settings); this.applyVolumes();
     if (k === 'quality') { this.view.setQuality(this.quality()); for (const leg of this.route.legs) this.view.addLeg(leg); }
-    if (k === 'steering' && v === 'tilt') this.input.enableTilt?.().then(ok => { if (!ok) { this.settings.steering = 'buttons'; store.saveSettings(this.settings); this.hud.toast({ icon: 'phone', text: 'Tilt steering does not work here, so the buttons stay on.', tone: 'info' }); } });
+    if (k === 'steering' && v === 'tilt') this.input.enableTilt?.().then(ok => { if (!ok) { this.settings.steering = 'buttons'; store.saveSettings(this.settings); } });
   }
   setJacket(id) { book.setJacket(this.meta, id); store.saveMeta(this.meta); this.view.setRider({ jacket: book.jacketHex(this.meta) }); }
 
@@ -200,7 +200,7 @@ class App {
     const near = b.down > 0 ? null : this.nearby(); this.hud.prompt(near ? near.label : null, near?.type); if (near && (inp.use || this.autoStop)) return this.rollTo(near);
     if (this.entered) { this.entered = false; this.save(); }
     // out of petrol, or the bike has had enough: wait until it has rolled to a stop
-    if ((trip.fuel <= 0 || trip.health <= 0) && Math.abs(b.speed) < 2.5 && b.down <= 0) { this.troubleAt += dt; if (this.troubleAt > 0.7) { this.troubleAt = 0; const sc = trip.troubleScene(); if (sc) { this.mode = 'scene'; this.place = { type: 'trouble' }; return this.showScene(sc); } } } else this.troubleAt = 0;
+    if ((trip.fuel <= 0 || trip.health <= 0) && Math.abs(b.speed) < 3 && b.down <= 0) { this.troubleAt += dt; if (this.troubleAt > 0.7) { this.troubleAt = 0; const sc = trip.troubleScene(); if (sc) { this.mode = 'scene'; this.place = { type: 'trouble' }; return this.showScene(sc); } } } else this.troubleAt = 0;
     // new region: show its name once
     const m = this.route.regionMix(b.x, b.z, this.mix), r = m.t > 0.6 ? m.b : m.t < 0.4 ? m.a : this.region; if (r && r !== this.region) { if (this.region || trip.dist < 50) { const R = REGIONS[r]; if (this.region) this.hud.banner(R.name, R.tagline); } this.region = r; }
     const left = leg.length - s, show = leg.next && left < 300 && left > -5; if (show) { this.hud.fork({ left: leg.next[0].spec, right: leg.next[1].spec, dist: left }); this.forkShown = leg; } else if (this.forkShown) { this.hud.fork(null); this.forkShown = null; }
@@ -222,5 +222,7 @@ class App {
   }
 }
 
-const start = () => { const app = new App(); window.GAME = app; const boot = $('boot'); requestAnimationFrame(ms => { app.frame(ms); if (boot) boot.hidden = true; document.body.classList.add('ready'); }); };
-start();
+// Keep the starting picture up until the world behind the menu has been built (or a few seconds have passed).
+const app = new App(), boot = $('boot'), t0 = performance.now(); window.GAME = app; let n = 0;
+const reveal = () => { n++; const i = app.view.info?.() || {}; if (n > 12 && !i.busy || n > 40 || performance.now() - t0 > 3500) { if (boot) boot.hidden = true; document.body.classList.add('ready'); } else requestAnimationFrame(reveal); };
+requestAnimationFrame(ms => { app.frame(ms); reveal(); });

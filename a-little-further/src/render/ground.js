@@ -101,7 +101,7 @@ export class Ground {
     for (const p of parts) { pos.set(p.pos, v * 3); col.set(p.col, v * 4); for (let k = 0; k < p.idx.length; k++) idx[i++] = p.idx[k] + v; v += p.pos.length / 3; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
     this.drop(t);
-    t.mesh = new THREE.Mesh(g, this.M.ground); t.mesh.receiveShadow = true; t.mesh.position.set(t.i * TILE, 0, t.j * TILE); t.mesh.matrixAutoUpdate = false; t.mesh.updateMatrix(); this.root.add(t.mesh);
+    t.mesh = new THREE.Mesh(g, this.M.ground); t.mesh.receiveShadow = true; t.mesh.position.set(t.i * TILE, 0, t.j * TILE); t.mesh.matrixAutoUpdate = false; t.mesh.updateMatrix(); let dry = !nw; for (let q = 1; q < pos.length && !dry; q += 3) if (pos[q] > -0.05) dry = true; t.mesh.visible = dry; this.root.add(t.mesh);   // all of it under the sea: nobody sees it
     if (nw) {
       const wp = new Float32Array(nw * 3), wc = new Float32Array(nw * 4); let o = 0;
       for (const p of parts) if (p.water) { wp.set(p.water.pos, o * 3); for (let k = 0; k < p.water.sh.length; k++) wc[(o + k) * 4] = p.water.sh[k]; o += p.water.sh.length; }

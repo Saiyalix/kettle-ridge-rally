@@ -111,7 +111,7 @@ export class View {
     if (Math.abs(b.x - this.ox) > 900 || Math.abs(b.z - this.oz) > 900) { this.ox = Math.round(b.x / 1024) * 1024; this.oz = Math.round(b.z / 1024) * 1024; this.root.position.set(-this.ox, 0, -this.oz); this.root.updateMatrixWorld(true); }
     if (this.w0 && this.canvas.clientWidth && (this.canvas.clientWidth !== this.w0 || this.canvas.clientHeight !== this.h0)) this.resize();
     this.sky_(o, b, route, dt); this.work(b, this.prebuild ? 260 : this.ready ? 3 : 9); this.prebuild = false; this.places_(b);
-    const cam = this.chase; cam.update(dt, b, route, o.camera || {}, this.aspect); this.checkCam(route); cam.apply(this.ox, this.oz); U.uEye.value.copy(this.camera.position);
+    const cam = this.chase; cam.light = this.air.lightDir; cam.update(dt, b, route, o.camera || {}, this.aspect); this.checkCam(route); cam.apply(this.ox, this.oz); U.uEye.value.copy(this.camera.position);
     this.bike_(b, dt, o); this.light(b, o); this.sky.update(this.air, this.hillsW, dt, this.camera.position, this.pr);
     _m.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); _f.setFromProjectionMatrix(_m); const P = cam.world, yaw = Math.atan2(cam.out.l.x - P.x, cam.out.l.z - P.z);
     this.scenery.gather(this.camera, P.x, P.z, yaw, _f, this.ox, this.oz, Math.min(this.air.far * VIEW[this.quality], 640), !!o.force);

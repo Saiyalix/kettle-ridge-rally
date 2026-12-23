@@ -6,6 +6,7 @@
 //   route.start lies about 120 m down the first leg, so there is road behind you; leg.startDist + s is still the distance ridden (0 at the start).
 //   'legEntered' comes when it is clear which road you took (the two overlap for the first 50-80 m). Cutting across to the other one
 //   while it still exists gives another 'legEntered'.
+//   For a step or two a leg can be in route.legs before it is announced (leg.waiting is true then); its road is ignored until then.
 //   route.near = the last update's locate(). route.thingsNear(x, z, r, out) = things within r metres.
 //   updateThings also returns { type:'scare', thing } when a sheep or cow starts to run.
 

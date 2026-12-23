@@ -30,11 +30,11 @@ export function tintOf(kind, region, tint, x, z, out) {
 export class Scenery {
   constructor(root, M) {
     this.root = root; this.M = M; this.route = null; this.chunks = new Map(); this.pools = new Map(); this.queue = [];
-    this.ox = 0; this.oz = 0; this.version = 0; this.last = { x: 1e9, z: 0, yaw: 0, v: -1 }; this.low = false; this.nearR = 62; this.midR = 175;
+    this.ox = 0; this.oz = 0; this.version = 0; this.last = { x: 1e9, z: 0, yaw: 0, v: -1 }; this.low = false; this.nearR = 62; this.midR = 145;
   }
   setRoute(r) { this.clear(); this.route = r; }
   clear() { this.chunks.clear(); this.queue.length = 0; this.version++; for (const p of this.pools.values()) for (const m of [p.near, p.far, p.dot]) if (m) m.count = 0; }
-  setLow(low) { this.low = low; this.nearR = low ? 34 : 62; this.midR = low ? 115 : 175; this.version++; }
+  setLow(low) { this.low = low; this.nearR = low ? 34 : 62; this.midR = low ? 115 : 145; this.version++; }
   pool(kind) {
     let p = this.pools.get(kind); if (p) return p; const K = KINDS[kind] || KINDS.bush;
     const mk = (fn, cast) => { if (!fn) return null; const m = new THREE.InstancedMesh(geometryOf(fn), this.M[K.mat], 64); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3); m.frustumCulled = false; m.count = 0; m.castShadow = cast; m.receiveShadow = cast; m.userData.cap = 64; m.visible = false; this.root.add(m); return m; };
@@ -103,7 +103,7 @@ export class Scenery {
         const p = this.pool(k.kind); if (!p.ln) { p.ln = []; p.lf = []; p.ld = []; p.nn = p.nf = p.nd = 0; }
         if (p.K.small) { if (seen && d < 145) { const n = this.low ? Math.ceil(k.n * 0.55) : k.n; p.ln.push(k, n); p.nn += n; } continue; }
         if (!seen && (this.low || p.K.big && d > 60)) continue;
-        if (d < nearR || !p.far) { if (!p.far && d > 330) continue; p.ln.push(k, k.n); p.nn += k.n; } else if (p.dot && d > this.midR) { const n = Math.ceil(k.n * keep); p.ld.push(k, n); p.nd += n; } else { const n = p.K.big || d < 220 ? k.n : Math.ceil(k.n * keep); p.lf.push(k, n); p.nf += n; }
+        if (d < nearR || !p.far) { if (!p.far && d > 230) continue; p.ln.push(k, k.n); p.nn += k.n; } else if (p.dot && d > this.midR) { const n = Math.ceil(k.n * keep); p.ld.push(k, n); p.nd += n; } else { const n = p.K.big || d < 220 ? k.n : Math.ceil(k.n * keep); p.lf.push(k, n); p.nf += n; }
       }
     }
     for (const p of this.pools.values()) { this.fill(p.near, p.ln, p.nn); if (p.far) this.fill(p.far, p.lf, p.nf); if (p.dot) this.fill(p.dot, p.ld, p.nd); }

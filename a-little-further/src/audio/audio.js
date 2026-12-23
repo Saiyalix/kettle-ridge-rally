@@ -14,7 +14,7 @@ import { shot } from './loops.js';
 
 // How loud everything is in each part of the game: engine (0 = switched off), road, nature, all of the world together
 const MODES = {
-  ride: [1, 1, 1, 1], title: [0.34, 0.35, 0.9, 1], pack: [0, 0, 0.9, 1], stop: [0, 0, 1.5, 1], meet: [0.42, 0.5, 1.4, 1], photo: [0.42, 0.4, 1.4, 1], crash: [0.8, 1, 1, 1],
+  ride: [1, 1, 1, 1], roll: [0.9, 1, 1, 1], title: [0.34, 0.35, 0.9, 1], pack: [0, 0, 0.9, 1], stop: [0, 0, 1.5, 1], meet: [0.42, 0.5, 1.4, 1], photo: [0.42, 0.4, 1.4, 1], crash: [0.8, 1, 1, 1],
   pause: [1, 1, 1, 0], settings: [1, 1, 1, 0], end: [0, 0, 1.2, 1], scrapbook: [0, 0, 0.6, 1],
 };
 const loudness = v => Math.min(1, Math.max(0, v)) ** 1.5;          // so the slider feels even
@@ -77,7 +77,7 @@ export class Sound {
     if (this.ctx) this.applyVolumes(0.06);
   }
   applyVolumes(tau) {
-    const t = this.ctx.currentTime, s = loudness(this.vol.sound), m = 1.7 * loudness(this.vol.music);
+    const t = this.ctx.currentTime, s = loudness(this.vol.sound), m = 2 * loudness(this.vol.music);
     this.soundOut.gain.setTargetAtTime(s, t, tau); this.echoSound.gain.setTargetAtTime(s, t, tau); this.musicOut.gain.setTargetAtTime(m, t, tau); this.echoMusic.gain.setTargetAtTime(m, t, tau);
     if (!s) this.stopWorld();
     if (!m) this.music.stop();
@@ -86,20 +86,22 @@ export class Sound {
   stopWorld() { this.engine.stop(); this.ground.stop(); this.nature.stop(); this.late.length = 0; }
 
   // Once a frame, whatever is on screen. state: { mode, speed (m/s), rpm 0..1, gas 0..1, surface, slide 0..1, grounded, region, weather, time 0..24, down }
-  // and, if you have them: gear, limp, noFuel. Anything missing keeps its last value.
+  // and, if you have them: gear, limp, noFuel, paused, and stop (the kind of stop we stand at: tells mode 'scene' to sound like a stop
+  // instead of a chat by the road). Modes: the keys of MODES above. Anything missing keeps its last value.
   update(state, dt = 1 / 60) {
     const c = this.ctx;
     if (!c) return;
     const s = Object.assign(this.state, state);
     if (!this.vol.sound && !this.vol.music) { if (this.offAt && c.currentTime > this.offAt) { this.offAt = 0; this.sleep(); } return; }
     if (this.hidden) return;
-    const M = MODES[s.mode] ?? MODES.ride, riding = s.mode === 'ride' || !MODES[s.mode];
+    const mode = s.paused ? 'pause' : s.mode === 'scene' ? (s.stop ? 'stop' : 'meet') : MODES[s.mode] ? s.mode : 'ride', M = MODES[mode], riding = mode === 'ride' || mode === 'roll';
     if (!this.roomy) { const r = this.bank.get('room', 5.5); if (r) { this.roomy = c.createConvolver(); this.roomy.normalize = false; this.roomy.buffer = r; this.echoSound.connect(this.roomy); this.echoMusic.connect(this.roomy); this.roomy.connect(this.wet); } }
     if (this.vol.sound) { this.engine.prepare(); if (!this.early) { this.early = true; for (const k of ['land', 'bump', 'knock', 'crash', 'splash', 'horn', 'stand', 'glug', 'click', 'ratchet', 'paper', 'clink']) this.bank.get('cue:' + k, 2.5); for (const m of [66, 72, 78, 84]) this.bank.get('glass:' + m, 2.6); } }
-    if (!this.given) this.bank.run(riding ? (this.engine.voices ? 2.5 : 5) : 7);          // a few thousandths of a second of sound-making a frame
+    if (!this.given) this.bank.run((riding ? (this.engine.voices ? 2.5 : 5) : 7) * Math.min(2, Math.max(1, num(dt, 0) * 60)));          // a few thousandths of a second of sound-making a frame
     if (c.state !== 'running' && !this.given) return;
     dt = Math.min(0.25, Math.max(0.001, num(dt, 1 / 60)));
     const t = c.currentTime;
+    if (mode !== this.mode) { if (mode === 'stop' && this.mode !== 'pause' && this.mode && this.vol.sound) this.sample('cue:stand', { gain: 0.24, echo: this.echoSound, echoGain: 0.15 }); this.mode = mode; }   // side stand down
     if (this.vol.sound) {
       if (this.world !== M[3]) { this.world = M[3]; this.worldOut.gain.setTargetAtTime(M[3], t, 0.12); this.echoWorld.gain.setTargetAtTime(M[3], t, 0.12); }
       const down = num(s.down, 0) > 0, speed = Math.abs(num(s.speed, 0)), still = !M[3];
@@ -108,7 +110,7 @@ export class Sound {
       this.nature.update({ on: M[2], region: s.region, time: num(s.time, 12), weather: s.weather, speed: M[1] ? speed : 0 }, dt);
       if (this.late.length) this.late = this.late.filter(q => { if (t > q.until) return false; if (t < q.at || !this.bank.ready(q.key)) return true; this.hit(q); return false; });
     }
-    if (this.vol.music) this.music.update({ mode: s.mode, region: s.region, time: num(s.time, 12), weather: s.weather }, dt);
+    if (this.vol.music) this.music.update({ mode, region: s.region, time: num(s.time, 12), weather: s.weather }, dt);
   }
 
   hit(q) { shot(this.ctx, this.bank.get(q.key), this.soundOut, q.opt); }
@@ -122,7 +124,8 @@ export class Sound {
     this.sample(key, { gain, rate, when: this.ctx.currentTime + delay, echo: this.echoSound, echoGain: echo, pan: 0 }, 0.6 + delay);
   }
 
-  // data (optional): how hard, as a number or { v } in m/s, for land, bump, knock, splash.
+  // data (optional): how hard, for land, bump, knock, crash, splash: a number or { v }. Up to 1 it is a strength (1 = very hard),
+  // above 1 it is a speed in m/s (12 = very hard).
   cue(name, data) {
     if (!this.ctx || !this.vol.sound || this.hidden || (!this.given && this.ctx.state !== 'running')) return;
     const C = CUES[name], t = this.ctx.currentTime;
@@ -135,10 +138,11 @@ export class Sound {
       this.chime('glass', friendlyNote(key, n), 0.36); this.chime('glass', friendlyNote(key, n + 2), 0.17, 0.075);
       return;
     }
-    const v = Math.abs(num(typeof data === 'number' ? data : data?.v, C.force || 1)), force = C.force ? Math.min(1.25, Math.max(0.18, v / C.force)) : 1;
+    let force = 1;
+    if (C.hard) { const v = Math.abs(num(typeof data === 'number' ? data : data?.v, 0.4)); force = 0.22 + 0.95 * Math.min(1, v <= 1 ? v : v / 12) ** 0.75; }
     if (C.sample) {
       const [k, g] = C.sample, wob = C.pitch ?? 0.05, i = C.versions ? Math.floor(Math.random() * C.versions) : 0;
-      this.sample('cue:' + k + (i ? '/' + i : ''), { gain: g * force, rate: name === 'horn' ? 1 : (1 + (Math.random() - 0.5) * 2 * wob) * (C.force ? 1.08 - 0.12 * Math.min(1, force) : 1), echo: this.echoSound, echoGain: 0.18 }, 0.4);
+      this.sample('cue:' + k + (i ? '/' + i : ''), { gain: g * force, rate: name === 'horn' ? 1 : (1 + (Math.random() - 0.5) * 2 * wob) * (C.hard ? 1.1 - 0.13 * force : 1), echo: this.echoSound, echoGain: 0.18 }, 0.4);
     }
     if (C.notes) for (const [at, n, inst, g] of C.notes) this.chime(inst, friendlyNote(key, n), g, at, 0.3);
   }

@@ -110,6 +110,7 @@ export class Engine {
     this.tired += ((steady ? 1 : 0) - this.tired) * (1 - Math.exp(-dt / (steady ? 9 : 1.6)));
 
     const sway = 1 + 0.004 * Math.sin(t * 0.9) + 0.003 * Math.sin(t * 2.3 + 1), rpm = (IDLE + (TOP - IDLE) * this.rpm) * sway, u = this.rpm, g = this.gas;
+    if (t - this.turned > (shifted ? 40 : 90)) this.turn(t, rpm);
     for (const v of this.voices) {
       const list = v.open ? OPEN : SHUT, w = blend(list, rpm, list.indexOf(v.rpm)) ** 0.7 * (v.open ? g ** 0.7 : (1 - g) ** 0.7);
       v.g.gain.setTargetAtTime(w < 0.002 ? 0 : w, t, 0.025);
@@ -139,12 +140,20 @@ export class Engine {
     this.amp = c.createGain(); this.amp.gain.value = 0;
     this.lid = c.createBiquadFilter(); this.lid.type = 'lowpass'; this.lid.Q.value = 0.5; this.lid.frequency.value = 700;
     this.lid.connect(this.amp); this.amp.connect(this.out);
+    this.turn(t, IDLE);
+  }
+  // A fresh set of loops, all begun at once and all on the first bang. Over many minutes they creep out of step by a
+  // hair, so now and then (in a gear change if there is one) a new set takes over.
+  turn(t, rpm) {
+    const c = this.ctx, old = this.voices;
+    if (old) for (const v of old) { v.g.gain.setTargetAtTime(0, t, 0.02); v.src.onended = () => { v.src.disconnect(); v.g.disconnect(); }; v.src.stop(t + 0.2); }
     this.voices = KEYS.map(k => {
       const src = c.createBufferSource(), g = c.createGain();
-      src.buffer = this.bank.get(k.key); src.loop = true; src.playbackRate.value = IDLE / k.rpm; g.gain.value = 0;
-      src.connect(g); g.connect(this.lid); src.start(t + 0.02);           // all at once, all on the first bang
+      src.buffer = this.bank.get(k.key); src.loop = true; src.playbackRate.value = rpm / k.rpm; g.gain.value = 0;
+      src.connect(g); g.connect(this.lid); src.start(t + 0.02);
       return { ...k, src, g };
     });
+    this.turned = t;
   }
   stop() {
     if (!this.voices) return;

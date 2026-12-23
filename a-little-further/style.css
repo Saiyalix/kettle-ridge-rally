@@ -243,13 +243,13 @@ html:not([data-input=touch]) .wear button:focus { box-shadow: inset 0 0 0 4px va
 .stampbox::after { content: ''; position: absolute; left: -46%; top: -4%; width: 90%; aspect-ratio: 1; border: 3px double var(--red); border-radius: 50%; opacity: .7; transform: rotate(-14deg); }
 .story { flex: 1; min-height: 0; overflow-y: auto; font: 400 clamp(15px, 1.45vw, 20px)/1.42 var(--hand); scrollbar-width: thin; scrollbar-color: var(--sand) transparent; }
 .story p + p { margin-top: .35em; }
-.write .low { display: flex; align-items: flex-end; gap: 14px; } .low .news { flex: 1; }
+.write .low { display: flex; align-items: flex-end; gap: 14px; } .low .news { flex: 1; min-width: 0; }
 .shot { flex: none; width: 47%; max-width: 250px; background: #fff; outline: 1px solid var(--sand); padding: 6px 6px 16px; transform: rotate(2.5deg); }
 .shot img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
 .news { display: grid; gap: 5px; }
 .news div { display: flex; align-items: center; gap: 9px; font-size: 15px; line-height: 1.2; }
 .news .ic { width: 26px; height: 26px; }
-.news b { font-family: var(--slab); }
+.news span { min-width: 0; overflow-wrap: anywhere; } .news b { font-family: var(--slab); }
 .endbtns { display: flex; gap: 12px; align-items: center; justify-content: center; }
 .endwrap .arm:not(.pale) { --bg: var(--red); }
 
@@ -385,7 +385,7 @@ html.has-touch.riding[data-input=touch] #touch { visibility: visible; }
   .talk .say { font-size: 14.5px; line-height: 1.32; }
   .opts { gap: 5px; } .opt { min-height: 46px; padding: 4px 16px 4px 9px; gap: 0 9px; } .opt b { font-size: 15px; } .opt span.note { font-size: 13px; line-height: 1.18; margin-top: 1px; } .opt .ic { width: 27px; height: 27px; }
   .opt .cost { font-size: 16px; } .opt .cost .ic { width: 19px; height: 19px; }
-  .foot { padding-top: 6px; position: static; } .morehint { bottom: calc(50px + var(--b)); left: calc(50% + 10px); margin-bottom: 0; } .foot .arm { flex: 1; } .foot .grow { display: none; }
+  .foot { padding-top: 6px; position: static; } .morehint { bottom: calc(63px + var(--b)); left: calc(50% + 10px); margin-bottom: 0; } .foot .arm { flex: 1; } .foot .grow { display: none; }
   .purse { position: absolute; right: calc(100% + 6px); top: calc(8px + var(--t)); background: var(--paper); padding: 7px 10px; gap: 10px; font-size: 15px; flex-wrap: nowrap; } .purse .ic { width: 20px; height: 20px; } .purse > span { gap: 4px; } .gauge { width: 30px; height: 10px; }
   .bagged div { font-size: 14px; } .bagged { gap: 6px 20px; }
   .cards { grid-template-columns: 1fr; gap: 6px; }
@@ -395,7 +395,7 @@ html.has-touch.riding[data-input=touch] #touch { visibility: visible; }
   .book h2 { padding-bottom: 14px; } .tabs button { font-size: 14px; padding: 6px 10px; min-height: 44px; } .book header .arm { margin-bottom: 4px; min-height: 44px; font-size: 15px; }
   .page { padding-top: 12px; }
   .legend { font-size: 13px; gap: 0 10px; left: 10px; bottom: 4px; } .mapside .title { left: 10px; top: 8px; }
-  .legend { display: none; } .shot { width: 27%; padding: 3px 3px 8px; } .news { gap: 2px; } .news div { gap: 6px; font-size: 13px; } .news b { font-family: var(--text); } .news span { white-space: nowrap; } .write .low { gap: 8px; } .news div { font-size: 14px; } .news .ic { width: 20px; height: 20px; } .write .days { font-size: 14px; margin: 2px 0 0; }
+  .legend { display: none; } .shot { width: 27%; padding: 3px 3px 8px; } .news { gap: 2px; } .news div { gap: 6px; font-size: 13px; } .news b { font-family: var(--text); } .write .low { gap: 8px; } .news div { font-size: 14px; } .news .ic { width: 20px; height: 20px; } .write .days { font-size: 14px; margin: 2px 0 0; }
   .story { font-size: 15px; line-height: 1.3; }
   .fork { top: calc(var(--edge) + var(--t) + 66px); } .signarm { --tip: 32px; width: clamp(214px, 31vw, 256px); } .signarm .h { font-size: 15px; } .signarm .treats .words { display: block; }
   .signarm .words { display: none; } .signarm .one .words { display: block; } .signarm .in { padding-block: 6px !important; } .signarm .tip .ic { width: 22px; height: 22px; } .signarm .l { margin-top: 1px; } .signarm .l .ic { width: 20px; height: 20px; } .signarm .h { margin-bottom: 2px; }

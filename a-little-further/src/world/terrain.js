@@ -364,7 +364,7 @@ function natural(x, z, seed, alt, dist, sea, tilt, w) {
   }
   if (w[1] > 0.002) {                       // Pine Woods: hillier, a slope up on one side, mountains behind
     const big = fbm2(x / 210, z / 210, seed + 21, 4) - 0.46, r = smoothstep(0.28, 0.92, fbm2(x / 300, z / 300, seed + 22, 2));
-    h += w[1] * (big * (12 * near + 55 * far) + tilt * (5 * near + 20 * far) + r * 58 * far + (noise2(x / 38, z / 38, seed + 23) - 0.5) * 2 * near);
+    h += w[1] * (big * (12 * near + 44 * far) + tilt * (5 * near + 20 * far) + r * 50 * far + (noise2(x / 38, z / 38, seed + 23) - 0.5) * 2 * near);
   }
   if (w[2] > 0.002) {                       // The Coast, land side: low dunes, then a green rise
     const big = fbm2(x / 190, z / 190, seed + 31, 3) - 0.42;
@@ -382,7 +382,7 @@ function natural(x, z, seed, alt, dist, sea, tilt, w) {
   }
   if (w[5] > 0.002) {                       // High Pass: up on one side, down on the other, white giants behind
     const big = fbm2(x / 300, z / 300, seed + 61, 4) - 0.46, r = smoothstep(0.26, 0.92, fbm2(x / 310, z / 310, seed + 62, 2));
-    h += w[5] * (big * (12 * near + 80 * far) + tilt * (13 * near + 38 * far) + r * 85 * far);
+    h += w[5] * (big * (12 * near + 58 * far) + tilt * (13 * near + 34 * far) + r * 70 * far);
   }
   // never down to sea level by accident
   const floor = 2.2; if (h < floor + 4) h = floor + 4 * Math.exp((h - floor - 4) / 4);
