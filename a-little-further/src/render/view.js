@@ -1,0 +1,195 @@
+// Everything you see. Owner: graphics. Contract: src/README.md (View). Notes for whoever plugs it in:
+//   view.render(state) once per frame, also when paused (dt 0). It builds ground, road and scenery in small pieces (about 3 ms a frame).
+//   Treats sparkle by themselves when thing.gone turns true. effect(name, data) is for: land bump knock crash splash up sparkle dust.
+//   camera.near: true / false or anything from 1 (close) to 0 (far). camera.focus: leg.stop for 'stop', the thing for 'meet' and 'photo'.
+//   camera.panel: false = no panel on the right half, so the stop is framed nearer the middle.
+//   view.ready is true once everything near the rider is there; view.camera is the three camera; view.frame() -> where the bike is on screen.
+import * as THREE from 'three';
+import { REGIONS, REGION_IDS, WEATHER_IDS, airAt, makeAir } from './palettes.js';
+import { U, setSrgb, makeMaterials } from './materials.js';
+import { make, lin } from './geo.js';
+import { sails as sailShape } from './models.js';
+import { Ground, TILE } from './ground.js';
+import { Road } from './road.js';
+import { Scenery } from './scenery.js';
+import { Actors } from './actors.js';
+import { Place } from './places.js';
+import { makeForkSign } from './sign.js';
+import { Sky } from './sky.js';
+import { Weather } from './weather.js';
+import { Effects } from './effects.js';
+import { ChaseCam } from './camera.js';
+import { makeBike } from './bike-model.js';
+import { makeRider } from './rider-model.js';
+import { clamp, lerp, damp, smoothstep, TAU } from '../core/math.js';
+
+const SRGB = THREE.SRGBColorSpace, _v = new THREE.Vector3(), _q = new THREE.Vector3(), _m = new THREE.Matrix4(), _f = new THREE.Frustum();
+const NEAR = { high: 150, low: 100 }, VIEW = { high: 1, low: 0.62 };
+const DUST = { gravel: [0.80, 0.74, 0.62], dirt: [0.72, 0.56, 0.40], sand: [0.92, 0.82, 0.62], snow: [0.95, 0.97, 1.0], grass: [0.66, 0.68, 0.42], scree: [0.72, 0.68, 0.62], mud: [0.42, 0.31, 0.22] };
+
+export class View {
+  constructor(canvas, { quality = 'high' } = {}) {
+    this.canvas = canvas; const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance', stencil: false });
+    r.outputColorSpace = SRGB; r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.autoClear = true; r.setClearColor(0xbfdce8, 1);
+    this.lost = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.scenery.version++; this.resize(); });
+    this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0xffffff, 60, 700); this.root = new THREE.Group(); this.scene.add(this.root); this.ox = 0; this.oz = 0;
+    const M = this.M = makeMaterials();
+    this.ground = new Ground(this.root, M); this.road = new Road(this.root, M); this.scenery = new Scenery(this.root, M); this.fx = new Effects(this.root); this.actors = new Actors(this.root, M, this.fx);
+    this.sky = new Sky(this.scene); this.weather = new Weather(this.scene); this.chase = new ChaseCam(); this.camera = this.chase.cam; this.scene.add(this.camera);
+    this.sun = new THREE.DirectionalLight(0xffffff, 3); this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); this.scene.add(this.sun, this.sun.target, this.hemi);
+    const sh = this.sun.shadow; sh.mapSize.set(2048, 2048); sh.camera.near = 10; sh.camera.far = 420; sh.bias = -0.0006; sh.normalBias = 0.05; sh.radius = 1.4; const S = this.shadowSize = 58; Object.assign(sh.camera, { left: -S, right: S, top: S, bottom: -S });
+    this.head = new THREE.SpotLight(0xffe7b8, 0, 95, 0.56, 1.0, 0.62); this.scene.add(this.head, this.head.target); this.lamp = new THREE.PointLight(0xffb765, 0, 34, 1.25); this.scene.add(this.lamp);
+    this.air = makeAir(); this.w = {}; for (const id of WEATHER_IDS) this.w[id] = 0; this.hillsW = {}; for (const id of REGION_IDS) this.hillsW[id] = 0; this.mix = { a: 'meadow', b: 'meadow', t: 0 }; this.weights = new Float32Array(REGION_IDS.length); this.firstAir = true;
+    this.bikeGroup = new THREE.Group(); this.root.add(this.bikeGroup); this.makeBike(); this.beam = this.makeBeam(); this.bikeGroup.add(this.beam);
+    this.places = new Map(); this.signs = new Map(); this.sails = new THREE.InstancedMesh(make(sailShape), M.sails, 8); this.sails.frustumCulled = false; this.sails.count = 0; this.sails.visible = false; this.root.add(this.sails); this.makeLightBeam(); this.makeBalloon();
+    this.t = 0; this.plan = { x: 1e9, z: 1e9 }; this.legsDirty = true; this.ready = false; this.route = null; this.wetness = 0; this.stat = { calls: 0, triangles: 0 }; this.emit = { dust: 0, ex: 0, smoke: 0, splash: 0 }; this.wasInWater = false; this.look = [1, 1, 1];
+    this.quality = null; this.setQuality(quality);
+  }
+  makeBike() {
+    try { this.bike = makeBike(); } catch (e) { console.warn('bike model missing', e); const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 2.1), new THREE.MeshLambertMaterial({ color: '#d9c39c' })); m.position.y = 0.6; const group = new THREE.Group(); group.add(m); this.bike = { group, update() {}, setGear() {}, setLights() {} }; }
+    this.bikeGroup.add(this.bike.group);
+    try { this.rider = makeRider({ jacket: '#8a3b2e' }); } catch (e) { console.warn('rider model missing', e); this.rider = { group: new THREE.Group(), update() {}, setLook() {} }; }
+    this.bikeGroup.add(this.rider.group);
+  }
+  setGear(ids) { this.bike.setGear(ids || []); }
+  setRider(look) { if (this.rider.setLook) this.rider.setLook(look || {}); }
+  makeBeam() {                                                            // the headlight in the night air
+    const g = make(g => { const n = 12; for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, P = (u, z, r) => [Math.cos(u) * r, 0.98 + Math.sin(u) * r * 0.62 - z * 0.045, 0.75 + z]; g.col([1, 0.86, 0.58]); g.quad(P(a, 0, 0.08), P(b, 0, 0.08), P(b, 11, 2.7), P(a, 11, 2.7)); } }), c = g.attributes.color, p = g.attributes.position; for (let i = 0; i < c.count; i++) c.setW(i, p.getZ(i) > 3 ? 0 : 1);
+    const m = new THREE.Mesh(g, beamMat(0.1)); m.renderOrder = 11; m.visible = false; return m;
+  }
+  makeLightBeam() {                                                       // the lighthouse
+    const g = make(g => { for (const s of [1, -1]) { const n = 8; for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU, P = (u, z, r) => [Math.cos(u) * r, Math.sin(u) * r, z * s]; g.col([1, 0.9, 0.62]); g.quad(P(a, 0.6, 0.6), P(b, 0.6, 0.6), P(b, 95, 7), P(a, 95, 7)); } } }), c = g.attributes.color, p = g.attributes.position; for (let i = 0; i < c.count; i++) c.setW(i, Math.abs(p.getZ(i)) > 3 ? 0 : 1);
+    this.lh = new THREE.Mesh(g, beamMat(0.3)); this.lh.renderOrder = 10; this.lh.visible = false; this.root.add(this.lh);
+  }
+  makeBalloon() {
+    const cols = ['#e2583e', '#fbf0d2', '#f0c544', '#fbf0d2', '#4f9db5', '#fbf0d2'], g = make(g => { const n = 12, R = 7, prof = [[0.12, -1.15], [0.42, -0.85], [0.8, -0.35], [1, 0.12], [0.9, 0.55], [0.55, 0.87], [0, 1]]; g.shade(-8, 7, 0.78, 1.1); for (let i = 0; i < n; i++) { const a = i / n * TAU, b = (i + 1) / n * TAU; g.col(cols[i % 6]); for (let k = 0; k < prof.length - 1; k++) { const P = (u, q) => [Math.cos(u) * q[0] * R, q[1] * R, Math.sin(u) * q[0] * R]; const A = P(a, prof[k]), B = P(b, prof[k]), C = P(b, prof[k + 1]), D = P(a, prof[k + 1]); g.tri(...A, ...D, ...C); g.tri(...A, ...C, ...B); } } g.shade(); g.col('#8a6646').box(0, -11.6, 0, 1.8, 1.3, 1.8, 1.1); g.col('#5a4a40'); for (const x of [-0.8, 0.8]) for (const z of [-0.8, 0.8]) g.bar(x, -10.4, z, x * 0.9, -8, z * 0.9, 0.05, 3); });
+    this.balloon = new THREE.Mesh(g, this.M.solid); this.balloon.visible = false; this.balloon.frustumCulled = true; this.root.add(this.balloon);
+  }
+  // ---- settings ------------------------------------------------------------------------------------
+  setQuality(q) {
+    q = q === 'low' ? 'low' : 'high'; if (q === this.quality) return; this.quality = q; const low = q === 'low'; this.sun.castShadow = !low; this.scenery.setLow(low); this.actors.low = low; this.weather.setLow(low); this.plan.x = 1e9; this.resize();
+  }
+  resize(w, h) {
+    const c = this.canvas; w = w || c.clientWidth || innerWidth; h = h || c.clientHeight || innerHeight; if (!w || !h) return; const pr = this.quality === 'low' ? Math.min(devicePixelRatio || 1, 1) : Math.min(devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.aspect = w / h; this.w0 = w; this.h0 = h; this.pr = pr;
+  }
+  // ---- the world -----------------------------------------------------------------------------------
+  setRoute(route) {
+    this.route = route; this.ground.setRoute(route); this.road.setRoute(route); this.scenery.setRoute(route); this.actors.setRoute(route); for (const l of [...this.places.keys()]) this.dropPlace(l); for (const l of [...this.signs.keys()]) this.dropSign(l);
+    this.chase.reset(); this.firstAir = true; this.plan.x = 1e9; this.ready = false; this.prebuild = true; for (const id of REGION_IDS) this.hillsW[id] = 0;
+  }
+  addLeg(leg) { this.road.add(leg); this.legsDirty = true; }
+  removeLeg(leg) { this.road.remove(leg); this.actors.removeLeg(leg); this.dropPlace(leg); this.dropSign(leg); if (leg.prev) this.dropSign(leg.prev); this.legsDirty = true; }
+  dropPlace(leg) { const p = this.places.get(leg); if (p) { this.root.remove(p.group); p.dispose(); this.places.delete(leg); } }
+  dropSign(leg) { const s = this.signs.get(leg); if (s) { this.root.remove(s.group); s.dispose(); this.signs.delete(leg); } }
+  // Stops and signposts come and go with distance.
+  places_(b) {
+    for (const leg of this.route.legs) {
+      const s = leg.stop, near = s && Math.hypot(s.x - b.x, s.z - b.z);
+      if (s && !this.places.has(leg) && near < 420) { const p = new Place(s, leg.spec.region, this.M); this.places.set(leg, p); this.root.add(p.group); return; }
+      if (s && this.places.has(leg) && near > 560) this.dropPlace(leg);
+      const g = leg.sign; if (g && !this.signs.has(leg) && Math.hypot(g.x - b.x, g.z - b.z) < 330) { const q = makeForkSign(g, this.M); q.group.scale.multiplyScalar(1.3); this.signs.set(leg, q); this.root.add(q.group); return; }
+      if (g && this.signs.has(leg) && Math.hypot(g.x - b.x, g.z - b.z) > 480) this.dropSign(leg);
+    }
+  }
+  // Building work, cut in pieces. budget in milliseconds.
+  work(b, budget) {
+    const far = this.air.far * VIEW[this.quality] + 20, near = NEAR[this.quality], G = this.ground, S = this.scenery, t0 = performance.now(), vx = b.x + Math.sin(b.heading) * 30, vz = b.z + Math.cos(b.heading) * 30;
+    if (this.route.changedChunks) for (const c of this.route.changedChunks()) { G.dirty(c.cx, c.cz); S.dirty(c.cx, c.cz); this.legsDirty = true; }
+    if (this.legsDirty || Math.hypot(vx - this.plan.x, vz - this.plan.z) > 18 || Math.abs(far - (this.planFar || 0)) > 40) { this.plan.x = vx; this.plan.z = vz; this.planFar = far; this.legsDirty = false; G.plan(vx, vz, far, near); S.plan(vx, vz, Math.min(far, 620)); G.updateWaters(); }
+    let idle = 0, turn = 0; while (performance.now() - t0 < budget && idle < 3) {
+      const gNear = G.missingNear(260), k = gNear ? 0 : turn++ % 3; let did = false;
+      if (k === 0) did = G.step(); if (!did && (k <= 1)) did = this.road.step(b.x, b.z, far); if (!did) did = S.step(); if (!did && k === 2) did = G.step() || this.road.step(b.x, b.z, far);
+      if (did) idle = 0; else idle++;
+    }
+    this.ready = !G.missingNear(200) && (!S.queue.length || S.queue[S.queue.length - 1].d > 160); this.busy = idle < 3;
+  }
+  // ---- one frame -----------------------------------------------------------------------------------
+  render(o) {
+    if (this.lost || !o || !o.bike) return; const dt = clamp(o.dt || 0, 0, 0.1), b = o.bike, route = o.route || this.route; if (route !== this.route) { this.setRoute(route); for (const l of route.legs) this.addLeg(l); }
+    this.t += dt; U.uTime.value = this.t % 4096; const now = performance.now();
+    if (Math.abs(b.x - this.ox) > 900 || Math.abs(b.z - this.oz) > 900) { this.ox = Math.round(b.x / 1024) * 1024; this.oz = Math.round(b.z / 1024) * 1024; this.root.position.set(-this.ox, 0, -this.oz); this.root.updateMatrixWorld(true); }
+    if (this.w0 && this.canvas.clientWidth && (this.canvas.clientWidth !== this.w0 || this.canvas.clientHeight !== this.h0)) this.resize();
+    this.sky_(o, b, route, dt); this.work(b, this.prebuild ? 260 : this.ready ? 3 : 9); this.prebuild = false; this.places_(b);
+    const cam = this.chase; cam.update(dt, b, route, o.camera || {}, this.aspect); this.checkCam(route); cam.apply(this.ox, this.oz); U.uEye.value.copy(this.camera.position);
+    this.bike_(b, dt, o); this.light(b, o); this.sky.update(this.air, this.hillsW, dt, this.camera.position, this.pr);
+    _m.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); _f.setFromProjectionMatrix(_m); const P = cam.world, yaw = Math.atan2(cam.out.l.x - P.x, cam.out.l.z - P.z);
+    this.scenery.gather(this.camera, P.x, P.z, yaw, _f, this.ox, this.oz, Math.min(this.air.far * VIEW[this.quality], 640), !!o.force);
+    this.dust(b, dt, o); this.actors.update(dt, { bike: b, camX: P.x, camZ: P.z, frustum: _f, originX: this.ox, originZ: this.oz, night: this.air.night, blob: this.quality === 'low' && !(b.down > 0) });
+    this.extras(b, dt, P); this.fx.light = this.look; this.fx.update(dt, this.ox, this.oz);
+    const wt = this.weathers; this.weather.update(dt, this.camera, P.x, P.y, P.z, { rain: this.w.rain, snow: this.w.snow, leaf: clamp((this.hillsW.autumn || 0) * (0.35 + this.w.wind) + this.w.wind * 0.3 * (1 - (this.hillsW.canyon || 0) - (this.hillsW.snow || 0)), 0, 1) }, this.look); void wt;
+    this.renderer.render(this.scene, this.camera); const i = this.renderer.info.render; this.stat.calls = i.calls; this.stat.triangles = i.triangles; this.cpu = performance.now() - now;
+  }
+  checkCam(route) { const O = this.chase.out, f = this.chase.floor(route, O.p.x, O.p.z) + 0.45; if (O.p.y < f) O.p.y = f; }
+  sky_(o, b, route, dt) {
+    // weather and region ease in, except on the first frame of a trip
+    const k = this.firstAir ? 1 : 1 - Math.exp(-dt / 2.6), want = WEATHER_IDS.includes(o.weather) ? o.weather : 'clear'; for (const id of WEATHER_IDS) this.w[id] += ((id === want ? 1 : 0) - this.w[id]) * k;
+    route.regionMix(b.x, b.z, this.mix); if (route.regionWeights) route.regionWeights(b.x, b.z, this.weights); REGION_IDS.forEach((id, i) => { const w = this.weights[i]; this.hillsW[id] += (w - this.hillsW[id]) * (this.firstAir ? 1 : 1 - Math.exp(-dt / 1.8)); }); this.firstAir = false;
+    const A = airAt(o.time ?? 12, this.w, this.mix, this.air); this.wetness = damp(this.wetness, this.w.rain > 0.4 ? 1 : 0, 0.25, dt); if (dt === 0 || k === 1) this.wetness = this.w.rain;
+    const far = A.far * VIEW[this.quality]; setSrgb(U.uHazeA, A.hor); setSrgb(U.uHazeB, A.glow); setSrgb(U.uSkyMid, A.mid); const L = A.isMoon ? A.moonDir : A.sunDir; U.uGlow.value.set(L.x, L.z).normalize(); U.uFar.value = far; U.uDens.value = Math.max(A.dens, 0.95 / far); U.uNight.value = smoothstep(0.35, 0.95, Math.max(A.night, A.veil * 0.0)); U.uWind.value = 0.35 + A.wind; U.uWet.value = this.wetness; U.uSunDir.value.copy(A.lightDir);
+    this.scene.fog.color.setRGB(A.hor[0], A.hor[1], A.hor[2], SRGB); this.scene.fog.far = far; this.scene.fog.near = far * 0.1; this.renderer.setClearColor(this.scene.fog.color);
+    // brightness of unlit things (water, puffs, rain)
+    const n = 1 - A.night * 0.62; for (let j = 0; j < 3; j++) this.look[j] = clamp((A.sun[j] * 0.45 + A.amb[j] * 0.35 + 0.28) * n * (1 - A.grey * 0.12), 0, 1);
+    for (const m of [this.M.water, this.M.puddle]) { const u = m.uniforms; u.uLight.value.set(...this.look); u.uSunCol.value.set(...A.sun).multiplyScalar(A.isMoon ? 0.45 : clamp(A.si / 2.6, 0, 1)); let r = 0, g = 0, bl = 0, r2 = 0, g2 = 0, b2 = 0; for (const id of REGION_IDS) { const w = this.hillsW[id]; if (w < 0.01) continue; const c = hex(REGIONS[id].water), s = hex(REGIONS[id].shallow); r += c[0] * w; g += c[1] * w; bl += c[2] * w; r2 += s[0] * w; g2 += s[1] * w; b2 += s[2] * w; } u.uDeep.value.set(r, g, bl); u.uShallow.value.set(r2, g2, b2); }
+  }
+  light(b, o) {
+    const A = this.air, S = this.sun; S.color.setRGB(A.sun[0], A.sun[1], A.sun[2], SRGB); S.intensity = A.si; this.hemi.color.setRGB(A.amb[0], A.amb[1], A.amb[2], SRGB); this.hemi.groundColor.setRGB(A.gnd[0], A.gnd[1], A.gnd[2], SRGB); this.hemi.intensity = A.ai;
+    // shadow box: a bit ahead of the camera, moved in whole texels so edges don't crawl
+    const c = this.camera, d = _v.set(0, 0, -1).transformDirection(c.matrixWorld); d.y = 0; d.normalize(); const R = this.shadowSize * 0.62, L = A.lightDir, T = S.target.position; T.set(c.position.x + d.x * R, b.y, c.position.z + d.z * R);
+    const rx = _q.set(L.z, 0, -L.x).normalize(), tx = this.shadowSize * 2 / this.sun.shadow.mapSize.x, ux = -L.y * rx.z * 0 + L.y * -L.x, uz = L.y * -L.z, uy = L.x * L.x + L.z * L.z, ul = Math.hypot(ux, uy, uz) || 1;
+    const a = T.x * rx.x + T.z * rx.z, e = (T.x * ux + T.y * uy + T.z * uz) / ul, da = Math.round(a / tx) * tx - a, de = Math.round(e / tx) * tx - e; T.x += rx.x * da + ux / ul * de; T.y += uy / ul * de; T.z += rx.z * da + uz / ul * de;
+    S.position.copy(T).addScaledVector(L, 210); S.target.updateMatrixWorld(); S.shadow.intensity = lerp(1, 0.75, A.night) * (1 - A.veil * 0.6);
+    // headlight
+    const n = Math.max(U.uNight.value, this.w.fog * 0.45, this.w.rain * 0.35, this.w.snow * 0.35), on = b.engine === false ? 0 : n, H = this.head, s = Math.sin(b.heading), k = Math.cos(b.heading), wob = (b.pitch || 0) * 12; H.intensity = 30 * (1 - 0.5 * (this.hillsW.snow || 0)) * U.uNight.value * (b.engine === false ? 0 : 1); H.position.set(b.x - this.ox + s * 0.95, b.y + 1.0, b.z - this.oz + k * 0.95); H.target.position.set(b.x - this.ox + s * 20, b.y + 0.1 + wob * 1.3, b.z - this.oz + k * 20); H.target.updateMatrixWorld();
+    this.beam.visible = on > 0.05; this.beam.material.uniforms.uO.value = U.uNight.value * (0.10 + 0.22 * Math.max(this.w.fog, this.w.rain * 0.6, this.w.snow * 0.6)) + 0.10 * this.w.fog; this.bike.setLights({ head: 0.25 + 0.75 * on, brake: b.brake || 0 });
+    // the lamp of the nearest stop
+    let best = null, bd = 130; for (const p of this.places.values()) { const q = Math.hypot(p.stop.x - b.x, p.stop.z - b.z); if (q < bd) { bd = q; best = p; } } const N = U.uNight.value; if (best && best.o.lights.length) { best.world(best.o.lights[0], _v); this.lamp.position.set(_v.x - this.ox, _v.y, _v.z - this.oz); const fl = best.o.fire ? 0.88 + 0.12 * Math.sin(this.t * 13) * Math.sin(this.t * 7.7) : 1; this.lamp.intensity = 46 * N * fl * smoothstep(130, 90, bd); this.lamp.color.set(best.o.fire ? 0xff9a4a : 0xffc27a); } else this.lamp.intensity = 0;
+    void o;
+  }
+  bike_(b, dt, o) {
+    const G = this.bikeGroup; G.position.set(b.x, b.y, b.z); G.rotation.set(-(b.pitch || 0), b.heading, (b.lean || 0), 'YXZ'); this.bike.update(b, dt); const rough = (b.surface && b.surface !== 'tarmac' && (b.speed || 0) > 9 ? 0.35 : 0); this.poseR = this.poseR || {}; Object.assign(this.poseR, b); this.poseR.rough = b.rough ?? rough; this.rider.update(this.poseR, dt); void o;
+  }
+  dust(b, dt, o) {
+    const sp = Math.abs(b.speed || 0), s = Math.sin(b.heading), c = Math.cos(b.heading), e = this.emit, surf = b.surface, L = this.fx; if (dt <= 0) return; const rx = b.x - s * 0.8, rz = b.z - c * 0.8;
+    if (b.grounded !== false && !(b.down > 0)) {
+      const D = DUST[surf], wet = this.wetness > 0.5; if (D && sp > 3) { const slide = Math.min(1, Math.abs(b.slide || 0) * 4), k = (sp / 24) * (surf === 'grass' ? 0.35 : 1) * (wet && surf !== 'snow' ? 0.4 : 1) * (0.55 + 0.45 * (b.gas || 0) + slide); e.dust += dt * k * (this.quality === 'low' ? 14 : 26); while (e.dust > 1) { e.dust -= 1; L.puff(rx, b.y, rz, s * sp * 0.25, c * sp * 0.25, D, 0.7 + k * 0.7, 0.5); } }
+      else if (wet && sp > 6) { e.dust += dt * sp * 0.9; while (e.dust > 1) { e.dust -= 1; L.puff(rx, b.y, rz, s * sp * 0.4, c * sp * 0.4, [0.86, 0.90, 0.94], 0.7, 0.9); } }
+      if ((surf === 'puddle' || surf === 'ford') && sp > 2) { e.splash += dt * (6 + sp); while (e.splash > 1) { e.splash -= 1; L.drops(b.x + s * 0.7, b.y, b.z + c * 0.7, s * sp * 0.5, c * sp * 0.5, 2); } }
+    }
+    if (b.engine !== false && !(b.down > 0)) { e.ex += dt * (sp < 1 ? 2.2 : (b.gas || 0) > 0.5 && sp < 9 ? 6 : 0); if (e.ex > 1) { e.ex = 0; L.add({ x: b.x - s * 1.12 - c * 0.2, y: b.y + 0.78, z: b.z - c * 1.12 + s * 0.2, vx: s * sp * 0.7 - s * 0.7, vy: 0.25, vz: c * sp * 0.7 - c * 0.7, r: 0.9, g: 0.9, b: 0.92, life: 0.7, s0: 0.05, s1: 0.22, a: 0.16, drag: 1.5 }); } }
+    void o;
+  }
+  extras(b, dt, P) {
+    // windmill sails, chimney smoke, lighthouse beam, balloon
+    let n = 0, lh = null, ld = 620; this.emit.smoke += dt; const puff = this.emit.smoke > 0.5; if (puff) this.emit.smoke = 0;
+    for (const c of this.scenery.chunks.values()) { if (!c.extras || !c.extras.length) continue; for (const x of c.extras) { const d = Math.hypot(x.x - P.x, x.z - P.z);
+      if (x.kind === 'windmill' && n < 8 && d < 640) { const s = Math.sin(x.rot), k = Math.cos(x.rot), r = 3.15 * x.scale; _m.makeRotationY(x.rot).multiply(_r.makeRotationZ(this.t * (0.35 + this.air.wind * 0.5) + x.x)).scale(_v.setScalar(x.scale * 0.92)); _m.setPosition(x.x + s * r - this.ox, x.y + 9.5 * x.scale, x.z + k * r - this.oz); this.sails.setMatrixAt(n++, _m); }
+      else if (x.kind === 'lighthouse' && d < ld) { ld = d; lh = x; } else if (x.kind === 'house' && puff && d < 190) { const s = Math.sin(x.rot), k = Math.cos(x.rot), q = x.scale; this.fx.smoke(x.x + (2.24 * k - 0.72 * s) * q, x.y + 5.95 * q, x.z + (-2.24 * s - 0.72 * k) * q, this.air.night > 0.5 ? [0.95, 1.05, 1.3] : [0.96, 0.95, 0.93], 0.8); } } }
+    this.sails.count = n; this.sails.visible = n > 0; if (n) { this.sails.instanceMatrix.needsUpdate = true; this.sails.position.set(this.ox, 0, this.oz); }
+    this.lh.visible = !!lh && this.air.night > 0.25; if (this.lh.visible) { this.lh.position.set(lh.x, lh.y + 20 * lh.scale - 1.1, lh.z); this.lh.rotation.y = this.t * 0.55; this.lh.material.uniforms.uO.value = 0.34 * smoothstep(0.25, 0.8, this.air.night); }
+    const B = this.balloon; B.visible = this.air.night < 0.5 && this.air.far > 600 && this.air.grey < 0.4 && this.quality === 'high'; if (B.visible) { const a = this.t * 0.006 + 0.9; B.position.set(P.x + Math.sin(a) * 330, b.y + 88 + Math.sin(this.t * 0.2) * 3, P.z + Math.cos(a) * 330); B.rotation.y = this.t * 0.05; }
+    for (const [leg, p] of this.places) { const d = Math.hypot(p.stop.x - P.x, p.stop.z - P.z); p.update(dt, this.fx, U.uNight.value, d < 170); void leg; } for (const s of this.signs.values()) s.setNight(U.uNight.value);
+  }
+  effect(name, d = {}) {
+    const b = d, v = d.v ?? 0.5, L = this.fx, c = DUST[d.surface] || (d.surface === 'puddle' || d.surface === 'ford' ? [0.8, 0.9, 0.95] : [0.80, 0.77, 0.70]); if (d.x === undefined && name !== 'sparkle') return;
+    if (name === 'land') { const n = Math.round(6 + v * 14); for (let i = 0; i < n; i++) { const a = i / n * TAU; L.puff(b.x + Math.sin(a) * 0.5, b.y, b.z + Math.cos(a) * 0.5, Math.sin(a) * 2.6, Math.cos(a) * 2.6, c, 0.7 + v * 0.7, 0.4); } }
+    else if (name === 'bump') for (let i = 0; i < 3; i++) L.puff(b.x, b.y, b.z, 0, 0, c, 0.6, 0.4); else if (name === 'knock') { for (let i = 0; i < 6; i++) L.puff(b.x, b.y + 0.3, b.z, 0, 0, c, 0.7, 0.8); L.sparkle(b.x, b.y + 1, b.z, [1, 0.95, 0.8], 5); }
+    else if (name === 'crash') for (let i = 0; i < 26; i++) { const a = Math.random() * TAU, q = 1 + Math.random() * 3; L.puff(b.x, b.y, b.z, Math.sin(a) * q, Math.cos(a) * q, c, 1.1 + v * 0.8, 1.1); } else if (name === 'splash') L.drops(b.x, b.y, b.z, 0, 0, Math.round(10 + 26 * v)); else if (name === 'up') for (let i = 0; i < 5; i++) L.puff(b.x, b.y + 0.6, b.z, 0, 0, c, 0.5, 0.5); else if (name === 'dust') L.puff(b.x, b.y, b.z, 0, 0, c, 1, 0.6); else if (name === 'sparkle') L.sparkle(b.x || 0, (b.y || 0) + 0.8, b.z || 0);
+  }
+  // A picture of what is on screen now, w x h, as a jpeg data url.
+  snapshot(w = 480, h = 300, quality = 0.86) {
+    if (this.lost) return ''; const c = this.chase, was = c.aspect; try { this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); c.aspect = w / h; c.apply(this.ox, this.oz); this.renderer.render(this.scene, this.camera); const k = document.createElement('canvas'); k.width = w; k.height = h; k.getContext('2d').drawImage(this.canvas, 0, 0, w, h); return k.toDataURL('image/jpeg', quality); }
+    catch (e) { console.warn('no snapshot', e); return ''; } finally { c.aspect = was; this.resize(this.w0, this.h0); c.apply(this.ox, this.oz); this.renderer.render(this.scene, this.camera); }
+  }
+  info() { return { calls: this.stat.calls, triangles: this.stat.triangles, cpu: this.cpu, busy: this.busy, tiles: this.ground.tiles.size }; }
+  // Where the bike is on the screen, 0..1 from top left.
+  frame() { const G = this.bikeGroup.position; _v.set(G.x - this.ox, G.y + 0.8, G.z - this.oz).project(this.camera); return { x: _v.x * 0.5 + 0.5, y: 0.5 - _v.y * 0.5 }; }
+  dispose() { this.ground.clear(); this.road.clear(); this.scenery.clear(); this.actors.clear(); this.renderer.dispose(); }
+}
+// Light hanging in the air: strongest where you look through the middle of the cone, nothing at its rim, so it has no edge.
+const beamMat = o => new THREE.ShaderMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, uniforms: { uO: { value: o } },
+  vertexShader: `attribute vec4 color; varying vec4 vC; varying vec3 vN; varying vec3 vP; void main() { vC = color; vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; vN = normalMatrix * vec3(normal); gl_Position = projectionMatrix * p; }`,
+  fragmentShader: `varying vec4 vC; varying vec3 vN; varying vec3 vP; uniform float uO; void main() { float f = abs(dot(normalize(vN), normalize(vP))); gl_FragColor = vec4(vC.rgb, uO * vC.a * vC.a * smoothstep(0.05, 0.75, f)); }` });
+const _r = new THREE.Matrix4(), HEX = {};
+const hex = h => HEX[h] || (HEX[h] = [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255]);
+void lin; void TILE;

@@ -1,0 +1,256 @@
+// The endless road: legs, forks, where am I, how high is it here. Owner: tracks. See src/README.md (Route) and the top of terrain.js.
+//
+// Beyond the contract:
+//   route.legs holds the live legs; a leg's `ghost` turns true once its road is gone. The legs that exist when the Route is made are NOT announced
+//   by events; later ones are, at most one per update call. `next` and `sign` are set before the first 'legAdded' of a fork is sent.
+//   route.start lies about 120 m down the first leg, so there is road behind you; leg.startDist + s is still the distance ridden (0 at the start).
+//   'legEntered' comes when it is clear which road you took (the two overlap for the first 50-80 m). Cutting across to the other one
+//   while it still exists gives another 'legEntered'.
+//   route.near = the last update's locate(). route.thingsNear(x, z, r, out) = things within r metres.
+//   updateThings also returns { type:'scare', thing } when a sheep or cow starts to run.
+
+import { Rng, mixSeed, clamp } from '../core/math.js';
+import { REGION_IDS } from './regions.js';
+import { Leg, makeLine, makeHeights, makeStop, makeSign } from './leg.js';
+import { placeThings, updateThings, inPatch } from './things.js';
+import { Ground, chunkKey, weightsAt, lakeRim, CHUNK, CELL, SHOULDER } from './terrain.js';
+import { scatterChunk, placeRoadside, placeLake, settleStreams } from './scatter.js';
+
+const RUN_UP = 120, MAKE_AHEAD = 850, LOSE_OTHER = 330, KEEP_BEHIND = 520, GHOST_KEEP = 760, FORGET = 1500;
+
+export class Route {
+  constructor({ seed = 1, firstSpec, makeFork }) {
+    this.seed = seed >>> 0; this.makeFork = makeFork; this.nextId = 1; this.legs = []; this.ghosts = []; this.waters = [];
+    this.ground = new Ground(mixSeed(this.seed, 9)); this.pending = null; this.queue = []; this.ticks = 0; this.solidPool = [];
+    this.near = { leg: null, s: 0, d: 0, dist: 0, halfWidth: 3, onRoad: true, heading: 0, k: 0, surface: 'tarmac' };
+    this._loc = { ...this.near }; this._n = { x: 0, y: 1, z: 0 };
+    const rng = new Rng(mixSeed(this.seed, 5)), heading = rng.range(-0.12, 0.12);
+    this.heading0 = heading;
+    const leg = this.makeLeg(firstSpec, null, null, null);
+    const p = leg.at(RUN_UP, 0);
+    this.current = leg; this.start = { x: p.x, z: p.z, heading: p.heading, y: p.y };
+    if (leg.length - RUN_UP < MAKE_AHEAD) { this.fork(leg); while (this.pending) this.work(); this.queue.length = 0; }
+    this.locate(p.x, p.z, this.near);
+  }
+
+  // ---------------------------------------------------------------- making and removing roads
+  makeLeg(spec, parent, side, sibling) {
+    const leg = new Leg(this.nextId++, spec, parent, side), seed = mixSeed(this.seed, leg.depth, parent ? parent.seed : 0, side === 'left' ? 1 : side === 'right' ? 2 : 0);
+    leg.seed = seed;
+    if (!parent) { leg.runUp = RUN_UP; leg.startDist = -RUN_UP; }
+    const rng = new Rng(mixSeed(seed, 11));
+    // which side the sea is on: outside the fork, or where it already was
+    if (spec.region === 'coast') leg.sea = side ? (side === 'left' ? -1 : 1) : rng.sign();
+    leg.tilt = spec.region === 'coast' ? -leg.sea : rng.sign() * rng.range(0.5, 1);
+    let pose = { x: 0, z: 0, heading: this.heading0 }, y0 = 0;
+    if (parent) { const n = parent.n - 1; pose = { x: parent.x[n], z: parent.z[n], heading: parent.h[n] }; y0 = parent.y[n]; }
+    else y0 = { coast: 9, snow: 80 }[spec.region] ?? 32;
+    const others = this.legs.concat(this.ghosts);
+    makeLine(leg, seed, pose, others, sibling, this.waters.filter(w => w.type === 'lake'));
+    makeHeights(leg, seed, y0);
+    makeStop(leg, seed);
+    placeThings(leg, seed);
+    leg.stop.y = leg.pads.find(p => p.kind === 'stop').y;
+    placeLake(leg, seed, others.concat(leg));
+    this.ground.addLeg(leg);
+    settleStreams(leg, this.ground);
+    for (const w of leg.waters) this.waters.push(w);
+    placeRoadside(leg, this.ground, seed);
+    this.legs.push(leg);
+    return leg;
+  }
+  fork(leg) { const [L, R] = this.makeFork(leg); this.pending = { leg, specs: [L, R], step: 0, left: null, right: null }; }
+  // One piece of the fork per call, so no frame gets it all.
+  work() {
+    const p = this.pending; if (!p) return;
+    if (p.step === 0) { p.left = this.makeLeg(p.specs[0], p.leg, 'left', null); p.left.waiting = true; }
+    else if (p.step === 1) { p.right = this.makeLeg(p.specs[1], p.leg, 'right', p.left); p.right.waiting = true; }
+    else {
+      const { left, right, leg } = p; left.waiting = right.waiting = false;
+      parted(left, right); leg.next = [left, right]; makeSign(leg, left.spec, right.spec);
+      this.queue.push({ type: 'legAdded', leg: left }, { type: 'legAdded', leg: right }); this.pending = null;
+    }
+    p.step++;
+  }
+  remove(leg, keep) {
+    const i = this.legs.indexOf(leg); if (i < 0) return;
+    this.legs.splice(i, 1); this.ghosts.push(leg); this.ground.ghostLeg(leg, keep);
+    this.waters = this.waters.filter(w => w.leg !== leg || leg.waters.includes(w));
+    for (const o of this.legs) if (o.prev === leg) o.prev = null;
+    this.queue.push({ type: 'legRemoved', leg });
+  }
+
+  update(x, z) {
+    const near = this.locate(x, z, this.near), cur = this.current; this.ticks++;
+    // which leg are we on? The one we are on keeps us until another is clearly nearer.
+    let entered = null;
+    if (near.leg !== cur) {
+      const other = near.leg, sib = other.prev && other.prev.next ? other.prev.next.find(l => l !== other) : null;
+      if (sib && this.legs.includes(sib) && near.s < sib.length && (cur === other.prev || cur === sib)) {     // in a fork: the other road must be clearly further
+        const d = distTo(sib, x, z, near.s); if (d - near.dist > (cur === sib ? 6 : 2.5)) entered = other;
+      } else if (distTo(cur, x, z, near.leg === cur.prev ? 0 : cur.length) - near.dist > 3 || (near.leg === cur.prev && near.s < cur.prev.length - 8)) entered = other;
+    }
+    if (entered) { this.current = entered; this.queue.push({ type: 'legEntered', leg: entered, side: entered.side }); }
+    const leg = this.current, s = near.leg === leg ? near.s : 0;
+    if (!this.pending && !leg.next && leg.length - s < MAKE_AHEAD && near.leg === leg) this.fork(leg);
+    else if (this.pending) this.work();
+    // the road not taken, once we are well down the other
+    if (near.leg === leg && !this.pending) {
+      if (s > LOSE_OTHER && leg.prev && leg.prev.next) { const o = leg.prev.next.find(l => l !== leg); if (o && this.legs.includes(o)) this.remove(o, GHOST_KEEP); }
+      if (s > KEEP_BEHIND && leg.prev && this.legs.includes(leg.prev)) this.remove(leg.prev, Infinity);
+    }
+    if (this.ticks % 240 === 0) this.tidy(x, z);
+    if (!this.queue.length) return NONE;
+    return [this.queue.shift()];
+  }
+  tidy(x, z) {
+    for (let i = this.ghosts.length - 1; i >= 0; i--) { const g = this.ghosts[i], b = g.bb; if (Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)) > FORGET) { this.ground.dropLeg(g); this.ghosts.splice(i, 1); this.waters = this.waters.filter(w => w.leg !== g); } }
+    this.ground.forget(x, z, 1100);
+  }
+
+  // ---------------------------------------------------------------- questions
+  locate(x, z, out = {}) {
+    const G = this.ground; G.over(x, z, 0);
+    let L = G.hit.leg, i, t, d, dist;
+    if (L && !L.waiting) { i = G.hit.i; t = G.hit.t; d = G.hit.d; dist = Math.abs(d); }
+    else {
+      let best = Infinity, bi = 0; L = null;                         // off the road: look along every live leg
+      for (const leg of this.legs) {
+        if (leg.waiting) continue;
+        const f = leg.field, b = leg.bb, bx = Math.max(b.x0 - x, 0, x - b.x1), bz = Math.max(b.z0 - z, 0, z - b.z1); if (bx * bx + bz * bz > best) continue;
+        for (let j = 0; j < f.n; j++) { const dx = f.x[j] - x, dz = f.z[j] - z, q = dx * dx + dz * dz; if (q < best) { best = q; L = leg; bi = j; } }
+      }
+      // fine search on that leg, and on any other that comes nearly as close
+      let bd = Infinity; const lim = Math.sqrt(best) + 9, X = L; let bl = L, bs = bi * 4;
+      for (const leg of this.legs) {
+        if (leg.waiting) continue; const f = leg.field, b = leg.bb, bx = Math.max(b.x0 - x, 0, x - b.x1), bz = Math.max(b.z0 - z, 0, z - b.z1); if (bx * bx + bz * bz > lim * lim) continue;
+        let cj = -1, cq = lim * lim; for (let j = 0; j < f.n; j++) { const dx = f.x[j] - x, dz = f.z[j] - z, q = dx * dx + dz * dz; if (q < cq) { cq = q; cj = j; } }
+        if (cj < 0) continue;
+        for (let q = Math.max(0, cj * 4 - 5), e = Math.min(leg.n - 1, cj * 4 + 5); q <= e; q++) { const dx = leg.x[q] - x, dz = leg.z[q] - z, r = dx * dx + dz * dz; if (r < bd) { bd = r; bl = leg; bs = q; } }
+      }
+      L = bl || X; i = clamp(bs, 0, L.n - 2);
+      const al = j => (x - L.x[j]) * L.sin[j] + (z - L.z[j]) * L.cos[j];
+      if (al(i) < 0 && i > 0) i--;
+      const a = al(i), b = al(i + 1); t = a - b > 1e-6 ? clamp(a / (a - b), 0, 1) : 0;
+      const cx = L.x[i] + (L.x[i + 1] - L.x[i]) * t, cz = L.z[i] + (L.z[i + 1] - L.z[i]) * t, sn = L.sin[i] + (L.sin[i + 1] - L.sin[i]) * t, cs = L.cos[i] + (L.cos[i + 1] - L.cos[i]) * t;
+      d = (z - cz) * sn - (x - cx) * cs; dist = Math.hypot(x - cx, z - cz);
+    }
+    out.leg = L; out.s = (i + t) * L.step; out.d = d; out.dist = dist; out.halfWidth = L.w[i] + (L.w[i + 1] - L.w[i]) * t;
+    out.onRoad = dist <= out.halfWidth; out.heading = L.h[i] + (L.h[i + 1] - L.h[i]) * t; out.k = L.k[i] + (L.k[i + 1] - L.k[i]) * t; out.surface = L.surfaceAt(out.s);
+    return out;
+  }
+  height(x, z) { const G = this.ground; return G.over(x, z, G.grid(x, z)); }
+  normal(x, z, out = this._n) {
+    const e = 0.4, a = this.height(x + e, z) - this.height(x - e, z), b = this.height(x, z + e) - this.height(x, z - e), l = Math.sqrt(a * a + b * b + 4 * e * e);
+    out.x = -a / l; out.y = 2 * e / l; out.z = -b / l; return out;
+  }
+  surface(x, z) {
+    const G = this.ground, cell = G.cells.get(chunkKey(Math.floor(x / 16), Math.floor(z / 16)));
+    if (cell) {
+      G.over(x, z, 0); const h = G.hit, on = h.leg && Math.abs(h.d) <= h.w + 0.3;
+      if (cell.patches) for (const t of cell.patches) if ((on || t.kind === 'ford') && inPatch(t, x, z)) { if (t.kind !== 'ford' || on) return t.kind; }
+      if (on) return h.leg.surfaceAt((h.i + h.t) * h.leg.step);
+    }
+    const c = G.chunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
+    for (const p of c.pads) { const dx = x - p.x, dz = z - p.z; if (Math.abs(dx * p.sin + dz * p.cos) < p.hl + 0.5 && Math.abs(dz * p.sin - dx * p.cos) < p.hw + 0.5) return p.ground; }
+    const n = c.n, ix = clamp(Math.round((x - c.x0) / CELL), 0, n), iz = clamp(Math.round((z - c.z0) / CELL), 0, n), o = iz * (n + 1) + ix, k = c.kind[o];
+    if (k === 1 || k === 2) return c.weights[o * 6 + 5] > 0.5 ? 'snow' : 'sand';
+    if (k === 4) return c.weights[o * 6 + 5] > 0.5 ? 'snow' : 'scree';
+    let b = 0; for (let r = 1; r < 6; r++) if (c.weights[o * 6 + r] > c.weights[o * 6 + b]) b = r;
+    return OFF[b];
+  }
+  regionWeights(x, z, out = new Float32Array(6)) { return weightsAt(this.ground.chunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK)), x, z, out); }
+  regionMix(x, z, out = {}) {
+    const w = this.regionWeights(x, z, W); let a = 0, b = -1;
+    for (let r = 1; r < 6; r++) if (w[r] > w[a]) a = r;
+    for (let r = 0; r < 6; r++) if (r !== a && w[r] > 0 && (b < 0 || w[r] > w[b])) b = r;
+    if (b < 0) b = a;
+    if (b < a) { const q = a; a = b; b = q; }                        // fixed order, so t moves smoothly when the two swap places
+    out.a = REGION_IDS[a]; out.b = REGION_IDS[b]; out.t = a === b ? 0 : w[b] / (w[a] + w[b]); return out;
+  }
+  water(x, z) {
+    const c = this.ground.chunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
+    if (c.min >= 0 && !c.lakes.length && !c.streams.length) return null;
+    const h = this.height(x, z); if (h < 0) return 0;
+    for (const l of c.lakes) if (h < l.level && lakeRim(l, x, z) < 1.3) return l.level;
+    for (const s of c.streams) for (let i = 0; i < s.pts.length - 1; i++) {
+      const a = s.pts[i], b = s.pts[i + 1], ex = b.x - a.x, ez = b.z - a.z, t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez), 0, 1);
+      if (Math.hypot(x - a.x - ex * t, z - a.z - ez * t) < a.w + (b.w - a.w) * t + 3) { const y = a.y + (b.y - a.y) * t; if (h < y) return y; }
+    }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- scenery, solids, things
+  scatter(cx, cz) { const c = this.ground.chunk(cx, cz); return c.scatter || (c.scatter = scatterChunk(this.ground, c)); }
+  solidsNear(x, z, out = []) {
+    out.length = 0;
+    const cx = Math.floor((x - 32) / CHUNK), cz = Math.floor((z - 32) / CHUNK);
+    for (let b = cz; b <= cz + 1; b++) for (let a = cx; a <= cx + 1; a++) {
+      const c = this.ground.chunk(a, b);
+      if (!c.solids) { const list = c.scatter || this.scatter(a, b); c.solids = list.filter(i => i.r > 0).map(i => ({ x: i.x, z: i.z, r: i.r * (i.kind === 'mesa' ? 0.95 : 1), kind: i.kind, ref: i })); }
+      for (const s of c.solids) { const dx = s.x - x, dz = s.z - z, r = s.r + 7; if (dx * dx + dz * dz < r * r) out.push(s); }
+    }
+    for (const leg of this.legs) {
+      const b = leg.bb; if (x < b.x0 - 30 || x > b.x1 + 30 || z < b.z0 - 30 || z > b.z1 + 30) continue;
+      for (const t of leg.solidThings) { if (t.gone) continue; const dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz > 150) continue; for (const s of t.solids) out.push(s); }
+      const st = leg.stop, dx = st.x - x, dz = st.z - z; if (dx * dx + dz * dz < 300) for (const s of st.solids) out.push(s);
+    }
+    return out;
+  }
+  thingsNear(x, z, r, out = []) {
+    out.length = 0;
+    for (const leg of this.legs) for (const t of leg.things) { if (t.gone) continue; const dx = t.x - x, dz = t.z - z; if (dx * dx + dz * dz < r * r) out.push(t); }
+    return out;
+  }
+  updateThings(dt, bike) { const ev = []; updateThings(this, dt, bike, ev); return ev; }
+
+  // ---------------------------------------------------------------- for drawing the ground (see terrain.js)
+  groundReady(cx, cz) { const c = this.ground.chunks.get(chunkKey(cx, cz)); return !!c && !c.dirty; }
+  changedChunks() { const c = this.ground.changed; if (!c.length) return NONE; this.ground.changed = []; return c; }
+  groundChunk(cx, cz, res = CELL) {
+    const c = this.ground.chunk(cx, cz); if (res === CELL) return c;
+    const f = Math.round(res / CELL), n = c.n / f, V = n + 1, o = { cx, cz, x0: c.x0, z0: c.z0, res: CELL * f, n, heights: new Float32Array(V * V), weights: new Float32Array(V * V * 6), kind: new Uint8Array(V * V), road: c.road, min: c.min, max: c.max, version: c.version };
+    for (let b = 0; b <= n; b++) for (let a = 0; a <= n; a++) { const q = b * V + a, p = b * f * (c.n + 1) + a * f; o.heights[q] = c.heights[p]; o.kind[q] = c.kind[p]; for (let r = 0; r < 6; r++) o.weights[q * 6 + r] = c.weights[p * 6 + r]; }
+    return o;
+  }
+  prepare(x, z, radius, max = 1) {
+    const r = Math.ceil(radius / CHUNK), cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK), todo = [];
+    for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
+      const d = Math.hypot((cx + a + 0.5) * CHUNK - x, (cz + b + 0.5) * CHUNK - z); if (d > radius + 45) continue;
+      const c = this.ground.chunks.get(chunkKey(cx + a, cz + b)); if (!c || c.dirty || !c.scatter) todo.push([d, cx + a, cz + b]);
+    }
+    if (todo.length > 1) todo.sort((p, q) => p[0] - q[0]);
+    const m = Math.min(max, todo.length); for (let i = 0; i < m; i++) this.scatter(todo[i][1], todo[i][2]);
+    return todo.length - m;
+  }
+  strip(leg, i0 = 0, i1 = leg.n - 1) {
+    const rows = i1 - i0 + 1, pos = new Float64Array(rows * 21), ds = new Float32Array(rows * 7), G = this.ground;
+    for (let r = 0; r < rows; r++) {
+      const i = i0 + r, w = leg.w[i], cols = [-w - SHOULDER, -w - SHOULDER / 2, -w, 0, w, w + SHOULDER / 2, w + SHOULDER];
+      for (let c = 0; c < 7; c++) {
+        const d = cols[c], x = leg.x[i] - leg.cos[i] * d, z = leg.z[i] + leg.sin[i] * d, o = (r * 7 + c) * 3;
+        let y;
+        if (c > 1 && c < 5) y = leg.y[i];
+        else { const g = G.grid(x, z); y = c === 0 || c === 6 ? g - 0.06 : Math.max(g, (g + leg.y[i]) / 2); }
+        pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; ds[r * 7 + c] = d;
+      }
+    }
+    return { rows, cols: 7, pos, d: ds };
+  }
+}
+
+const NONE = Object.freeze([]), W = new Float32Array(6), OFF = REGION_IDS.map(id => ({ canyon: 'sand', snow: 'snow' })[id] || 'grass');
+
+// Distance from a point to a leg near s.
+function distTo(leg, x, z, s) {
+  const m = Math.round(clamp(s, 0, leg.length) / leg.step), a = Math.max(0, m - 45), b = Math.min(leg.n - 1, m + 45); let best = Infinity;
+  for (let i = a; i <= b; i++) { const dx = leg.x[i] - x, dz = leg.z[i] - z, d = dx * dx + dz * dz; if (d < best) best = d; }
+  return Math.sqrt(best);
+}
+// Where the two roads of a fork have come apart (ribbons and shoulders).
+function parted(L, R) {
+  for (const [a, b] of [[L, R], [R, L]]) {
+    let i = 0; for (; i < Math.min(a.n, b.n) - 1; i++) { const x = a.x[i], z = a.z[i]; let d = Infinity; for (let j = Math.max(0, i - 8); j < Math.min(b.n, i + 9); j++) d = Math.min(d, Math.hypot(b.x[j] - x, b.z[j] - z)); if (d > a.w[i] + b.w[i] + 2 * SHOULDER) break; }
+    a.mouth = i * a.step;
+  }
+}

@@ -1,0 +1,85 @@
+// The camera. Riding: low behind and a little to the side, so the lettering on the fairing shows; drifts to the outside of a bend and
+// looks into it. Every mode gives a wanted view; changes between modes are blended, nothing ever jumps.
+import * as THREE from 'three';
+import { clamp, lerp, damp, smoothstep, wrapAngle } from '../core/math.js';
+
+const _a = new THREE.Vector3(), _solids = [], _loc = {};
+const pose = () => ({ p: new THREE.Vector3(), l: new THREE.Vector3(), fov: 58, roll: 0, shift: 0, sy: 0 });
+
+export class ChaseCam {
+  constructor() {
+    this.cam = new THREE.PerspectiveCamera(58, 1.6, 0.12, 1600); this.want = pose(); this.from = pose(); this.out = pose(); this.mode = null; this.k = 1; this.t = 0; this.first = true;
+    this.yaw = 0; this.psi = 0.2; this.side = 1; this.bend = 0; this.dist = 5; this.h = 1.6; this.y = 0; this.ly = 0; this.roll = 0; this.speed = 0; this.free = 1; this.lift = 0; this.near = 1; this.px = 0; this.pz = 0; this.shake = 0; this.world = new THREE.Vector3(); this.stopA = 0;
+  }
+  reset() { this.first = true; }
+  // How high the camera must be here.
+  floor(route, x, z) { const g = route.height(x, z), w = route.water ? route.water(x, z) : null; return Math.max(g, w === null || w === undefined ? -1e9 : w); }
+  update(dt, b, route, o, aspect) {
+    const mode = o.mode || 'ride', W = this.want; this.t += dt; this.dtl = Math.max(dt, 1e-4);
+    const jumped = !this.first && Math.hypot(b.x - this.px, b.z - this.pz) > 25;
+    if (this.first || jumped) { this.yaw = b.heading; this.y = b.y; this.ly = b.y; this.first = false; this.mode = mode; this.k = 1; this.speed = b.speed || 0; this.lift = 0; this.free = 1; this.snap = true; if (mode === 'title') this.t0 = this.t; }
+    this.px = b.x; this.pz = b.z;
+    if (mode !== this.mode || o.focus !== this.focus && mode !== 'ride') { this.from.p.copy(this.out.p).sub(_a.set(b.x, b.y, b.z)); this.from.l.copy(this.out.l).sub(_a); this.from.fov = this.out.fov; this.from.roll = this.out.roll; this.from.shift = this.out.shift; this.from.sy = this.out.sy; this.k = 0; this.mode = mode; this.t0 = this.t; this.enter = true; } this.focus = o.focus;
+    this.track(dt, b, route, o, aspect);
+    W.roll = 0; W.shift = 0; W.sy = 0;
+    if (mode === 'title') this.title(b, route, aspect); else if (mode === 'stop' && o.focus) this.stop(b, route, o, aspect); else if (mode === 'meet' && o.focus) this.meet(b, route, o, aspect); else if (mode === 'photo') this.photo(b, route, o); else if (mode === 'crash') this.crash(dt, b, route); else this.ride(b, route, aspect);
+    this.enter = false;
+    this.k = Math.min(1, this.k + dt / (mode === 'ride' ? 1.15 : mode === 'crash' ? 0.8 : 1.5)); const e = this.k < 1 ? this.k * this.k * this.k * (this.k * (this.k * 6 - 15) + 10) : 1, O = this.out;
+    if (e < 1) { _a.set(b.x, b.y, b.z); O.p.copy(this.from.p).add(_a).lerp(W.p, e); O.l.copy(this.from.l).add(_a).lerp(W.l, e); O.fov = lerp(this.from.fov, W.fov, e); O.roll = lerp(this.from.roll, W.roll, e); O.shift = lerp(this.from.shift, W.shift, e); O.sy = lerp(this.from.sy, W.sy, e); const f = this.floor(route, O.p.x, O.p.z) + 0.55; if (O.p.y < f) O.p.y = f; }
+    else { O.p.copy(W.p); O.l.copy(W.l); O.fov = W.fov; O.roll = W.roll; O.shift = W.shift; O.sy = W.sy; }
+    this.snap = false; this.aspect = aspect; return O;
+  }
+  // Puts the result into the real camera. ox/oz: origin of the drawing space.
+  apply(ox, oz) {
+    const O = this.out, c = this.cam; this.world.copy(O.p); c.position.set(O.p.x - ox, O.p.y, O.p.z - oz); _a.set(O.l.x - ox, O.l.y, O.l.z - oz); c.up.set(0, 1, 0); c.lookAt(_a); if (O.roll) c.rotateZ(O.roll);
+    c.aspect = this.aspect; c.fov = O.fov; c.updateProjectionMatrix(); if (O.shift || O.sy) { c.projectionMatrix.elements[8] += O.shift; c.projectionMatrix.elements[9] += O.sy; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); } c.updateMatrixWorld(true);
+  }
+  // Keeps following the bike even while another mode is on, so going back is smooth.
+  track(dt, b, route, o) {
+    const S = this.snap ? 1e3 : 1, sp = Math.max(0, b.speed || 0); this.speed = damp(this.speed, sp, 2.2 * S, dt);
+    route.locate(b.x, b.z, _loc); let k = 0; const on = _loc.leg && _loc.dist < 14 && Math.abs(wrapAngle(_loc.heading - b.heading)) < 1.2;
+    if (on) { const L = _loc.leg, i = _loc.s / L.step; for (const m of [6, 18, 32, 46]) k += L.k[clamp(Math.round(i + m / L.step), 0, L.n - 1)] / 4; } else k = clamp((b.steer || 0) * 0.02, -0.02, 0.02);
+    const turn = clamp((k * 0.6 + (sp > 3 ? Math.tan(clamp(b.lean || 0, -0.7, 0.7)) * 9.8 / Math.max(sp * sp, 60) : 0) * 0.4) * 26, -1, 1); this.bend = damp(this.bend, turn, 1.5 * S, dt);
+    // Which side of the bike we are on: the outside of the bends. Changing over is a big move, so only for a real bend and not too often.
+    this.hold = (this.hold || 0) + dt; if (this.snap) { this.side = this.bend < -0.1 ? -1 : 1; this.hold = 0; } else if (on && _loc.leg.sign && _loc.leg.length - _loc.s > 38 && _loc.leg.length - _loc.s < 175) { this.hold = 6; this.side = -1; }      // a signpost ahead stands on the right: move over so the rider doesn't hide it
+    else if (this.bend * this.side < -0.42 && this.hold > 11) { this.side = -this.side; this.hold = 0; }
+    const psi = this.side * 0.56 + this.bend * 0.14; if (this.snap) { this.psi = psi; this.psiV = 0; } else { const w = sp > 1 ? 1.5 : 0.8; this.psiV = (this.psiV || 0) + (w * w * (psi - this.psi) - 2 * w * this.psiV) * dt; this.psi += this.psiV * dt; }
+    this.yaw += wrapAngle(b.heading + clamp((b.slide || 0) * -0.25, -0.2, 0.2) - this.yaw) * (1 - Math.exp(-(5.2 * S) * dt));
+    const near = o.near === undefined ? 1 : +o.near; this.near = damp(this.near, near, 3 * S, dt); const v = clamp(this.speed / 26, 0, 1), dn = lerp(3.15, 4.15, Math.sqrt(v)), df = lerp(5.2, 6.7, Math.sqrt(v)); this.dist = lerp(df, dn, this.near); this.h = lerp(lerp(2.0, 2.45, v), lerp(1.38, 1.62, v), this.near);
+    this.y = damp(this.y, b.y, (b.grounded === false ? 4 : 11) * S, dt); if (Math.abs(this.y - b.y) > 1.6) this.y = b.y + Math.sign(this.y - b.y) * 1.6;
+    const ah = lerp(9, 24, v), fx = b.x + Math.sin(this.yaw) * ah, fz = b.z + Math.cos(this.yaw) * ah, g = route.height(fx, fz); this.ly = damp(this.ly, clamp(g - b.y, -ah * 0.22, ah * 0.22), 1.8 * S, dt); this.roll = damp(this.roll, -(b.lean || 0) * 0.075, 5 * S, dt);
+  }
+  ride(b, route) {
+    const W = this.want, a = this.yaw - this.psi, s = Math.sin(a), c = Math.cos(a), v = clamp(this.speed / 26, 0, 1);
+    // a tree between us and the bike: come closer, quickly; go back slowly
+    let free = 1; if (route.solidsNear) { _solids.length = 0; const m = this.dist * 0.6; route.solidsNear(b.x - s * m, b.z - c * m, _solids); for (const o of _solids) { const dx = o.x - b.x, dz = o.z - b.z, al = -(dx * s + dz * c), ac = Math.abs(dx * c - dz * s); if (al > 1.3 && al < this.dist + 0.9 && ac < o.r + 0.42 && (o.r > 0.2)) free = Math.min(free, Math.max(0.42, (al - o.r - 0.7) / this.dist)); } }
+    this.free = damp(this.free, free, this.snap ? 1e3 : free < this.free ? 9 : 1.1, this.dtl);
+    const D = this.dist * this.free; W.p.set(b.x - s * D, this.y + this.h, b.z - c * D);
+    let up = 0; for (const q of [0, 0.35, 0.7]) { const x = lerp(W.p.x, b.x, q), z = lerp(W.p.z, b.z, q), need = this.floor(route, x, z) + 0.75 - lerp(W.p.y, this.y + 1.1, q); if (need > up) up = need; } this.lift = damp(this.lift, up, this.snap ? 1e3 : up > this.lift ? 12 : 1.6, this.dtl); W.p.y += Math.max(this.lift, up > this.lift + 0.45 ? up - 0.45 : 0);
+    const A = lerp(4.2, 9.5, v), h = this.yaw - this.bend * 0.10; W.l.set(b.x + Math.sin(h) * A, this.y + lerp(0.98, 1.12, this.near) + this.ly * A / lerp(9, 24, v) * 0.7, b.z + Math.cos(h) * A);
+    W.fov = lerp(55, 64, v * v * 0.6 + v * 0.4); W.roll = this.roll; W.shift = clamp(this.psi / 0.56, -1, 1) * 0.15; W.sy = 0.0;
+  }
+  title(b, route, aspect) {
+    const W = this.want, a = b.heading - 1.45 + Math.sin((this.t - (this.t0 || 0)) * 0.11) * 0.75, D = 4.6; W.p.set(b.x - Math.sin(a) * D, this.y + 1.25 + 0.25 * Math.sin(this.t * 0.17), b.z - Math.cos(a) * D); const f = this.floor(route, W.p.x, W.p.z) + 0.6; if (W.p.y < f) W.p.y = f;
+    W.l.set(b.x, this.y + 0.92, b.z); W.fov = 46; W.shift = aspect > 1.2 ? -0.34 : 0; W.sy = 0.02;
+  }
+  stop(b, route, o, aspect) {
+    const f = o.focus, W = this.want, s = Math.sin(f.heading), c = Math.cos(f.heading), at = (x, y, z, out) => out.set(f.x + x * c + z * s, f.y + y, f.z - x * s + z * c);
+    // bike in the space of the stop
+    const dx = b.x - f.x, dz = b.z - f.z, bx = clamp(dx * c - dz * s, -7, 7), bz = clamp(dx * s + dz * c, 7, 15); if (this.enter) this.stopA = bx > 0 ? -1 : 1;
+    // The bike big in front, the building behind it; both inside the left half when a panel covers the right half.
+    const q = this.stopA, half = o.panel !== false && aspect > 1.2, sway = Math.sin(this.t * 0.16) * 0.4, D = half ? 6.2 : 6.0; at(bx + q * (half ? 3.0 : 4.4) + sway, 2.15, bz + D, W.p); const g = this.floor(route, W.p.x, W.p.z) + 0.9; if (W.p.y < g) W.p.y = g;
+    at(bx * (half ? 1.02 : 0.5) - q * (half ? 0.1 : 0.4), 1.75, 2.8, W.l); W.fov = half ? 56 : 52; W.shift = half ? 0.5 : 0; W.sy = half ? 0.06 : 0;
+  }
+  meet(b, route, o, aspect) {
+    const f = o.focus, W = this.want; let dx = b.x - f.x, dz = b.z - f.z, d = Math.hypot(dx, dz); if (d < 0.5) { dx = Math.sin(f.heading || 0); dz = Math.cos(f.heading || 0); d = 1; } dx /= d; dz /= d; if (this.enter) this.stopA = 1; const q = this.stopA, D = clamp(d, 2.5, 6) + 2.5, sw = Math.sin(this.t * 0.2) * 0.12;
+    W.p.set(f.x + dx * D - dz * (1.9 * q + sw), b.y + 1.9, f.z + dz * D + dx * (1.9 * q + sw)); const g = this.floor(route, W.p.x, W.p.z) + 0.9; if (W.p.y < g) W.p.y = g; W.l.set(f.x + dx * 0.8, (f.y || b.y) + 1.05, f.z + dz * 0.8); W.fov = 42; W.shift = aspect > 1.2 ? 0.42 : 0;
+  }
+  photo(b, route, o) {
+    const W = this.want; if (this.enter || this.snap) { const s = o.focus && o.focus.data && o.focus.data.side; this.stopA = s ? -s : (this.side || 1); }
+    const q = this.stopA, a = b.heading + q * 1.32, D = 6.6 - Math.min(1.2, (this.t - (this.t0 || 0)) * 0.12); W.p.set(b.x - Math.sin(a) * D, b.y + 1.02, b.z - Math.cos(a) * D); const f = this.floor(route, W.p.x, W.p.z) + 0.7; if (W.p.y < f) W.p.y = f; W.l.set(b.x + Math.sin(a) * 2, b.y + 1.35, b.z + Math.cos(a) * 2); W.fov = 42; W.sy = -0.10;
+  }
+  crash(dt, b, route) {
+    const W = this.want, a = this.yaw - this.psi * 1.8 + (this.t - (this.t0 || 0)) * 0.10, D = 5.6; W.p.set(b.x - Math.sin(a) * D, this.y + 2.3, b.z - Math.cos(a) * D); const f = this.floor(route, W.p.x, W.p.z) + 0.8; if (W.p.y < f) W.p.y = f; W.l.set(b.x, this.y + 0.6, b.z); W.fov = 54;
+  }
+}

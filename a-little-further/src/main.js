@@ -5,7 +5,8 @@ import { Route } from './world/route.js';
 import { REGIONS } from './world/regions.js';
 import { Bike } from './physics/bike.js';
 import { Robot } from './physics/robot.js';
-import { Trip } from './game/trip.js';
+import { Trip, wrapUp } from './game/trip.js';
+import { bodyOf } from './game/encounters.js';
 import * as store from './game/storage.js';
 import * as book from './game/scrapbook.js';
 import { View } from './render/view.js';
@@ -20,7 +21,7 @@ const ANGLES = new Set(['heading']);
 
 class App {
   constructor() {
-    this.settings = store.loadSettings(); this.meta = store.loadMeta();
+    this.settings = store.loadSettings({ sound: 0.8, music: 0.6, quality: null, steering: 'buttons', autoGas: false, camera: 'near', assist: true }); this.meta = store.loadMeta();
     this.touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1 && innerWidth < 1200;
     this.mode = 'title'; this.paused = false; this.t = 0; this.acc = 0; this.timeScale = 1; this.autopilot = false; this.slow = 0; this.frames = 0;
     this.view = new View($('view'), { quality: this.quality() });
@@ -49,13 +50,14 @@ class App {
     demo.time = hour >= 6 && hour < 21 ? 17.6 : 20.4;
     const first = { ...demo.firstSpec(), region: 'pines', road: 'tarmac', trouble: [], meets: [], amount: 0 };
     this.world(new Route({ seed: demo.seed, firstSpec: first, makeFork: leg => demo.makeFork(leg).map(s => ({ ...s, trouble: [], meets: [], amount: 0, weather: 'clear' })) }));
-    this.robot = new Robot(); this.robot.pace = 0.6; this.view.setGear([]); this.view.setRider({ jacket: this.meta.jacket });
+    this.robot = new Robot({ seed: demo.seed, side: 'random' }); this.robot.pace = 0.6; this.view.setGear([]); this.view.setRider({ jacket: book.jacketHex(this.meta) });
   }
   toTitle() { this.mode = 'title'; this.paused = false; this.trip = null; this.saved = store.loadTrip(); this.hud.show(false); this.hud.prompt(null); this.hud.fork(null); this.titleWorld(); this.screens.show('title'); }
 
   // ---- trips ------------------------------------------------------------------------------------------------------
   newTrip() { this.sound.cue('choose'); this.seed = this.nextSeed ?? (Math.random() * 0xffffffff) >>> 0; this.screens.show('pack', { packs: Trip.offerPacks(this.seed, this.meta) }); }
   startTrip(pack) {
+    if (this.saved) { wrapUp(this.saved, this.meta); store.saveMeta(this.meta); }                   // the kilometres of a trip you left behind still count
     store.clearTrip(); this.saved = null; this.trip = new Trip({ seed: this.seed >>> 0, pack, meta: this.meta }); this.begin();
     this.hud.banner(this.touch ? 'Off you go' : 'Off you go', 'No hurry. See how far you get.');
   }
@@ -67,7 +69,7 @@ class App {
   begin() {
     const trip = this.trip; this.hud.fork(null); this.hud.prompt(null);
     this.world(new Route({ seed: trip.seed, firstSpec: trip.firstSpec(), makeFork: leg => trip.makeFork(leg) }));
-    this.view.setGear(trip.gear); this.view.setRider({ jacket: this.meta.jacket }); this.robot = new Robot();
+    this.view.setGear(trip.gear); this.view.setRider({ jacket: book.jacketHex(this.meta) }); this.robot = new Robot({ seed: trip.seed, side: 'random' });
     this.mode = 'ride'; this.paused = false; this.scene = null; this.ending = 0; this.troubleAt = 0; this.screens.hide(); this.hud.show(true); this.sound.cue('go');
   }
   finish() { this.endTrip(); }
@@ -75,7 +77,7 @@ class App {
     const trip = this.trip; if (!trip || this.mode === 'end') return; if (!trip.over) trip.over = 'home';
     this.mode = 'end'; this.paused = false; this.hud.show(false); this.hud.prompt(null); this.hud.fork(null); store.clearTrip(); this.saved = null;
     if (!trip.photos.length) this.keepPhoto();
-    const sum = trip.summary(); book.addTrip?.(this.meta, trip, sum); store.saveMeta(this.meta); this.sound.cue('postcard'); this.screens.show('end', sum);
+    const sum = trip.summary(); store.saveMeta(this.meta); this.sound.cue('postcard'); this.screens.show('end', sum);
   }
   goHome() { this.sound.cue('back'); this.endTrip(); }
   save() { if (this.trip && !this.trip.over) { this.saved = this.trip.save(); store.saveTrip(this.saved); store.saveMeta(this.meta); } }
@@ -88,7 +90,7 @@ class App {
     if (k === 'quality') { this.view.setQuality(this.quality()); for (const leg of this.route.legs) this.view.addLeg(leg); }
     if (k === 'steering' && v === 'tilt') this.input.enableTilt?.().then(ok => { if (!ok) { this.settings.steering = 'buttons'; store.saveSettings(this.settings); this.hud.toast({ icon: 'phone', text: 'Tilt steering does not work here, so the buttons stay on.', tone: 'info' }); } });
   }
-  setJacket(c) { this.meta.jacket = c; store.saveMeta(this.meta); this.view.setRider({ jacket: c }); }
+  setJacket(id) { book.setJacket(this.meta, id); store.saveMeta(this.meta); this.view.setRider({ jacket: book.jacketHex(this.meta) }); }
 
   // ---- stops and people ----------------------------------------------------------------------------------------------
   // What could you stop for right here?
@@ -122,7 +124,7 @@ class App {
   slope(b) { const f = Math.sin(b.heading) * 0.75, g = Math.cos(b.heading) * 0.75; return Math.atan2(this.route.height(b.x + f, b.z + g) - this.route.height(b.x - f, b.z - g), 1.5); }
   arrive(place) {
     this.mode = 'scene'; this.place = place; let scene;
-    if (place.type === 'stop') { place.leg.stop.visited = true; scene = this.trip.stopScene(place.leg); this.save(); } else { if (place.thing.data) place.thing.data.met = true; scene = this.trip.meetScene(place.thing); this.sound.cue({ dog: 'dog', sheep: 'sheep' }[place.thing.data?.body] || 'choose'); }
+    if (place.type === 'stop') { place.leg.stop.visited = true; scene = this.trip.stopScene(place.leg); this.save(); } else { if (place.thing.data) place.thing.data.met = true; scene = this.trip.meetScene(place.thing); this.sound.cue({ dog: 'dog', sheep: 'sheep' }[bodyOf(place.thing.data?.id)] || 'choose'); }
     this.showScene(scene);
   }
   showScene(scene) {
@@ -135,7 +137,7 @@ class App {
   choose(id) {
     if (!this.scene) return; const s = this.scene, before = this.trip.coins, parts = this.trip.parts.length, next = s.choose(id);
     if (next?.photo || s.photo === id) this.wantPhoto = 0.4;
-    this.sound.cue(this.trip.parts.length > parts ? 'part' : this.trip.coins < before ? 'buy' : next ? 'choose' : 'go'); if (next?.cue) this.sound.cue(next.cue); this.showScene(next);
+    this.sound.cue(this.trip.parts.length > parts ? 'part' : this.trip.coins < before ? 'buy' : next ? 'choose' : 'go'); if (next?.cue) this.sound.cue(next.cue); if (this.place?.type === 'stop' && next) this.save(); this.showScene(next);
   }
   toast(t) { if (t) this.hud.toast(t); }
 
@@ -157,7 +159,7 @@ class App {
       b.horn = !!inp?.horn; b.step(dt, u, route, trip ? trip.mods : {});
       const p = route.locate(b.x, b.z, this.loc);
       for (const e of route.update(b.x, b.z)) this.routeEvent(e);
-      for (const e of route.updateThings(dt, b)) if (e.type === 'take' && trip) { this.sound.cue(e.thing.kind, e.thing); this.view.effect(e.thing.kind, e.thing); if (e.thing.kind === 'photo') { trip.take(e.thing); this.takePhoto(); } else this.toast(trip.take(e.thing)); if (e.thing.kind === 'parcel') this.parcel = true; }
+      for (const e of route.updateThings(dt, b)) if (e.type === 'take' && trip) { this.sound.cue(e.thing.kind, e.thing); this.view.effect(e.thing.kind, e.thing); if (e.thing.kind === 'photo') { trip.take(e.thing); this.takePhoto(); } else this.toast(trip.take(e.thing)); }
       for (const e of b.events) this.bikeEvent(e); b.events.length = 0;
       if (trip) { for (const e of trip.tick(dt, b, route) || []) this.tripEvent(e); if (p.dist > 160) { this.far = (this.far || 0) + dt; if (this.far > 5) this.rescue(); } else this.far = 0; }
     }
@@ -165,7 +167,7 @@ class App {
   }
   routeEvent(e) {
     if (e.type === 'legAdded') this.view.addLeg(e.leg); else if (e.type === 'legRemoved') this.view.removeLeg(e.leg);
-    else if (e.type === 'legEntered' && this.trip) { this.trip.enterLeg?.(e.leg, e.side); this.hud.fork(null); this.forkShown = null; }
+    else if (e.type === 'legEntered' && this.trip) { this.hud.fork(null); this.forkShown = null; this.entered = true; }
   }
   bikeEvent(e) {
     const v = clamp((e.v || 0) / 12, 0.15, 1); if (e.type !== 'up') this.sound.cue(e.type, { v }); this.view.effect(e.type, { x: this.bike.x, y: this.bike.y, z: this.bike.z, v, surface: this.bike.surface });
@@ -196,14 +198,13 @@ class App {
     const b = this.bike, trip = this.trip, { leg, s } = this.loc; if (!leg) return;
     if (trip.over) { this.ending += dt; if (this.ending > 1.2) this.endTrip(); return; }
     const near = b.down > 0 ? null : this.nearby(); this.hud.prompt(near ? near.label : null, near?.type); if (near && (inp.use || this.autoStop)) return this.rollTo(near);
-    if (this.parcel && b.down <= 0) { this.parcel = false; const sc = trip.parcelScene?.(); if (sc) { this.mode = 'scene'; this.place = { type: 'parcel' }; return this.showScene(sc); } }
+    if (this.entered) { this.entered = false; this.save(); }
     // out of petrol, or the bike has had enough: wait until it has rolled to a stop
     if ((trip.fuel <= 0 || trip.health <= 0) && Math.abs(b.speed) < 2.5 && b.down <= 0) { this.troubleAt += dt; if (this.troubleAt > 0.7) { this.troubleAt = 0; const sc = trip.troubleScene(); if (sc) { this.mode = 'scene'; this.place = { type: 'trouble' }; return this.showScene(sc); } } } else this.troubleAt = 0;
     // new region: show its name once
     const m = this.route.regionMix(b.x, b.z, this.mix), r = m.t > 0.6 ? m.b : m.t < 0.4 ? m.a : this.region; if (r && r !== this.region) { if (this.region || trip.dist < 50) { const R = REGIONS[r]; if (this.region) this.hud.banner(R.name, R.tagline); } this.region = r; }
     const left = leg.length - s, show = leg.next && left < 300 && left > -5; if (show) { this.hud.fork({ left: leg.next[0].spec, right: leg.next[1].spec, dist: left }); this.forkShown = leg; } else if (this.forkShown) { this.hud.fork(null); this.forkShown = null; }
-    const st = leg.stop;
-    this.hud.update({ fuel: trip.fuel, tank: trip.tank, health: trip.health, coins: trip.coins, dist: trip.dist, best: this.meta.best || 0, speed: Math.abs(b.speed) * 3.6, time: trip.time, day: trip.day, friends: trip.friends, jobs: trip.jobs, weather: trip.weather, toStop: st && !st.visited ? Math.max(0, st.s - s) : null, stopKind: st?.kind, stopName: st?.name, limp: !!trip.mods.limp, parts: trip.parts, noFuel: trip.fuel <= 0 });
+    this.hud.update(trip.hud(Math.abs(b.speed) * 3.6));
   }
   draw(dt) {
     const a = this.mode === 'end' || this.paused ? 1 : clamp(this.acc / STEP, 0, 1), p = this.pose, b = this.bike; for (const k of POSE) p[k] = ANGLES.has(k) ? lerpAngle(this.was[k], this.now[k], a) : lerp(this.was[k], this.now[k], a);
@@ -212,7 +213,7 @@ class App {
     let mode = 'ride', focus = null; if (this.mode === 'title') mode = 'title'; else if (this.mode === 'photo') mode = 'photo'; else if (b.down > 0) mode = 'crash'; else if (this.mode === 'end') mode = 'photo';
     else if (this.place?.type === 'stop' || this.mode === 'roll' && this.roll.place.type === 'stop') { mode = 'stop'; focus = (this.place || this.roll.place).leg.stop; } else if (this.place?.type === 'meet' || this.mode === 'roll') { mode = 'meet'; focus = (this.place?.thing || this.roll?.place.thing); }
     this.view.render({ bike: p, route: this.route, time: trip.time, weather: trip.weather || 'clear', camera: { mode, focus, near: this.settings.camera !== 'far', panel: this.mode === 'scene' }, dt: frozen ? 0 : dt, t: this.t });
-    const e = this.ears, m = this.route.regionMix(b.x, b.z, this.mix); e.mode = this.mode; e.paused = this.paused; e.speed = Math.abs(b.speed); e.rpm = b.rpm; e.gear = b.gear; e.gas = b.gas; e.surface = b.surface; e.slide = b.slide; e.grounded = b.grounded; e.region = m.t > 0.5 ? m.b : m.a; e.weather = trip.weather || 'clear'; e.time = trip.time; e.down = b.down; e.noFuel = !p.engine; e.limp = !!trip.mods?.limp; e.stop = this.place?.leg?.stop?.kind || null; this.sound.update(e, dt);
+    const e = this.ears, m = this.route.regionMix(b.x, b.z, this.mix); e.mode = this.mode; e.paused = this.paused; e.speed = Math.abs(b.speed); e.rpm = b.rpm; e.gear = b.gear; e.gas = b.gas; e.surface = b.surface; e.slide = Math.min(1, Math.abs(b.slide) * 3); e.grounded = b.grounded; e.region = m.t > 0.5 ? m.b : m.a; e.weather = trip.weather || 'clear'; e.time = trip.time; e.down = b.down; e.noFuel = !p.engine; e.limp = !!trip.mods?.limp; e.stop = this.place?.leg?.stop?.kind || null; this.sound.update(e, dt);
   }
   // Too slow on High for a while (and the player hasn't chosen)? Go to Low by ourselves.
   watchSpeed(dt) {

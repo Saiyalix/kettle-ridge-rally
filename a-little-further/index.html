@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A Little Further</title>
+<meta name="claude:search" content="A Little Further is a cosy 3D motorbike adventure in the browser with roguelike trips. You ride a sand and green touring bike down an endless road that is different every time, pick a way at each fork, help people you meet, look after fuel and bike, and see how far you get. Calm low-poly countryside, no races and no timers; every trip ends with a postcard. Works with keyboard, gamepad and touch.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#d9c39c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d9c39c'/%3E%3Cpath d='M17 0h8L15 32H7Z' fill='%231f5a40'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Loaded on the side, so the game never waits for them. Without them the fallbacks in style.css are used. -->
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Hepta+Slab:wght@700;800&family=Overpass:wght@500;600;700;800&family=Kalam:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="ui"></div>
+
+<div id="rotate" role="dialog" aria-label="Turn your phone">
+  <svg viewBox="0 0 120 80" width="150" aria-hidden="true"><g fill="none" stroke="#24302a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><rect x="8" y="14" width="30" height="54" rx="5" fill="#fbf5e6"/><rect x="58" y="38" width="54" height="30" rx="5" fill="#fbf5e6"/><path d="M48 14c14-6 28-2 34 12M84 14l-1 13-12-4"/></g><path d="M80 40h9l-8 26h-9Z" fill="#1f5a40"/></svg>
+  <b>Turn your phone sideways</b>
+  <span>There is more road that way.</span>
+  <button class="arm" id="rotate-ok">Carry on like this</button>
+</div>
+
+<div id="boot"><b>A Little Further</b><i></i><span id="boot-msg">Warming up the engine…</span></div>
+
+<script>
+  // Plain words if something can't start, instead of a page that loads forever.
+  (function () {
+    var boot = document.getElementById('boot'), msg = document.getElementById('boot-msg'), failed = false;
+    function say(t) { if (boot && !boot.hidden && !failed) { failed = true; boot.className = 'failed'; msg.textContent = t; } }
+    addEventListener('error', function (e) {
+      if (e.target && e.target.tagName === 'SCRIPT') say('A part of the game did not load. Check your connection, then reload the page.');
+      else if (e.message) say('The bike would not start. Reload the page to try again. If that does not help, a newer browser might.');
+    }, true);
+    addEventListener('unhandledrejection', function () { say('The bike would not start. Reload the page to try again.'); });
+    setTimeout(function () { if (!failed && !boot.hidden) msg.textContent = 'Still warming up. On a slow connection this can take a minute.'; }, 15000);
+    document.getElementById('rotate-ok').addEventListener('click', function () { document.documentElement.classList.add('upright-ok'); });
+  })();
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
