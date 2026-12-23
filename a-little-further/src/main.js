@@ -159,7 +159,8 @@ class App {
       b.horn = !!inp?.horn; b.step(dt, u, route, trip ? trip.mods : {});
       const p = route.locate(b.x, b.z, this.loc);
       for (const e of route.update(b.x, b.z)) this.routeEvent(e);
-      for (const e of route.updateThings(dt, b)) if (e.type === 'take' && trip) { this.sound.cue(e.thing.kind, e.thing); this.view.effect(e.thing.kind, e.thing); if (e.thing.kind === 'photo') { trip.take(e.thing); this.takePhoto(); } else this.toast(trip.take(e.thing)); }
+      for (const e of route.updateThings(dt, b)) if (e.type === 'scare') { if (trip && !(this.bleat > 0)) { this.bleat = 1.5; this.sound.cue(e.thing.kind); } } else if (e.type === 'take' && trip) { this.sound.cue(e.thing.kind, e.thing); this.view.effect(e.thing.kind, e.thing); if (e.thing.kind === 'photo') { trip.take(e.thing); this.takePhoto(); } else this.toast(trip.take(e.thing)); }
+      if (this.bleat > 0) this.bleat -= dt;
       for (const e of b.events) this.bikeEvent(e); b.events.length = 0;
       if (trip) { for (const e of trip.tick(dt, b, route) || []) this.tripEvent(e); if (p.dist > 160) { this.far = (this.far || 0) + dt; if (this.far > 5) this.rescue(); } else this.far = 0; }
     }
