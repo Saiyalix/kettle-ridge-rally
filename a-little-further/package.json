@@ -1,0 +1,8 @@
+{
+  "name": "a-little-further",
+  "private": true,
+  "type": "module",
+  "description": "The game needs no build: open index.html. Nothing here is needed to play.",
+  "scripts": { "test": "node tests/run.js" },
+  "devDependencies": { "three": "0.186.1" }
+}
