@@ -2,7 +2,8 @@
 // where: 'road' (stands in a lay-by; body = the 3D figure) or 'stop' (a line in the stop's list; door = that line).
 // when: { regions, weather, time:[from, to], stops, minDepth, if(trip) }. chain: only appears because of an earlier choice.
 // Option fx are described in scenes.js; the note under a button is written from them, or given as `note` if it is a surprise.
-// after: what happens next, one to three short sentences.
+// after: what happens next, one to three short sentences, 160 characters at most: it is read while already riding.
+// bye: the last words when somebody has no goodbye among the options.
 import { REGION } from './words.js';
 
 const E = (id, who, title, art, body, when, text, options, more = {}) => ({ id, who, title, art, body, where: 'road', when, text, options, ...more });
@@ -20,7 +21,7 @@ export const ENCOUNTERS = [
   E('mika_back', 'Mika', 'The blue helmet again', 'rider', 'person_bike', {},
     'You know that blue helmet. Mika has a full tank, a new petrol gauge, and has been looking out for a sand-coloured Transalp for two days.',
     [opt('friend', 'Swap phone numbers', 'friend', { friend: 'Mika', moment: [7, 'Mika kept a promise written on a glove.'] }, '"Any hour," says Mika. "I am always a bit lost anyway, so I am never far."'),
-      opt('fill', 'Accept a full can', 'can', { can: 1, coins: 15, moment: [7, 'Mika kept a promise written on a glove.'] }, 'Mika straps the can on, adds the money, and crosses your name off the glove.')], { chain: true }),
+      opt('fill', 'Accept a full can', 'can', { can: 1, coins: 15, moment: [7, 'Mika kept a promise written on a glove.'] }, 'Mika straps the can on, adds the money, and crosses your name off the glove.')], { chain: true, bye: 'Mika rides beside you for a bit, waving with both hands. That explains the ditches.' }),
 
   // ---- Doris the sheep
   E('farmer', 'Tom, a farmer', 'One short', 'farmer', 'person', { regions: ['meadow', 'coast', 'autumn', 'pines'] },
@@ -37,14 +38,14 @@ export const ENCOUNTERS = [
     'Tom climbs out of a van. "My sister knits," he says, holding out something thick and round. "Doris supplied the wool. She wants you to have them."',
     [opt('take', 'Put them on the handlebars', 'hand', { part: 'warmgrips', moment: [7, 'Doris paid you back in wool.'] }, 'Warm grips, hand-made, and a faint smell of field. They fit exactly.', { if: t => !t.has('warmgrips') }),
       opt('sell', 'Say you have warm hands already', 'coin', { coins: 34 }, '"Then she will want you to have the money," says Tom. "She is very firm about it."'),
-      opt('chat', 'Ask how Doris is', 'talk', { coins: 10, health: 8 }, '"Gone again," Tom says happily, and tightens a loose bolt on your bike while he looks at the horizon.')], { chain: true }),
+      opt('chat', 'Ask how Doris is', 'talk', { coins: 10, health: 8 }, '"Gone again," Tom says happily, and tightens a loose bolt on your bike while he looks at the horizon.')], { chain: true, bye: 'Tom puts them on his own hands and waves. They suit him.' }),
 
   // ---- Walter and the other Transalp
   E('walter', 'Walter', 'The same bike', 'oldman', 'person_bike', { minDepth: 1 },
     'An old man stands up from a motorbike in forty pieces. He looks at yours for a long while. "Two thousand and six," he says. "Mine too. Well. Mine will be again."',
     [opt('help', 'Hold the torch for a while', 'tools', { time: 1, health: 6, later: { id: 'walter_engine', in: 2 }, card: 'walter' }, 'You hold the torch. He talks to the carburettors by name. When you leave he has thirty-eight pieces, and a bolt of yours is tighter.'),
       opt('coins', 'Chip in for the next part', 'coin', { coins: -12, later: { id: 'walter_engine', in: 2 }, card: 'walter' }, '"That is a clutch cable," says Walter, folding the money very small. "I will let you know how it feels."'),
-      opt('look', 'Let him look yours over', 'bike', { time: 0.3, later: { id: 'walter_engine', in: 2 } }, 'He walks round it twice. "Ah," he says. "So that is where that goes."')]),
+      opt('look', 'Let him look yours over', 'bike', { time: 0.3, later: { id: 'walter_engine', in: 2 } }, 'He walks round it twice. "Ah," he says. "So that is where that goes."')], { bye: 'He nods at your bike, not at you, and goes back to his forty pieces.' }),
   E('walter_engine', 'Walter', 'Listen to this', 'oldman', 'person_bike', {},
     'Walter again, and the bike has an engine in it now. No seat, no lights, but an engine. "Listen," he says, and presses the button. It runs. It runs like a sewing machine.',
     [opt('quiet', 'Listen all the way through', 'music', { time: 0.4, health: 10, later: { id: 'walter_ride', in: 3 } }, 'He switches it off and you both keep listening for a bit. Then he does your valves, as he has the spanner out anyway.'),
@@ -53,7 +54,7 @@ export const ENCOUNTERS = [
   E('walter_ride', 'Walter', 'Two Transalps', 'oldman', 'person_bike', {},
     'Two headlights in a lay-by: no, one headlight and a very proud man. Walter\'s Transalp has a seat, a plate and mud on it. "Four years," he says. "First time out. I thought I might find you."',
     [opt('ride', 'Ride together for a bit', 'friend', { friend: 'Walter', photo: 'Two Transalps, one road', card: 'transalps', moment: [10, 'Walter finished his Transalp, and the first ride was with you.'] }, 'For ten minutes there are two of them on the road. Neither of you says anything about it. At the junction he taps the tank twice: call me.'),
-      opt('part', 'See what he has left over', 'gift', { part: 'pick', card: 'transalps', moment: [10, 'Walter finished his Transalp, and gave you what was left over.'] }, '"There are always parts left over," Walter says. "I have decided not to worry about it."')], { chain: true }),
+      opt('part', 'See what he has left over', 'gift', { part: 'pick', card: 'transalps', moment: [10, 'Walter finished his Transalp, and gave you what was left over.'] }, '"There are always parts left over," Walter says. "I have decided not to worry about it."')], { chain: true, bye: 'Two short beeps, one from each of you. In the mirror his headlight stays very straight.' }),
 
   // ---- The travelling dog
   E('dog', 'A dog', 'Not lost', 'dog', 'dog', {},
@@ -82,7 +83,7 @@ export const ENCOUNTERS = [
     'A small van, bonnet up, smelling wonderful. "The engine has given up but the buns have not," says Fleur. "They have about an hour of being perfect in them."',
     [opt('job', 'Take the buns to a market', 'bun', { job: 'buns' }, 'She counts out forty. She knows how this goes, so she puts one on top that is not counted.'),
       opt('buy', 'Buy one, still warm', 'coin', { coins: -4, boost: 'A warm bun' }, 'You eat it standing up and do not say a word until it is gone.'),
-      opt('jump', 'Start the van off your battery', 'bike', { health: -3, coins: 18, boost: 'A warm bun' }, 'It coughs, it catches, it rolls. Fleur pays you in coins and butter.')]),
+      opt('jump', 'Start the van off your battery', 'bike', { health: -3, coins: 18, boost: 'A warm bun' }, 'It coughs, it catches, it rolls. Fleur pays you in coins and butter.')], { bye: 'You ride off through a cloud of warm bun. It is a cruel thing to ride through.' }),
   E('courier', 'Priya, a courier', 'Too many parcels', 'van', 'person_van', { minDepth: 2 },
     'The van door will not shut. Priya is leaning on it with her whole back. "I have one that says To Whoever Is Nearest," she says. "How near are you?"',
     [opt('take', 'Say you are very near', 'parcel', { parcel: 1 }, 'The door shuts. Priya slides down it and sits there for a moment, enjoying that.'),
@@ -103,7 +104,7 @@ export const ENCOUNTERS = [
   E('bram_top', 'Bram, a cyclist', 'Downhill', 'cyclist', 'person', {},
     'Bram is lying in the grass beside his bicycle, extremely happy. "I found the down part," he says. "It was here all along. I kept you a sandwich."',
     [opt('eat', 'Eat the sandwich', 'biscuit', { boost: 'Cheese and pickle' }, 'Cheese and pickle. It has been to the top of a hill and it tastes like it.'),
-      opt('swap', 'Ask about the road ahead', 'map', { tip: 1, coins: 8 }, 'He has pushed a bicycle over most of it. Nobody knows a road better than that.')], { chain: true }),
+      opt('swap', 'Ask about the road ahead', 'map', { tip: 1, coins: 8 }, 'He has pushed a bicycle over most of it. Nobody knows a road better than that.')], { chain: true, bye: 'He raises the sandwich to you, lying down.' }),
   E('hiker', 'Noor, a hiker', 'Blisters', 'hiker', 'person', {},
     'Noor has her boots off and is showing her feet a map. "We were meant to be here," she says, pointing at a place two days away. "They have refused."',
     [opt('lift', 'Carry her rucksack ahead', 'bag', { fuel: -3, coins: 18 }, 'It weighs about the same as Noor. You leave it at the next gate as agreed. It says thank you. No, that is Noor, on the phone.'),
@@ -132,7 +133,7 @@ export const ENCOUNTERS = [
     'Two people at a picnic table, not speaking. Each has a sandwich. "You there," says one of them. "You look fair. Which one is better?"',
     [opt('left', 'Pick the left one', 'biscuit', { boost: 'A winning sandwich', coins: 6 }, 'Egg. The winner pays you in coins, the other pays you in looks.'),
       opt('right', 'Pick the right one', 'biscuit', { boost: 'A winning sandwich', coins: 6 }, 'Cheese and something. "It is mango," says the winner, and turns to the other: "It is the mango."'),
-      opt('both', 'Say you need to try both again', 'talk', { time: 0.4, boost: 'Two sandwiches', kit: 1 }, 'You try both, four times. By the end they are laughing, there are no sandwiches left, and you have been given a repair kit for services to peace.')]),
+      opt('both', 'Say you need to try both again', 'talk', { time: 0.4, boost: 'Two sandwiches', kit: 1 }, 'You try both, four times. By the end they are laughing, there are no sandwiches left, and you have been given a repair kit for services to peace.')], { bye: '"Typical," say both of them, at the same time. It is a start.' }),
   E('boy', 'Milo, 7', 'The horn', 'boy', 'person', { time: [7, 20] },
     'A boy is standing on a wall making the arm movement that means horn. He has been doing it to cows.',
     [opt('honk', 'Do the horn', 'horn', { coins: 5, moment: [3, 'You did the horn for Milo, 7.'] }, 'He falls off the wall with happiness. It is a low wall. He gives you his bus money, and lives here anyway.'),
@@ -147,12 +148,12 @@ export const ENCOUNTERS = [
   E('bea_bear', 'Bea\'s father', 'From head office', 'van', 'person_van', {},
     'A tired man with a badge that says ASSISTANT flags you down. "You are the ten-coin customer," he says. "She sent me after you. There is a loyalty programme."',
     [opt('bear', 'Accept the bear', 'teddy', { part: 'teddy', card: 'bear', moment: [6, 'You were customer of the month at a lemonade stand.'] }, 'It is a small brown bear with a badge that says SAFETY OFFICER.', { if: t => !t.has('teddy') }),
-      opt('cash', 'Ask for the cash version', 'coin', { coins: 30, card: 'bear' }, 'He counts it out from the box. It is all very small money and slightly sticky.')], { chain: true }),
+      opt('cash', 'Ask for the cash version', 'coin', { coins: 30, card: 'bear' }, 'He counts it out from the box. It is all very small money and slightly sticky.')], { chain: true, bye: 'He writes "customer in a hurry" on a form. He looks worried about handing it in.' }),
   E('lostvan', 'Gus and Mo', 'Map upside down', 'camper', 'person_van', {},
     'A camper van with both doors open and a map the size of a bed sheet. "We are here," says Gus. "We are not," says Mo.',
     [opt('show', 'Turn the map round', 'map', { time: 0.2, coins: 14 }, 'A long silence. "That explains the sea," says Mo.'),
       opt('trade', 'Swap them your sense of direction', 'gift', { time: 0.4, part: 'map' }, 'You draw them one line on a napkin. They are so pleased with it that they give you the big map.', { if: t => !t.has('map') }),
-      opt('tea', 'Have tea and be lost together', 'cup', { time: 0.5, boost: 'Camper tea', health: 4 }, 'The tea is excellent. Nobody finds out where you are, but the wobbly mirror gets fixed.')]),
+      opt('tea', 'Have tea and be lost together', 'cup', { time: 0.5, boost: 'Camper tea', health: 4 }, 'The tea is excellent. Nobody finds out where you are, but the wobbly mirror gets fixed.')], { bye: '"They know the way!" says Mo. In the mirror the van starts to follow you. Then it does not.' }),
   E('mechanic', 'Zsofi, a mechanic', 'A van with everything', 'mechanic', 'person_van', { if: t => t.health < 72 },
     '"I heard you coming," says Zsofi, wiping her hands. "Since about ten minutes ago." Behind her the van is full of drawers.',
     [opt('fix', 'Let her fix it', 'tools', { coins: -14, health: 30 }, 'She taps one thing, turns another and frowns at a third until it behaves.'),
@@ -178,7 +179,7 @@ export const ENCOUNTERS = [
   E('friend_glove', 'Your friend with the van', 'You forgot this', 'van', 'person_van', {},
     'A van you know very well, flashing its lights. "You left your other glove," says your friend. "I was only four valleys away."',
     [opt('hug', 'Say thank you properly', 'friend', { friend: 'the friend with the glove', moment: [6, 'Someone drove four valleys to bring you a glove.'] }, '"Any time," your friend says, and looks at the bike. "I mean that as an offer, not a wish."'),
-      opt('fuel', 'Ask, since they are here, about petrol', 'fuel', { fuel: 35 }, '"I knew it," says your friend, already holding the can.')], { chain: true }),
+      opt('fuel', 'Ask, since they are here, about petrol', 'fuel', { fuel: 35 }, '"I knew it," says your friend, already holding the can.')], { chain: true, bye: 'A glove flies past, thrown rather well, and lands in your lap.' }),
 
   // ---- Water
   E('fisherman', 'Old Piet', 'Nothing biting', 'fisherman', 'person', { regions: ['coast', 'pines', 'meadow'] },
@@ -193,7 +194,7 @@ export const ENCOUNTERS = [
     'Kai sits on a van roof looking at a sea like a plate. "Tomorrow," Kai says. "I have said that for nine days. I could sell a board."',
     [opt('board', 'Take the board along', 'wave', { coins: -14, part: 'surfboard' }, 'You strap it on. You are now 40 cm wider and much more relaxed.', { if: t => !t.has('surfboard') }),
       opt('wax', 'Help wax the others', 'clock', { time: 0.6, coins: 20 }, 'Small circles, says Kai. It takes the time it takes. It takes about 35 minutes.'),
-      opt('sit', 'Sit and look at the sea', 'view', { time: 0.4, health: 5, boost: 'Sea air' }, 'Neither of you says anything. A wave comes. It is a very small one, and you both nod.')]),
+      opt('sit', 'Sit and look at the sea', 'view', { time: 0.4, health: 5, boost: 'Sea air' }, 'Neither of you says anything. A wave comes. It is a very small one, and you both nod.')], { bye: 'Kai waves without turning round, in case a wave comes.' }),
   E('lighthouse', 'Maren, a keeper', 'Red, white, red', 'painter', 'person', { regions: ['coast'], time: [7, 20.5] },
     'Maren is painting the lighthouse, and has run out. "White, red, white, red," she says. "And then a bit of me. Do you have ten minutes?"',
     [opt('paint', 'Do the low part', 'clock', { time: 0.6, coins: 24 }, 'You do the low part. It is a tall lighthouse, so there is a lot of low part.'),
@@ -205,7 +206,7 @@ export const ENCOUNTERS = [
     'A woman comes out of the trees with a basket. "Forty years I pick here," says Hedda. "I have only been wrong twice, and one of those was a very interesting Wednesday."',
     [opt('soup', 'Buy a cup of soup', 'soup', { coins: -4, boost: 'Mushroom soup' }, 'You check with your eyes whether it is Wednesday. It is delicious.'),
       opt('ask', 'Ask what the forest says', 'map', { tip: 1 }, '"The forest says nothing," says Hedda. "But I walked past the road this morning." And she tells you.'),
-      opt('help', 'Carry the basket to her door', 'bag', { time: 0.5, coins: 18 }, 'Her door is behind a tree you would have sworn was just a tree.')]),
+      opt('help', 'Carry the basket to her door', 'bag', { time: 0.5, coins: 18 }, 'Her door is behind a tree you would have sworn was just a tree.')], { bye: 'Hedda looks at your bike, your boots and the sky. "Rain by Thursday," she says, to nobody.' }),
   E('owls', 'Sanne, a ranger', 'Shh', 'ranger', 'person', { regions: ['pines', 'autumn', 'snow'], time: [20.5, 5.5] },
     'A ranger with no torch puts one finger to her lips and points at the trees. "Owl," Sanne whispers. "Or a very calm pigeon. Switch off and listen?"',
     [opt('listen', 'Switch off and listen', 'moon', { time: 0.4, photo: 'An owl, probably', card: 'owl', moment: [7, 'You switched off the engine and heard an owl.'] }, 'Dark, resin, a ticking engine. Then: hoo. Sanne writes "1" in her book and shakes your hand without a sound.'),
@@ -240,7 +241,7 @@ export const ENCOUNTERS = [
   E('apple_note', 'Somebody\'s sister', 'You overpaid', 'oldwoman', 'person_van', {},
     '"Sand-coloured motorbike," says a woman, checking a note. "My brother watched you put ten in the tin. He has not stopped talking about it. He never talks."',
     [opt('can', 'Accept a can of petrol', 'can', { can: 1, moment: [5, 'You overpaid for apples, and it came back.'] }, 'She also gives you apples. You have so many apples now.'),
-      opt('fix', 'Let her look at the bike', 'tools', { health: 22, moment: [5, 'You overpaid for apples, and it came back.'] }, 'She used to fix tractors. For twenty minutes she treats the Transalp as a small, polite tractor.')], { chain: true }),
+      opt('fix', 'Let her look at the bike', 'tools', { health: 22, moment: [5, 'You overpaid for apples, and it came back.'] }, 'She used to fix tractors. For twenty minutes she treats the Transalp as a small, polite tractor.')], { chain: true, bye: 'A small apple lands in your jacket pocket. She has a good arm, and she is not finished.' }),
 
   // ---- Canyon
   E('stones', 'Ravi', 'Eleven stones', 'hiker', 'person', { regions: ['canyon', 'coast', 'snow'] },
@@ -271,7 +272,7 @@ export const ENCOUNTERS = [
     'A lantern comes out of the fog, followed by Elin. "I have been following a light for an hour," she says. "It was yours, wasn\'t it. You have been riding in bends."',
     [opt('lead', 'Ride slowly in front of her', 'light', { fuel: -4, part: 'lantern' }, 'Walking pace, all the way to a door that was there all the time. "Take the lantern," says Elin. "I am going to stay in until summer."', { if: t => !t.has('lantern') }),
       opt('lead2', 'Ride slowly in front of her', 'light', { fuel: -4, coins: 24 }, 'Walking pace, all the way to a door that was there all the time. She pays you like a taxi, and tips.', { if: t => t.has('lantern') }),
-      opt('wait', 'Wait together until it thins', 'cup', { time: 0.8, weather: 'cloudy', boost: 'Shared tea' }, 'You sit on a wall. Slowly there is a tree, then a hill, then a whole valley. "Oh," says Elin. "I live there."')]),
+      opt('wait', 'Wait together until it thins', 'cup', { time: 0.8, weather: 'cloudy', boost: 'Shared tea' }, 'You sit on a wall. Slowly there is a tree, then a hill, then a whole valley. "Oh," says Elin. "I live there."')], { bye: 'Her lantern follows you for a while, then it is a small moon, then it is fog.' }),
   E('rainhut', 'Casper', 'Room for one more', 'cyclist', 'person', { weather: ['rain'] },
     'A bus shelter in the pouring rain, with a man eating soup in it. He moves up. "It stops in twenty minutes," says Casper. "I have been saying that since noon."',
     [opt('wait', 'Sit the rain out', 'clock', { time: 0.8, weather: 'cloudy', boost: 'Soup' }, 'You talk about nothing much. Then it is quiet on the roof. "Told you," says Casper.', { note: 'Takes about 50 minutes, and the rain stops' }),
@@ -319,7 +320,7 @@ export const ENCOUNTERS = [
   E('nextbike', 'Sunny, a rider', 'The next motorbike', 'rider', 'person_bike', {},
     '"Sand-coloured. Green stripes," says a rider you have never met. "They described you at the café. I was the next motorbike."',
     [opt('thanks', 'Say it was nothing', 'gift', { kit: 1, coins: 12, moment: [6, 'You were thanked by the next motorbike.'] }, '"It was a coffee on a wet Tuesday," says Sunny. "That is not nothing." There is a repair kit in it for you, and pie money.'),
-      opt('ride', 'Ask what is ahead', 'map', { tip: 1, coins: 12 }, 'Sunny came that way an hour ago, and has a rider\'s memory: every pothole, no village names.')], { chain: true }),
+      opt('ride', 'Ask what is ahead', 'map', { tip: 1, coins: 12 }, 'Sunny came that way an hour ago, and has a rider\'s memory: every pothole, no village names.')], { chain: true, bye: 'Sunny taps two fingers on the helmet. You do it back. That was it, and it was enough.' }),
   S('radio', 'Two mechanics', 'What is this song called?', 'mechanic', 'Two mechanics are arguing about a song', ['garage', 'fuel'],
     'The radio is playing something with a lot of saxophone. "It is the one from the film," says one. "It is not," says the other. They both look at you.',
     [opt('know', 'Say it with confidence', 'music', { health: 9 }, 'You name a song. It is wrong, but so confidently wrong that they both have to sit down. Then they adjust your brakes for nothing.'),
@@ -358,13 +359,13 @@ export function fits(e, trip, spec, hour, weather) {
 // Who stands along the two roads of a fork. Old acquaintances first (on both roads, so you do not miss them).
 export function placeMeets(trip, specs, rng, hourAt) {
   trip.later = trip.later.filter(l => (l.shown || 0) < 3);   // missed three times: they had places to be
-  const due = trip.later.filter(l => !l.stop && l.depth <= specs[0].depth).sort((a, b) => (a.shown || 0) - (b.shown || 0))[0];
+  const due = trip.later.filter(l => !l.stop && l.depth <= specs[0].depth && !trip.spec?.meets.includes(l.id)).sort((a, b) => (a.shown || 0) - (b.shown || 0))[0];
   if (due) due.shown = (due.shown || 0) + 1;
   const used = new Set(trip.met);
   for (const s of specs) {
     s.meets = [];
     if (due) s.meets.push(due.id);
-    const hour = hourAt(s), chance = due ? 0.12 : s.length > 2200 ? 0.8 : 0.66;
+    const hour = hourAt(s), chance = due ? 0.12 : s.length > 2200 ? 0.74 : 0.6;
     if (!rng.chance(chance)) continue;
     const table = {};
     for (const e of ENCOUNTERS) {
@@ -379,7 +380,7 @@ export function placeMeets(trip, specs, rng, hourAt) {
 export function stopEvent(trip, rng, kind) {       // one small thing at a stop, or null
   const due = trip.later.find(l => l.stop && l.depth <= trip.depth);
   if (due) return due.id;
-  if (!rng.chance(0.42)) return null;
+  if (!rng.chance(0.36)) return null;
   const list = ENCOUNTERS.filter(e => e.where === 'stop' && !e.chain && e.when.stops.includes(kind) && !trip.met.includes(e.id) && fits(e, trip, trip.spec, trip.time, trip.weather));
   return list.length ? rng.pick(list).id : null;
 }

@@ -68,6 +68,7 @@ export const POSTCARDS = [
   C('allregions', 'All six', 'Hills, woods, sea, leaves, rock and snow. One set of tyres.', 'odd'),
   C('rain5', 'Wet through', 'Five kilometres of rain. The bike is clean, at least.', 'odd'),
   C('falls5', 'Oof', 'Five falls, five times up. The gloves have seen things.', 'odd'),
+  C('sideways', 'Off the road', 'We followed a trail of coins into the grass. It was right.', 'odd'),
   C('air', 'Both wheels', 'For a second there was no road at all. It was very quiet.', 'odd'),
   C('rescue', 'A good friend', 'Drove all that way, and brought a cheese roll.', 'odd'),
   C('home', 'Home again', 'Turned round because we wanted to. The best reason.', 'odd'),
@@ -88,12 +89,13 @@ export const JACKETS = [
   { id: 'snow', name: 'Snow, briefly clean', hex: '#eceae2', needKm: 400 },
 ];
 
-export const newMeta = () => ({ v: 1, cards: {}, jacket: 'charcoal', pack: 'wallet', best: 0,       // best: longest trip in metres
+export const newMeta = () => ({ v: 1, cards: {}, jacket: 'charcoal', pack: 'wallet', best: 0, tips: {},       // best: longest trip in metres. tips: small explanations already given
   stats: { trips: 0, km: 0, longestKm: 0, longestDays: 0, people: 0, photos: 0, jobs: 0, parts: 0, rescues: 0 } });
 export function cleanMeta(m) {                      // old or broken saves become a good one
   const out = newMeta();
   if (!m || typeof m !== 'object') return out;
   for (const id in m.cards || {}) if (POSTCARD[id]) out.cards[id] = Math.max(1, +m.cards[id] || 1);
+  for (const id in m.tips || {}) if (m.tips[id]) out.tips[id] = 1;
   for (const k in out.stats) if (Number.isFinite(+m.stats?.[k])) out.stats[k] = Math.max(0, +m.stats[k]);
   out.best = out.stats.longestKm * 1000;
   if (PACKS.some(p => p.id === m.pack)) out.pack = m.pack;

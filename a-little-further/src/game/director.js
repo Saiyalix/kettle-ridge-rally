@@ -48,14 +48,17 @@ function troubles(region, road, weather, rng) {
   return n => { const out = []; while (out.length < n) { const id = rng.weighted(t); if (!id) break; out.push(id); delete t[id]; if (!Object.keys(t).length) break; } return out; };
 }
 
-export function firstRoad(seed) {
-  const key = mixSeed(seed, 101), rng = new Rng(key), region = rng.chance(0.6) ? 'meadow' : 'pines';
-  const stop = rng.weighted({ cafe: 3, garage: 1, market: 1.5, view: 1 }), length = 1200;
+// The first road. gentle: the very first trip ever starts in Green Hills on tarmac.
+// owe: what the first three stretches still have to show you (parcel, photo, jump = a ramp or a ford). There is always somebody by the first road.
+export function firstRoad(seed, gentle = false) {
+  const key = mixSeed(seed, 101), rng = new Rng(key), region = gentle ? 'meadow' : rng.weighted({ meadow: 3, pines: 3, coast: 2.5, autumn: 2.5 });
+  const road = !gentle && rng.chance(0.35) ? 'gravel' : 'tarmac', owe = gentle ? ['jump'] : [rng.weighted({ parcel: 1, photo: 1.4, jump: 1 })], has = k => (owe.includes(k) ? 0 : 1);
+  const stop = rng.weighted({ cafe: 3, garage: 1, market: 1.5, view: 1 }), length = gentle ? 1200 : rng.int(115, 140) * 10;
   return {
-    region, road: 'tarmac', length, twist: 0.25, hills: 0.25, weather: 'clear', trouble: [], amount: 0,
-    treats: { coin: 10, can: 0, tools: 0, parcel: 1, photo: 1, ramp: 0 }, meets: [],
-    stop, stopName: stopName(stop, region, rng), depth: 0,
-    key, tone: 0.1, age: 1, dry: 1, reserve: 100 - petrolFor(length, 'tarmac'), clock: later(DAY_START, length),
+    region, road, length, twist: gentle ? 0.25 : rng.range(0.25, 0.45), hills: gentle ? 0.25 : rng.range(0.2, 0.5), weather: gentle || rng.chance(0.75) ? 'clear' : 'cloudy', trouble: [], amount: 0,
+    treats: { coin: 10, can: 0, tools: 0, parcel: has('parcel'), photo: has('photo'), ramp: has('jump') }, meets: [],
+    stop, stopName: stopName(stop, region, rng), depth: 0, owe,
+    key, tone: road === 'gravel' ? 0.3 : 0.1, age: 1, dry: 1, reserve: 100 - petrolFor(length, road), clock: later(DAY_START, length),
   };
 }
 
@@ -79,6 +82,7 @@ export function makeForkSpecs(seed, from) {
 
 function pickRegions(from, rng) {
   const here = from.region, go = () => rng.weighted(NEXT[here]);
+  if (!from.depth) { const a = go(); return rng.chance(0.5) ? [here, a] : [a, here]; }   // the first fork: stay, or see something else
   if (from.age < 2) return rng.chance(0.2) ? [here, go()] : [here, here];
   const a = go();
   if (from.age === 2 && rng.chance(0.6)) return rng.chance(0.5) ? [here, a] : [a, here];
@@ -101,9 +105,9 @@ function makeRoad(from, o, rng) {
   const weather = rng.weighted(sky);
 
   // Length, petrol and cans: riding normally there is always enough left for the next station (rule 6).
-  let length = lerp(1200, 2700, clamp(depth / 13, 0, 1) ** 0.8) * rng.range(0.86, 1.16) * (rest ? 0.85 : 1);
+  let length = lerp(1450, 2750, clamp(depth / 13, 0, 1) ** 0.8) * rng.range(0.86, 1.16) * (rest ? 0.85 : 1);
   if (other && Math.abs(length / other.length - 1) < 0.12) length *= length > other.length ? 1.14 : 0.86;
-  length = clamp(length, 1100, 2800);
+  length = clamp(length, 1200, 2800);
   const have = from.stop === 'fuel' ? 100 : from.reserve;
   let cans = rng.chance((0.18 + 0.16 * tone) * (1 - 0.6 * D)) ? 1 : 0, reserve;
   if (o.petrol) { length = Math.min(length, (have - 6) / (FUEL_RATE * FUEL_SURFACE[road])); reserve = 100; } else {
@@ -118,7 +122,7 @@ function makeRoad(from, o, rng) {
   const amount = clamp((0.14 + 0.72 * D) * lerp(0.6, 1.15, tone) * (rest ? 0.5 : 1), 0, 1);
   const nTrouble = Math.min(rest ? 1 : 3, 1 + (rng.chance(D * 1.1) ? 1 : 0) + (rng.chance(D * tone) ? 1 : 0));
   const trouble = troubles(region, road, weather, rng)(nTrouble);
-  const twist = clamp(0.22 + 0.45 * tone + 0.2 * D + rng.range(-0.12, 0.12), 0.1, 1);
+  let twist = clamp(0.22 + 0.45 * tone + 0.2 * D + rng.range(-0.12, 0.12), 0.1, 1);
   const hills = clamp(HILLS[region] + 0.25 * tone + rng.range(-0.2, 0.2), 0, 1);
 
   // What the trouble pays.
@@ -131,6 +135,9 @@ function makeRoad(from, o, rng) {
     photo: rng.chance(0.25 + 0.4 * risk) ? 1 : 0,
     ramp: rng.chance(0.12 + 0.25 * tone) ? 1 : 0,
   };
+  // In the first three stretches you meet a bit of everything, whichever roads you pick.
+  const due = (from.owe || []).filter(k => k === 'jump' ? !treats.ramp && !trouble.includes('ford') : !treats[k]);
+  for (const k of due) if (k === 'jump') { treats.ramp = 1; twist = Math.min(twist, depth < 2 ? 0.3 : 0.1); if (depth === 2 && road !== 'tarmac' && region !== 'snow' && region !== 'coast') trouble.push('ford'); } else treats[k] = 1;
   let stop = 'fuel';
   if (!o.petrol) {
     const clock = later(from.clock, length), table = { ...STOPS };

@@ -2,14 +2,16 @@
 import { FRIEND_FILL } from './balance.js';
 import { hours } from './words.js';
 
+// last: true = nothing left to decide, and short enough to read while riding. leave: true on an option = the free way out.
+export const LAST_WORDS = 160;
 export class Scene {
   #acts; #trip; #next; #done = false;
   // options: [{ id, label, note, icon, cost, disabled, why, part, act: () => Scene | null }]
-  constructor(trip, { kind, id, title, sub = '', art = '', text = '', speaker = '', options }) {
+  constructor(trip, { kind, id, title, sub = '', art = '', text = '', speaker = '', options, last = false }) {
     this.#trip = trip;
     this.#acts = new Map(options.map(o => [o.id, o.act]));
-    Object.assign(this, { kind, id, title, sub, art, text, speaker, toasts: trip.outbox.splice(0) });
-    this.options = options.map(({ act, ...o }) => ({ note: '', icon: '', cost: 0, disabled: false, why: '', part: null, ...o }));
+    Object.assign(this, { kind, id, title, sub, art, text, speaker, toasts: trip.outbox.splice(0), last: last && text.length <= LAST_WORDS });
+    this.options = options.map(({ act, ...o }) => ({ note: '', icon: '', cost: 0, disabled: false, why: '', part: null, leave: false, ...o }));
   }
   choose(id) {                                      // a double tap gives the same answer, not a second helping
     if (this.#done) return this.#next;
@@ -21,7 +23,7 @@ export class Scene {
   }
 }
 
-export const GO = (label = 'Ride on') => ({ id: 'go', label, icon: 'go', act: () => null });
+export const GO = (label = 'Ride on') => ({ id: 'go', label, icon: 'go', leave: true, act: () => null });
 
 // Effect keys: coins fuel health time friend part parcel can kit boost photo card later job tip flag weather moment
 export function describe(trip, fx = {}) {
@@ -52,27 +54,26 @@ export function cannot(trip, fx = {}) {             // why this choice is not po
   return '';
 }
 
-// A person or small event. e: an entry from encounters.js. back: where to go afterwards (null = ride on).
-export function meetingScene(trip, e, back = () => null) {
+// A person or small event. e: an entry from encounters.js. back(said): at a stop, the stop's own scene with that text on top.
+export function meetingScene(trip, e, back = null) {
   const say = v => (typeof v === 'function' ? v(trip) : v);
-  const kind = 'meet', base = { kind, id: e.id, title: e.title, art: e.art, speaker: e.who };
+  const base = { kind: 'meet', id: e.id, title: e.title, art: e.art, speaker: e.who };
+  // How it ends: back at the stop, or a last few words on the way out.
+  const close = text => (back ? back(text) : text ? new Scene(trip, { ...base, text, last: true, options: [GO()] }) : null);
   const options = say(e.options).filter(o => !o.if || o.if(trip)).map(o => {
     const fx = say(o.fx) || {}, why = cannot(trip, fx);
     return {
-      id: o.id, label: say(o.label), icon: o.icon || 'talk', cost: fx.coins < 0 ? -fx.coins : 0, note: why || say(o.note) || describe(trip, fx), disabled: !!why, why,
+      id: o.id, label: say(o.label), icon: o.icon || 'talk', cost: fx.coins < 0 ? -fx.coins : 0, note: why || say(o.note) || describe(trip, fx), disabled: !!why, why, leave: o.id === 'bye',
       act: () => {
-        let after = o.after, extra = null;
-        trip.apply(fx, e);
-        if (o.roll) { extra = trip.rng.pick(o.roll); after = extra.after; trip.apply(extra.fx || {}, e); }
-        const heard = fx.tip ? ` ${trip.gossip()}` : '';
-        const pick = fx.part === 'pick' || extra?.fx?.part === 'pick';
-        const done = () => (pick ? trip.partScene({ title: 'Pick one', text: `${e.who} waits while you choose.`, back }) : back());
-        return new Scene(trip, { ...base, text: say(after) + heard, options: [{ ...GO(pick ? 'Have a look' : trip.atStop ? 'Back' : 'Ride on'), icon: pick ? 'gift' : 'go', act: done }] });
+        const more = o.roll ? trip.rng.pick(o.roll) : null; trip.apply(fx);
+        if (more?.fx) trip.apply(more.fx);
+        const text = say(more ? more.after : o.after) + (fx.tip ? ` ${trip.gossip()}` : '');
+        return fx.part === 'pick' ? trip.partScene({ title: e.title, text, back: () => back?.() ?? null }) : close(text);
       },
     };
   });
   // There is always a way to say no that costs nothing.
-  if (!say(e.options).some(o => { const fx = say(o.fx) || {}; return (!o.if || o.if(trip)) && !cannot(trip, fx) && !(fx.coins < 0 || fx.fuel < 0 || fx.health < 0 || fx.job); })) options.push({ id: 'no', label: 'Another time', icon: 'wave', note: 'Costs nothing', act: back });
+  if (!options.some(o => o.leave)) options.push({ id: 'bye', label: back ? 'Leave it for now' : 'Wave and ride on', icon: 'wave', note: 'Costs nothing', leave: true, act: () => close(back ? '' : e.bye || '') });
   return new Scene(trip, { ...base, sub: e.sub || '', text: say(e.text), options });
 }
 
@@ -82,7 +83,7 @@ export function troubleScene(trip) {
   if (trip.over || (!dry && !broke)) return null;
   const kind = broke ? 'bike' : 'fuel', options = [], next = text => {
     const more = trip.fuel <= 0 || trip.health <= 0;
-    return new Scene(trip, { kind: 'trouble', id: 'fixed', title: more ? 'One thing at a time' : 'Off we go', art: 'van', text,
+    return new Scene(trip, { kind: 'trouble', id: 'fixed', title: more ? 'One thing at a time' : 'Off we go', art: 'van', text, last: !more,
       options: [{ ...GO(more ? 'Next' : 'Ride on'), act: () => troubleScene(trip) }] });
   };
   if (kind === 'fuel' && trip.items.can) options.push({ id: 'can', label: 'Pour in the spare can', icon: 'can', note: `+${trip.canSize}% petrol. You carry ${trip.items.can}.`,

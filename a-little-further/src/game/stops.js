@@ -71,7 +71,7 @@ function hub(trip, text) {
   if (trip.parcels) jump('parcel', trip.parcels > 1 ? `Open a parcel (${trip.parcels})` : 'Open your parcel', 'parcel', 'Choose a part, free', () => trip.openParcel(back()));
   if (s.event && !trip.met.includes(s.event)) {
     const e = ENCOUNTER[s.event];
-    jump('event', e.door, 'talk', 'Have a look', () => { const id = s.event; s.event = null; trip.meeting(id); return meetingScene(trip, e, back()); });
+    jump('event', e.door, 'talk', 'Have a look', () => { const id = s.event; s.event = null; trip.meeting(id); return meetingScene(trip, e, said => hub(trip, said || s.hello)); });
   }
   ({ fuel, garage, cafe, market, camp, view })[s.kind]();
   if (s.job && !did.job) {
@@ -163,7 +163,7 @@ function shop(trip, title, text, factor) {
     if (trip.items.can < trip.canRoom) thing('buy_can', 'A spare can of petrol', 'can', `+${Math.round(SPARE_CAN * trip.canMul)}% when you need it`, canPrice(trip), { can: 1 });
     if (trip.items.kit < 3) thing('buy_kit', 'A repair kit', 'tools', `Mends ${KIT}% anywhere, even here`, Math.round(KIT * repairPrice(trip.depth) * 1.1), { kit: 1 });
   }
-  options.push({ id: 'back', label: 'Back', icon: 'back', act: () => hub(trip, s.hello) });
+  options.push({ id: 'back', label: 'Back', icon: 'back', leave: true, act: () => hub(trip, s.hello) });
   return new Scene(trip, { kind: 'shop', id: 'shop', title, sub: `You have ${trip.coins} coins`, art: s.kind, text, options });
 }
 export const plain = p => ({ id: p.id, name: p.name, text: p.text, icon: p.icon, rarity: p.rarity, seen: !!p.gear });
