@@ -11,7 +11,9 @@
 //
 // events[] fills up as things happen. Whoever reads them empties the list: `bike.events.length = 0`.
 //   v in m/s: land = how hard you touch down (7.5+ is a hard one, `air` = seconds flown); knock, crash = speed into the thing (`solid`);
-//   bump = riding speed over a pothole or branch (`thing`); splash = riding speed (`surface`); up = back on the wheels after a fall.
+//   bump = riding speed over a pothole or branch (`thing`); splash = riding speed (`surface`); up = back on the wheels after a fall;
+//   brush = through or along a line of something: `what` = 'fence' (it breaks, v = speed through it), 'hedge' (v = riding speed) or
+//   'wall' (you scrape along it, v = speed into it; harder than 4 m/s it is a knock instead, or a crash). `piece` = the scatter item.
 // Fields beyond the contract: course (direction of travel), turn (rad/s, + right), slide (radians, + = tail out to the right),
 //   forkF, forkR (0 = normal height, 1 = fully squashed, about -0.9 = hanging), accel, depth (water, m), wobble, at (last route.locate).
 
@@ -39,6 +41,8 @@ export const TUNE = {
   // body
   wheelbase: 1.505, wheelF: 0.335, wheelR: 0.32, bodyR: 0.36, reach: 0.72,
   crashSpeed: 46 * KMH, downTime: 2.0,
+  // fences, hedges, walls: half their thickness (m); a fence takes a little speed and only throws you off above fenceFall
+  fence: 0.06, hedge: 0.55, wall: 0.28, fenceKeep: 0.86, fenceFall: 62 * KMH,
 };
 const T = TUNE, HALF = T.wheelbase / 2;
 const GEAR_TOP = [44, 72, 98, 124, 152].map(k => k * KMH);
@@ -59,7 +63,7 @@ export class Bike {
   constructor() {
     this.events = [];
     this.at = { leg: null, s: 0, d: 0, dist: 0, halfWidth: 3, onRoad: false, heading: 0, k: 0, surface: 'tarmac' };
-    this.solids = []; this.bumps = [];
+    this.solids = []; this.bumps = []; this.lines = [];
     this._loc = { ...this.at }; this._spot = { x: 0, z: 0, heading: 0 }; this._good = new Float64Array(8);
     this._zero(0, 0, 0);
   }
@@ -76,6 +80,7 @@ export class Bike {
     this._bF = this._bR = this._vF = this._vR = 0; this._gF = this._gR = this._wF = this._wR = 0; this._slope = 0; this._climb = 0;
     this._swing = this._swingV = 0; this._wobT = 0; this._wobA = 0; this._wasWet = false; this._jumpHeld = false;
     this._touch = null; this._touchT = 0; this._slip = 0; this._stuck = 0; this._squeeze = 0; this._squeezing = false; this._ax = this._az = 1e9; this._grace = 0; this._knockT = 0;
+    this._brushT = 0; this._brushOf = ''; this._press = 0;
     this._fallDir = 1; this._slideX = this._slideZ = 0; this._standing = false; this._level = null; this._lift = 0;
     this._lastBump = null; this._bumpT = 0; this._sx = 1e9; this._sz = 1e9;
     this._lat = G * Math.tan(38 * DEG); this._drag = 0; this._vt = 37.5; this._brk = 9; this._loose = 0; this._spinny = 0;
@@ -86,7 +91,7 @@ export class Bike {
     const p = pose || {};
     this._zero(num(p.x, 0), num(p.z, 0), wrapAngle(num(p.heading, 0)));
     this.speed = num(p.speed, 0);
-    this.events.length = 0; this.solids.length = 0; this.bumps.length = 0;
+    this.events.length = 0; this.solids.length = 0; this.bumps.length = 0; this.lines.length = 0;
     this._setGood();
     if (!route) return this;
     this._lookAround(route);
@@ -123,6 +128,7 @@ export class Bike {
       const got = route.solidsNear.length >= 4 ? route.solidsNear(this.x, this.z, 7, this.solids) : route.solidsNear(this.x, this.z, this.solids);
       if (Array.isArray(got) && got !== this.solids) for (let i = 0; i < got.length; i++) this.solids.push(got[i]);
     }
+    if (route.linesNear) route.linesNear(this.x, this.z, this.lines);
     const list = this.at.leg && this.at.leg.things;
     this.bumps.length = 0;
     if (list) for (let i = 0; i < list.length; i++) {
@@ -289,7 +295,9 @@ export class Bike {
   _solids(dt, gas, brk, route) {
     if (this._grace > 0) this._grace -= dt;
     if (this._knockT > 0) this._knockT -= dt;
-    let touching = false, near = false;
+    if (this._brushT > 0) this._brushT -= dt;
+    if (this.lines.length) { this._brushes(dt, gas, route); if (this.down > 0) return; }
+    let touching = false, near = false; this._nearWall = false;
     const shrink = 1 - this._squeeze;
     for (let pass = 0; pass < 3; pass++) {
       let hit = false;
@@ -314,8 +322,10 @@ export class Bike {
           if (this.down > 0) return;
         }
       }
+      if (this.lines.length && this._walls(shrink, gas, dt)) { touching = hit = true; if (this.down > 0) return; }
       if (!hit) break;
     }
+    if (this._nearWall) near = true;
     if (touching) { this._touchT = 0; } else { this._touchT += dt; if (this._touchT > 0.4) { this._touch = null; this._slip = 0; } }
     // Tangled up: four seconds of trying near solid things without getting 4 m anywhere, and the branches give way.
     const ex = this.x - this._ax, ez = this.z - this._az;
@@ -324,6 +334,71 @@ export class Bike {
     if (this._stuck > 4) this._squeezing = true;
     else if (!near) this._squeezing = false;
     this._squeeze = clamp(this._squeeze + (this._squeezing ? dt : -3 * dt), 0, 1);
+  }
+
+  // ---- fences give way, hedges drag. Lines of 4 m pieces { x, z, sin, cos, half }; you only touch what stands lower than you fly.
+  _brushes(dt, gas, route) {
+    const sh = Math.sin(this.heading), ch = Math.cos(this.heading), up = this.grounded ? 0 : this.y - (this._gF + this._gR) / 2;
+    let hedge = null, press = false;
+    for (let i = 0; i < this.lines.length; i++) {
+      const o = this.lines[i];
+      if (o.kind === 'wall' || o.broken || up > SOLID_KINDS[o.kind].height) continue;
+      const bx = this.x - o.x, bz = this.z - o.z, al = bx * o.sin + bz * o.cos, ac = bz * o.sin - bx * o.cos;
+      const hal = (sh * o.sin + ch * o.cos) * T.reach, hac = (ch * o.sin - sh * o.cos) * T.reach;      // nose = + , tail = -
+      if (o.kind === 'hedge') {
+        for (let e = -1; e <= 1; e++) if (Math.abs(ac + hac * e) < T.hedge + 0.15 && Math.abs(al + hal * e) < o.half) { hedge = o; break; }
+        continue;
+      }
+      let e = 9, d = 9;                                                       // the end of the bike that touches the fence most
+      for (let q = -1; q <= 1; q++) { const a = Math.abs(ac + hac * q); if (Math.abs(al + hal * q) < o.half + 0.1 && a < d) { d = a; e = q; } }
+      const R = T.fence + T.bodyR; if (d >= R) continue;
+      const vx = Math.sin(this.course) * this.speed, vz = Math.cos(this.course) * this.speed, side = ac + hac * e >= 0 ? 1 : -1;
+      const nx = -o.cos * side, nz = o.sin * side, into = -(vx * nx + vz * nz);          // n points from the fence to us
+      if (into > 1.2 || this._press > 0.5) {
+        route.breakPiece(o, vx, vz); this._press = 0;
+        if (into > T.fenceFall && this._grace <= 0) { this._brush('fence', into, o, true); this._crash(o, into, nx, nz, vx, vz); return; }
+        const keep = 1 - (1 - T.fenceKeep) * clamp(into / 5, 0.3, 1);
+        this.speed *= keep; this._brush('fence', into, o, true); this._shake(clamp(into / 14, 0.15, 1) * 0.1);
+      } else {                                                                // only leaning on it: along it, until you push
+        this.x += nx * (R - d); this.z += nz * (R - d);
+        if (gas > 0.1 && into > -0.05) { this._press += dt; press = true; }
+        if (into > 0 && Math.abs(this.speed) > 0.3) { const s = Math.sign(this.speed); this.course = Math.atan2((vx + nx * into) * s, (vz + nz * into) * s); this.speed = Math.hypot(vx + nx * into, vz + nz * into) * s; }
+      }
+    }
+    if (!press) this._press = 0;
+    if (hedge) {                                                              // it holds you back, down to a walk, never to a stop
+      const v = Math.abs(this.speed); if (v > 2.6) this.speed -= Math.sign(this.speed) * Math.min(v - 2.6, (7 + 0.9 * v) * dt);
+      if (v > 1) { this._brush('hedge', v, hedge); this._shake(clamp(v / 20, 0.1, 1) * 0.035); }
+    }
+  }
+
+  // One event per touch; `always` for every piece of fence that breaks.
+  _brush(what, v, piece, always) {
+    if (this._brushOf !== what || this._brushT <= 0 || always) this._emit('brush', v, what, 'what').piece = piece;
+    this._brushOf = what; this._brushT = 0.4;
+  }
+
+  // ---- stone walls: solid, but you slide along them
+  _walls(shrink, gas, dt) {
+    let any = false; const up = this.grounded ? 0 : this.y - (this._gF + this._gR) / 2, rr = T.wall + T.bodyR, R = rr * shrink;
+    for (let i = 0; i < this.lines.length; i++) {
+      const o = this.lines[i]; if (o.kind !== 'wall' || up > SOLID_KINDS.wall.height) continue;
+      for (let e = 1; e >= -1; e--) {
+        const px = this.x + Math.sin(this.heading) * T.reach * e, pz = this.z + Math.cos(this.heading) * T.reach * e;
+        const al = clamp((px - o.x) * o.sin + (pz - o.z) * o.cos, -o.half, o.half), cx = o.x + o.sin * al, cz = o.z + o.cos * al;
+        let nx = px - cx, nz = pz - cz; const d2 = nx * nx + nz * nz;
+        if (d2 < rr * rr) this._nearWall = true;
+        if (d2 >= R * R) continue;
+        const d = Math.sqrt(d2);
+        if (d < 1e-3) { const s = Math.sin(this.course) * -o.cos + Math.cos(this.course) * o.sin > 0 ? -1 : 1; nx = -o.cos * s; nz = o.sin * s; } else { nx /= d; nz /= d; }
+        this.x += nx * (R - d); this.z += nz * (R - d); any = true;
+        const into = -(Math.sin(this.course) * nx + Math.cos(this.course) * nz) * this.speed;
+        if (into > 0.15 && into < 4) { this._brush('wall', into, o); this._knockT = 0.36; }             // a scrape, not a knock
+        this._meet(o, SOLID_KINDS.wall, nx, nz, cx, cz, gas, dt);
+        if (this.down > 0) return true;
+      }
+    }
+    return any;
   }
 
   _meet(o, K, nx, nz, ox, oz, gas, dt) {
@@ -390,6 +465,13 @@ export class Bike {
         const inw = -(this._slideX * ex + this._slideZ * ez) / d;
         if (inw > 0) { this._slideX += ex / d * inw; this._slideZ += ez / d * inw; }
       }
+      for (let i = 0; i < this.lines.length; i++) {
+        const o = this.lines[i]; if (o.kind !== 'wall') continue;
+        const al = clamp((this.x - o.x) * o.sin + (this.z - o.z) * o.cos, -o.half, o.half), ex = this.x - o.x - o.sin * al, ez = this.z - o.z - o.cos * al, d = Math.hypot(ex, ez);
+        if (d >= 0.7 || d < 1e-3) continue;
+        const p = Math.min(0.7 - d, 6 * dt), inw = -(this._slideX * ex + this._slideZ * ez) / d; this.x += ex / d * p; this.z += ez / d * p;
+        if (inw > 0) { this._slideX += ex / d * inw; this._slideZ += ez / d * inw; }
+      }
       const W = 8.5;                             // tips over, soft at the end
       this.leanV += (W * W * (this._fallDir * 1.32 - this.lean) - 1.7 * W * this.leanV) * dt;
       this.lean += this.leanV * dt;
@@ -426,6 +508,7 @@ export class Bike {
         const a = i / n * Math.PI * 2 + ring * 0.3, x = this.x + Math.sin(a) * ring, z = this.z + Math.cos(a) * ring;
         let gap = 9;
         for (let j = 0; j < this.solids.length; j++) { const o = this.solids[j]; gap = Math.min(gap, Math.hypot(x - o.x, z - o.z) - num(o.r, 0.3)); }
+        for (let j = 0; j < this.lines.length; j++) { const o = this.lines[j]; if (o.broken) continue; const al = clamp((x - o.x) * o.sin + (z - o.z) * o.cos, -o.half, o.half); gap = Math.min(gap, Math.hypot(x - o.x - o.sin * al, z - o.z - o.cos * al) - T[o.kind]); }
         const q = Object.assign(L, route.locate(x, z, L)), off = Math.max(0, Math.abs(q.d) - q.halfWidth + 0.8);
         const cost = ring * 0.6 + Math.min(off, 12) * 0.5 + Math.max(0, 1.6 - gap) * 14 + (gap < 1.15 ? 60 : 0);
         if (cost < best) { best = cost; S.x = x; S.z = z; }

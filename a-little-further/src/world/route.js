@@ -9,20 +9,36 @@
 //   For a step or two a leg can be in route.legs before it is announced (leg.waiting is true then); its road is ignored until then.
 //   route.near = the last update's locate(). route.thingsNear(x, z, r, out) = things within r metres.
 //   updateThings also returns { type:'scare', thing } when a sheep or cow starts to run.
+//
+// FENCES, HEDGES, WALLS (scatter items of kind fence, hedge, wall: 4 m pieces, centred on x, z, along rot):
+//   route.linesNear(x, z, out) -> the pieces within about 7 m that still stand. For the bike; solidsNear keeps to round things.
+//   route.breakPiece(piece, vx = 0, vz = 0) -> true if it breaks now, false if it was broken already. The bike calls it for a fence.
+//       vx, vz = where the bike was going. It sets piece.broken = true and piece.fall = 1 (tips over to the right of its rot) or -1 (left).
+//   route.brokenCount    goes up by one every time: compare it with the number you saw last to know there is work.
+//   route.brokenPieces   the broken pieces themselves, newest last: scatter items { kind, x, y, z, rot, pitch, scale, tint, broken, fall, key }
+//       plus cx, cz (their 64 m chunk). The oldest go once they are far behind. scatter(cx, cz) keeps broken pieces in its list with broken = true,
+//       also when a chunk is made again: draw them lying down (about 80 degrees over, towards `fall`) or leave them out.
+//
+// DETOURS: leg.detour = null or { s, side, x, z, prize, look, pts:[{x, y, z}] }: a flat trail off the road at s, its end (x, z), what lies there and the
+//   kind of landmark behind it. Its coins and prize have data.detour = true, the first coin data.first = true. Extra to what spec.treats asks for.
+// ROAD CLOSED: where the road behind you has been taken away, barriers and cones stand across it (group 'closed', data.closed = true).
+// leg.features = [{ type:'esses'|'view'|'avenue'|'hairpins'|'causeway', s0, s1 }]: the special bits of a leg.
+//   route.wayBack(x, z, out) -> { x, z, dist, heading, s, d, leg }: the nearest point of the road you were on; heading = which way the road goes there.
 
 import { Rng, mixSeed, clamp } from '../core/math.js';
 import { REGION_IDS } from './regions.js';
 import { Leg, makeLine, makeHeights, makeStop, makeSign } from './leg.js';
-import { placeThings, updateThings, inPatch } from './things.js';
+import { placeThings, updateThings, inPatch, sortThings, closeRoad } from './things.js';
+import { placeDetour } from './detours.js';
 import { Ground, chunkKey, weightsAt, lakeRim, CHUNK, CELL, SHOULDER } from './terrain.js';
 import { scatterChunk, placeRoadside, placeLake, settleStreams } from './scatter.js';
 
-const RUN_UP = 120, MAKE_AHEAD = 850, LOSE_OTHER = 330, KEEP_BEHIND = 520, GHOST_KEEP = 760, FORGET = 1500;
+const RUN_UP = 120, MAKE_AHEAD = 850, LOSE_OTHER = 330, KEEP_BEHIND = 1000, GHOST_KEEP = 760, FORGET = 1700, LINES = { fence: 1, hedge: 1, wall: 1 };
 
 export class Route {
   constructor({ seed = 1, firstSpec, makeFork }) {
     this.seed = seed >>> 0; this.makeFork = makeFork; this.nextId = 1; this.legs = []; this.ghosts = []; this.waters = [];
-    this.ground = new Ground(mixSeed(this.seed, 9)); this.pending = null; this.queue = []; this.ticks = 0; this.solidPool = [];
+    this.ground = new Ground(mixSeed(this.seed, 9)); this.pending = null; this.queue = []; this.ticks = 0; this.brokenPieces = []; this.brokenCount = 0;
     this.near = { leg: null, s: 0, d: 0, dist: 0, halfWidth: 3, onRoad: true, heading: 0, k: 0, surface: 'tarmac' };
     this._loc = { ...this.near }; this._n = { x: 0, y: 1, z: 0 };
     const rng = new Rng(mixSeed(this.seed, 5)), heading = rng.range(-0.12, 0.12);
@@ -47,7 +63,7 @@ export class Route {
     if (parent) { const n = parent.n - 1; pose = { x: parent.x[n], z: parent.z[n], heading: parent.h[n] }; y0 = parent.y[n]; }
     else y0 = { coast: 9, snow: 80 }[spec.region] ?? 32;
     const others = this.legs.concat(this.ghosts);
-    makeLine(leg, seed, pose, others, sibling, this.waters.filter(w => w.type === 'lake'));
+    makeLine(leg, seed, pose, others, sibling, this.waters.filter(w => w.type === 'lake').concat(others.filter(l => l.detour).map(l => ({ x: l.detour.x, z: l.detour.z, r: 28 }))));
     makeHeights(leg, seed, y0);
     makeStop(leg, seed);
     placeThings(leg, seed);
@@ -56,6 +72,7 @@ export class Route {
     this.ground.addLeg(leg);
     settleStreams(leg, this.ground);
     for (const w of leg.waters) this.waters.push(w);
+    placeDetour(leg, this.ground, seed, others); if (leg.detour) sortThings(leg);
     placeRoadside(leg, this.ground, seed);
     this.legs.push(leg);
     return leg;
@@ -98,8 +115,9 @@ export class Route {
     // the road not taken, once we are well down the other
     if (near.leg === leg && !this.pending) {
       if (s > LOSE_OTHER && leg.prev && leg.prev.next) { const o = leg.prev.next.find(l => l !== leg); if (o && this.legs.includes(o)) this.remove(o, GHOST_KEEP); }
-      if (s > KEEP_BEHIND && leg.prev && this.legs.includes(leg.prev)) this.remove(leg.prev, Infinity);
+      for (let old = leg.prev, back = s; old; back += old.length, old = old.prev) if (back > KEEP_BEHIND && this.legs.includes(old)) { this.remove(old, Infinity); break; }
     }
+    if (this.ticks % 30 === 1) for (const l of this.legs) if (!l.closed && !l.waiting && !l.prev && (l !== leg || s > 60)) closeRoad(l, (a, b) => this.height(a, b));
     if (this.ticks % 240 === 0) this.tidy(x, z);
     if (!this.queue.length) return NONE;
     return [this.queue.shift()];
@@ -107,6 +125,7 @@ export class Route {
   tidy(x, z) {
     for (let i = this.ghosts.length - 1; i >= 0; i--) { const g = this.ghosts[i], b = g.bb; if (Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)) > FORGET) { this.ground.dropLeg(g); this.ghosts.splice(i, 1); this.waters = this.waters.filter(w => w.leg !== g); } }
     this.ground.forget(x, z, 1100);
+    while (this.brokenPieces.length && (this.brokenPieces.length > 300 || Math.hypot(this.brokenPieces[0].x - x, this.brokenPieces[0].z - z) > FORGET)) this.ground.broken.delete(this.brokenPieces.shift().key);
   }
 
   // ---------------------------------------------------------------- questions
@@ -139,6 +158,21 @@ export class Route {
     out.leg = L; out.s = (i + t) * L.step; out.d = d; out.dist = dist; out.halfWidth = L.w[i] + (L.w[i + 1] - L.w[i]) * t;
     out.onRoad = dist <= out.halfWidth; out.heading = L.h[i] + (L.h[i + 1] - L.h[i]) * t; out.k = L.k[i] + (L.k[i + 1] - L.k[i]) * t; out.surface = L.surfaceAt(out.s);
     return out;
+  }
+  wayBack(x, z, out = {}) {
+    let best = Infinity, L = this.current, bi = 0;
+    for (const leg of this.legs) {
+      if (leg.waiting || (leg !== this.current && leg !== this.current.prev && leg.prev !== this.current)) continue;
+      const m = leg === this.current ? 1 : 1.1, f = leg.field;       // the one you were on, unless another is clearly nearer
+      for (let j = 0; j < f.n; j++) { const dx = f.x[j] - x, dz = f.z[j] - z, q = (dx * dx + dz * dz) * m; if (q < best) { best = q; L = leg; bi = j; } }
+    }
+    let bs = 0, bd = Infinity;
+    for (let q = Math.max(0, bi * 4 - 6), e = Math.min(L.n - 1, bi * 4 + 6); q < e; q++) {
+      const ex = L.x[q + 1] - L.x[q], ez = L.z[q + 1] - L.z[q], t = clamp(((x - L.x[q]) * ex + (z - L.z[q]) * ez) / (ex * ex + ez * ez), 0, 1), dx = x - L.x[q] - ex * t, dz = z - L.z[q] - ez * t, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; bs = q + t; out.x = L.x[q] + ex * t; out.z = L.z[q] + ez * t; }
+    }
+    const i = Math.min(L.n - 2, bs | 0); out.leg = L; out.s = bs * L.step; out.dist = Math.sqrt(bd); out.heading = L.h[i] + (L.h[i + 1] - L.h[i]) * (bs - i);
+    out.d = (z - out.z) * Math.sin(out.heading) - (x - out.x) * Math.cos(out.heading); return out;
   }
   height(x, z) { const G = this.ground; return G.over(x, z, G.grid(x, z)); }
   normal(x, z, out = this._n) {
@@ -197,6 +231,20 @@ export class Route {
       const st = leg.stop, dx = st.x - x, dz = st.z - z; if (dx * dx + dz * dz < 300) for (const s of st.solids) out.push(s);
     }
     return out;
+  }
+  linesNear(x, z, out = []) {
+    out.length = 0;
+    const a0 = Math.floor((x - 10) / CHUNK), a1 = Math.floor((x + 10) / CHUNK), b0 = Math.floor((z - 10) / CHUNK), b1 = Math.floor((z + 10) / CHUNK);
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+      const c = this.ground.chunk(a, b); if (!c.lines) c.lines = this.scatter(a, b).filter(i => LINES[i.kind] && i.half);
+      for (const p of c.lines) { if (p.broken) continue; const dx = p.x - x, dz = p.z - z; if (dx * dx + dz * dz < 85) out.push(p); }
+    }
+    return out;
+  }
+  breakPiece(piece, vx = 0, vz = 0) {
+    if (!piece || piece.broken || !piece.key) return false;
+    piece.broken = true; piece.fall = vz * piece.sin - vx * piece.cos >= 0 ? 1 : -1; piece.cx = Math.floor(piece.x / CHUNK); piece.cz = Math.floor(piece.z / CHUNK);
+    this.ground.broken.set(piece.key, piece.fall); this.brokenPieces.push(piece); this.brokenCount++; return true;
   }
   thingsNear(x, z, r, out = []) {
     out.length = 0;

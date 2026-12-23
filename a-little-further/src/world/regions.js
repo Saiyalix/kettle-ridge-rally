@@ -82,8 +82,12 @@ export const SIZES = {
   hedge: { h: 1.3, r: 0, w: 4 }, fence: { h: 1.1, r: 0, w: 4 }, wall: { h: 0.8, r: 0, w: 4 },
   pole: { h: 7, r: 0.16, w: 0.3 }, snowpole: { h: 2, r: 0, w: 0.1 }, post: { h: 0.9, r: 0, w: 0.12 },
   hay: { h: 1.3, r: 0.8, w: 1.5 }, house: { h: 6.5, r: 4.6, w: 9 }, barn: { h: 7.5, r: 6, w: 13 },
-  hut: { h: 3, r: 1.9, w: 3.2 }, lighthouse: { h: 19, r: 2.6, w: 5 },
+  hut: { h: 3, r: 1.9, w: 3.2 }, windmill: { h: 9, r: 2.6, w: 9 }, church: { h: 11, r: 4.4, w: 8 }, boat: { h: 1.1, r: 1.1, w: 2 }, scots: { h: 10, r: 0.35, w: 5 }, stump: { h: 0.5, r: 0, w: 0.8 },
+  lighthouse: { h: 19, r: 2.6, w: 5 },
 };
+
+// Trees of an avenue, by region.
+export const AVENUE = { meadow: 'birch', pines: 'pine', coast: 'birch', autumn: 'maple', canyon: 'cactus', snow: 'pineSnow' };
 
 // Stops: size of the building (w along the road, d deep) for solids and drawing. No size = nothing solid.
 export const STOPS = {

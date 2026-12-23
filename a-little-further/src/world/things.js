@@ -49,18 +49,41 @@ export function inPatch(t, x, z) {
 const RADIUS = { rock: 0.42, branch: 0.6, log: 0.32, pothole: 0.5, mud: 2, puddle: 1.5, ice: 2, sand: 2, ford: 5, sheep: 0.45, cow: 0.75, cone: 0.2, barrier: 0.9, tractor: 1.1,
   camper: 1.1, coin: 1.5, can: 1.6, tools: 1.6, parcel: 1.6, photo: 4.5, meet: 0.4, ramp: 3 };
 
+// One thing at p { s, d, x, y, z, heading }, added to its leg.
+export function makeThing(leg, kind, group, p, o = {}) {
+  const t = {
+    id: `${leg.id}:${leg.things.length}`, kind, group, leg, s: p.s, d: p.d, x: p.x, y: p.y, z: p.z, heading: p.heading, r: o.r ?? RADIUS[kind] ?? 1, scale: o.scale ?? 1,
+    solid: !!o.solid, gone: false, v: 0, lift: o.lift || 0, solids: null, data: o.data || {},
+  };
+  const sn = t.data.sin = Math.sin(t.heading), cs = t.data.cos = Math.cos(t.heading);
+  if (t.solid) t.solids = o.circles ? o.circles.map(([al, ac, r]) => ({ x: t.x + sn * al - cs * ac, z: t.z + cs * al + sn * ac, r, kind, ref: t, al, ac })) : [{ x: t.x, z: t.z, r: t.r, kind, ref: t, al: 0, ac: 0 }];
+  leg.things.push(t); return t;
+}
+// In order along the road, and the short lists everyone uses.
+export function sortThings(leg) {
+  leg.things.sort((a, b) => a.s - b.s);
+  leg.solidThings = leg.things.filter(t => t.solid); leg.movers = leg.things.filter(t => t.group === 'mover'); leg.treats = leg.things.filter(t => t.group === 'treat');
+}
+// The road behind has been taken away: barriers and cones across it, a few metres before it ends. You can always go round over the grass.
+export function closeRoad(leg, height) {
+  leg.closed = true; const w = leg.w[3], len = w - 0.25, circles = []; for (let q = -len / 2 + 0.35; q <= len / 2 - 0.34; q += 0.6) circles.push([0, q, 0.36]);
+  const put = (kind, s, d, o) => { const p = leg.at(s, d); p.s = s; p.d = d; const t = makeThing(leg, kind, 'closed', p, o); t.y = height(t.x, t.z); };
+  for (const side of [-1, 1]) put('barrier', 15, side * w / 2, { solid: true, circles: circles.map(c => c.slice()), data: { len, closed: true } });
+  for (let i = -2; i <= 2; i++) put('cone', 24 - Math.abs(i) * 1.6, i * w * 0.42, { r: 0.2, data: { closed: true } });
+  sortThings(leg);
+}
+
 // Everything of one leg. Called before the ground is shaped: a ford lowers the road a little.
 export function placeThings(leg, seed) {
   const spec = leg.spec, rng = new Rng(mixSeed(seed, 404)), out = leg.things;
-  let nr = 0;
   const S0 = (leg.runUp || 0) + (leg.prev ? 150 : 95), S1 = leg.stop.s - 92, span = S1 - S0;
-  const amount = clamp(spec.amount ?? 0.4, 0, 1), used = [], gaps = [];
-  leg.clear = [];
+  const amount = clamp(spec.amount ?? 0.4, 0, 1), used = leg.used, gaps = [];
   const hw = s => leg.w[clamp(Math.round(s / leg.step), 0, leg.n - 1)];
   const k = s => leg.k[clamp(Math.round(s / leg.step), 0, leg.n - 1)];
   const y = s => { const f = clamp(s / leg.step, 0, leg.n - 1.001), i = f | 0; return lerp(leg.y[i], leg.y[i + 1], f - i); };
   const bend = (a, b) => { let m = 0; for (let s = a; s <= b; s += leg.step) m = Math.max(m, Math.abs(k(s))); return m; };
   const free = (a, b, pad = 0) => a >= S0 && b <= S1 && !used.some(u => a - pad < u[1] && b + pad > u[0]);
+  const bendAt = s => k(s);
   // Can a rider see something 25 cm high at s from 90, 65 and 45 m before it?
   const seen = s => {
     for (const back of [90, 65, 45]) {
@@ -70,13 +93,7 @@ export function placeThings(leg, seed) {
     return bend(s - 55, s + 4) < 1 / 36;
   };
   const add = (kind, group, s, d, o = {}) => {
-    const p = leg.at(s, d), t = {
-      id: `${leg.id}:${nr++}`, kind, group, leg, s, d, x: p.x, y: p.y, z: p.z, heading: p.heading + (o.turn || 0), r: o.r ?? RADIUS[kind] ?? 1, scale: o.scale ?? 1,
-      solid: !!o.solid, gone: false, v: 0, lift: o.lift || 0, solids: null, data: o.data || {},
-    };
-    t.data.sin = Math.sin(t.heading); t.data.cos = Math.cos(t.heading);
-    if (t.solid) t.solids = o.circles ? o.circles.map(([al, ac, r]) => ({ x: t.x + t.data.sin * al - t.data.cos * ac, z: t.z + t.data.cos * al + t.data.sin * ac, r, kind, ref: t, al, ac })) : [{ x: t.x, z: t.z, r: t.r, kind, ref: t, al: 0, ac: 0 }];
-    out.push(t); return t;
+    const p = leg.at(s, d); p.s = s; p.d = d; p.heading += o.turn || 0; return makeThing(leg, kind, group, p, o);
   };
   const patch = (kind, s, d, len, wide) => { const t = add(kind, 'trouble', s, d, { r: Math.max(len, wide), data: { len, wide, reach: Math.hypot(len, wide) + 0.1 } }); leg.patches.push(t); return t; };
   const bump = (kind, group, s, d, o) => { const t = add(kind, group, s, d, o); leg.bumps.push(t); return t; };
@@ -86,6 +103,11 @@ export function placeThings(leg, seed) {
     return null;
   };
   const take = (s, len) => used.push([s - len / 2, s + len / 2]);
+
+  for (const f of leg.features) {                                    // nothing to look away for on a causeway; room to see from a view
+    if (f.type === 'causeway') used.push([f.s0 - 12, f.s1 + 12]);
+    if (f.type === 'view') { const m = (f.s0 + f.s1) / 2, d = 60; leg.clear.push({ s0: m - 45, s1: m + 85, side: leg.sea || (bendAt(m) > 0 ? -1 : 1), d }); }
+  }
 
   // 1. ford: at the bottom of a dip, on a straight bit
   const tags = (spec.trouble || []).slice();
@@ -150,7 +172,7 @@ export function placeThings(leg, seed) {
       const kind = tag === 'cows' ? 'cow' : 'sheep', m = kind === 'cow' ? rng.int(1, 3) : rng.int(3, 6), w = hw(s), home = rng.sign();
       for (let i = 0; i < m; i++) {
         const on = i < (kind === 'cow' ? 1 : 2), d = on ? home * rng.range(0, w * 0.8) : home * (w + rng.range(1.5, 6));
-        const t = add(kind, 'mover', s + (i - (m - 1) / 2) * rng.range(3, 4.6), d, { solid: true, turn: rng.range(-2, 2), data: { state: on ? 'walk' : 'graze', to: -home * (w + rng.range(2, 5)), wait: rng.range(1, 8), rng: new Rng(mixSeed(seed, 77, nr)), pace: kind === 'cow' ? 0.8 : 1 } });
+        const t = add(kind, 'mover', s + (i - (m - 1) / 2) * rng.range(3, 4.6), d, { solid: true, turn: rng.range(-2, 2), data: { state: on ? 'walk' : 'graze', to: -home * (w + rng.range(2, 5)), wait: rng.range(1, 8), rng: new Rng(mixSeed(seed, 77, out.length)), pace: kind === 'cow' ? 0.8 : 1 } });
         t.scale = rng.range(0.9, 1.12);
       }
       leg.clear.push({ s0: s - 34, s1: s + 22, side: 1, d: w + 9 }, { s0: s - 34, s1: s + 22, side: -1, d: w + 9 }); return;
@@ -235,16 +257,14 @@ export function placeThings(leg, seed) {
     if (off) leg.clear.push({ s0: s - 30, s1: s + 8, side, d: w + 8 });
   }
   for (let q = 0; q < (spec.treats?.photo || 0); q++) {
-    const s = spot(16, 20, c => bend(c, c + 16) < 1 / 90) ?? spot(8, 3, () => true); if (s === null) continue; take(s, 16);
-    const side = leg.sea || (leg.tilt ? -Math.sign(leg.tilt) : rng.sign()), w = hw(s);      // on the side with the view
+    const v = leg.features.find(f => f.type === 'view'), vs = v ? (v.s0 + v.s1) / 2 + 6 : 0;
+    const s = q === 0 && v && free(vs - 8, vs + 8, 6) ? vs : spot(16, 20, c => bend(c, c + 16) < 1 / 90) ?? spot(8, 3, () => true); if (s === null) continue; take(s, 16);
+    const side = leg.sea || (s === vs ? (bendAt(s) > 0 ? -1 : 1) : leg.tilt ? -Math.sign(leg.tilt) : rng.sign()), w = hw(s);      // on the side with the view
     add('photo', 'treat', s, side * (w + 2), { data: { side } });
     leg.clear.push({ s0: s - 25, s1: s + 45, side, d: 70 });
   }
   leg.pads.forEach(p => { if (p.s === undefined) p.s = leg.stop.s; });
-  out.sort((a, b) => a.s - b.s);
-  leg.solidThings = out.filter(t => t.solid);
-  leg.movers = out.filter(t => t.group === 'mover');
-  leg.treats = out.filter(t => t.group === 'treat');
+  sortThings(leg);
 }
 
 function makeFord(leg, s, rng, add, used) {

@@ -4,7 +4,7 @@
 // Sizes at scale 1: SIZES in regions.js. The same chunk always gives the same scenery as long as the same roads are near.
 
 import { clamp, lerp, smoothstep, hash2, noise2, fbm2, Rng, mixSeed, TAU } from '../core/math.js';
-import { REGION_IDS, REGIONS, SIZES } from './regions.js';
+import { REGION_IDS, REGIONS, SIZES, AVENUE } from './regions.js';
 import { weightsAt, lakeRim } from './terrain.js';
 
 const MAX = 118, MAX_SOLID = 60;
@@ -38,6 +38,14 @@ function clearance(n, u) {
   return need;
 }
 const onPad = (c, x, z, m) => { for (const p of c.pads) { const dx = x - p.x, dz = z - p.z; if (Math.abs(dx * p.sin + dz * p.cos) < p.hl + m && Math.abs(dz * p.sin - dx * p.cos) < p.hw + m) return true; } return false; };
+// On a trail, or between the road and what the trail leads to (so you can see it from the road)?
+const onTrail = (c, x, z, m, look) => {
+  for (const t of c.trails) {
+    for (const p of t.pts) { const dx = p.x - x, dz = p.z - z, r = p.w + m + 2; if (dx * dx + dz * dz < r * r) return true; }
+    if (look) { const ex = t.x - t.eye.x, ez = t.z - t.eye.z, u = clamp(((x - t.eye.x) * ex + (z - t.eye.z) * ez) / (ex * ex + ez * ez), 0, 1), dx = x - t.eye.x - ex * u, dz = z - t.eye.z - ez * u; if (dx * dx + dz * dz < (4 + 5 * u) ** 2) return true; }
+  }
+  return false;
+};
 const wet = (c, x, z, h, m) => {
   if (h < 0.4) return true;
   for (const w of c.lakes) if (h < w.level + 0.35 && lakeRim(w, x, z) < 1.4) return true;
@@ -60,6 +68,7 @@ export function scatterChunk(ground, c) {
   for (const L of ground.legs) for (const f of L.furniture) {
     if (f.x < x0 || f.x >= x0 + 64 || f.z < z0 || f.z >= z0 + 64) continue;
     const n = nearestRoad(c, f.x, f.z); if (n.leg && n.e < f.e - 0.8) continue;                       // another road is in the way
+    if (!f.keep && c.trails.length && onTrail(c, f.x, f.z, f.long ? 3.5 : 1.5, SIZES[f.kind].h > 2.5)) continue;
     const y = ground.height(f.x, f.z); if (y < 0.3) continue;
     if (!f.big && wet(c, f.x, f.z, y, 0)) continue;
     let pitch = 0;
@@ -67,7 +76,9 @@ export function scatterChunk(ground, c) {
       const sn = Math.sin(f.rot), cs = Math.cos(f.rot), a = 1.6, xa = clamp(f.x - sn * a, x0, x0 + 63.99), za = clamp(f.z - cs * a, z0, z0 + 63.99), xb = clamp(f.x + sn * a, x0, x0 + 63.99), zb = clamp(f.z + cs * a, z0, z0 + 63.99);
       pitch = Math.atan2(ground.height(xb, zb) - ground.height(xa, za), Math.max(0.5, Math.hypot(xb - xa, zb - za))); if (Math.abs(pitch) > 0.55) continue;
     }
-    if (items.length < 70 || f.big) { const it = put(f.kind, f.x, f.z, y, f.rot, f.scale, f.tint, pitch); if (it && f.big) spots.push([f.x, f.z, SIZES[f.kind].w * 0.5 * f.scale + 4]); }
+    if (items.length < 70 || f.big) { const it = put(f.kind, f.x, f.z, f.big && !f.long ? y - 0.06 : y, f.rot, f.scale, f.tint, pitch);
+      if (it && f.long) { it.key = `${Math.round(f.x * 4)},${Math.round(f.z * 4)}`; it.sin = Math.sin(f.rot); it.cos = Math.cos(f.rot); it.half = 2.05; it.fall = ground.broken.get(it.key) || 0; it.broken = it.fall !== 0; }
+      if (it && f.big && !f.long) spots.push([f.x, f.z, SIZES[f.kind].w * 0.5 * f.scale + 4]); }
   }
 
   // 2. landmarks of the land itself
@@ -81,7 +92,7 @@ export function scatterChunk(ground, c) {
     for (let q = 0; q < many; q++) {
       const px = clamp(x + (q ? rg.range(-11, 11) : 0), x0 + 0.5, x0 + 63.5), pz = clamp(z + (q ? rg.range(-11, 11) : 0), z0 + 0.5, z0 + 63.5), h = ground.grid(px, pz);
       const n = nearestRoad(c, px, pz), need = kind === 'boulder' ? Math.max(5, clearance(n, 0.5)) : kind === 'hay' ? 9 : 24;
-      if (n.e < need || clearance(n, 0) === Infinity || wet(c, px, pz, h, sz.r) || h < 2 || onPad(c, px, pz, sz.r + 5)) continue;
+      if (n.e < need || clearance(n, 0) === Infinity || wet(c, px, pz, h, sz.r) || h < 2 || onPad(c, px, pz, sz.r + 5) || onTrail(c, px, pz, sz.r + 4, true)) continue;
       if (kind !== 'mesa' && kind !== 'boulder' && slope(px, pz) > (kind === 'hay' ? 0.2 : 0.13)) continue;
       if (spots.some(s => Math.hypot(s[0] - px, s[1] - pz) < s[2] * 0.5 + sz.r)) continue;
       const scale = kind === 'mesa' ? rg.range(0.6, 1.05) : kind === 'boulder' ? rg.range(0.5, 1.2) : rg.range(0.92, 1.1);
@@ -102,15 +113,15 @@ export function scatterChunk(ground, c) {
     const kind = from(R.treeT, clamp(noise2(x / 55, z / 55, seed + 7) * 0.9 - 0.2 + w * 0.5, 0, 0.9999)), bush = kind === 'bush';
     const need = clearance(n, hash2(gx, gz, seed + 8)); if (n.e < (bush && need < 99 ? need * 0.7 : need)) continue;
     if (slope(x, z) > (bush ? 0.8 : 0.72)) continue;
-    const h = ground.grid(x, z); if (h < 1.9 || wet(c, x, z, h, 1) || onPad(c, x, z, bush ? 2 : 5)) continue;
+    const h = ground.grid(x, z); if (h < 1.9 || wet(c, x, z, h, 1) || onPad(c, x, z, bush ? 2 : 5) || onTrail(c, x, z, bush ? 1.5 : 3, true)) continue;
     if (spots.some(s => (s[0] - x) ** 2 + (s[1] - z) ** 2 < s[2] * s[2])) continue;
     if (solid >= MAX_SOLID && SIZES[kind].r > 0) continue;
     const q = hash2(gx, gz, seed + 9); put(kind, x, z, h - 0.1, q * TAU, lerp(0.72, 1.28, w * 0.55 + q * 0.45), v);
   }
 
   // 4. small stuff on the ground, only where someone can see it
-  const seenBy = 1 - smoothstep(50, 170, c.dist);
-  if (seenBy > 0) for (let b = 0; b < 11; b++) for (let a = 0; a < 11 && items.length < MAX; a++) {
+  const seenBy = 0.3 + 0.7 * (1 - smoothstep(50, 170, c.dist));                                     // thinner far out, never bare
+  for (let b = 0; b < 11; b++) for (let a = 0; a < 11 && items.length < MAX; a++) {
     const gx = c.cx * 11 + a, gz = c.cz * 11 + b, u = hash2(gx, gz, seed + 11), v = hash2(gx, gz, seed + 12);
     const x = x0 + (a + u) * 5.8, z = z0 + (b + v) * 5.8;
     weightsAt(c, x, z, W); const R = pickRegion(hash2(gx, gz, seed + 13));
@@ -122,7 +133,7 @@ export function scatterChunk(ground, c) {
     let kind = from(R.lowT, clamp(noise2(x / 34, z / 34, seed + 17) * 1.1 - 0.3 + w * 0.5, 0, 0.9999));
     if (kind === 'bush' && n.e < clearance(n, 0)) continue;
     const h = ground.grid(x, z); if (h < 1.2 || onPad(c, x, z, 0.5)) continue;
-    if (wet(c, x, z, h, 0)) continue;
+    if (wet(c, x, z, h, 0) || ((kind === 'rock' || kind === 'bush') && onTrail(c, x, z, 0.5, false))) continue;
     if (c.lakes.some(l => h < l.level + 1.3 && lakeRim(l, x, z) < 1.4)) kind = 'reed';
     if (spots.some(s => (s[0] - x) ** 2 + (s[1] - z) ** 2 < s[2] * s[2] * 0.7)) continue;
     put(kind, x, z, n.e < 8 ? ground.height(x, z) : h, w * TAU, lerp(0.7, 1.35, v), u);
@@ -142,23 +153,30 @@ export function placeRoadside(leg, ground, seed) {
     leg.at(s, 0, P); const e = off, d = side * (P.w + off); leg.at(s, d, Q);
     out.push({ kind, x: Q.x, z: Q.z, rot: Q.heading, scale: 1, tint: rng.next(), e, long: false, big: false, ...o });
   };
+  // avenues: a row of trees on both sides; causeways: a low wall on both sides
+  const busy = (s, m) => leg.features.some(f => (f.type === 'avenue' || f.type === 'causeway' && f.lakes) && s > f.s0 - m && s < f.s1 + m);
+  for (const f of leg.features) {
+    if (f.type === 'avenue') { const every = AVENUE[leg.spec.region] === 'cactus' ? 9 : 11; for (let s = f.s0 + 4; s < f.s1; s += every) for (const side of [-1, 1]) if (!cleared(s, side, 6)) add(AVENUE[leg.spec.region], s, side, 3.5, { scale: rng.range(0.95, 1.12), rot: rng.range(0, 6) }); }
+    if (f.type === 'causeway' && f.lakes) for (const side of [-1, 1]) for (let s = f.s0 + 14; s < f.s1 - 16; s += 4) { const p = leg.at(s + 2, side * (leg.at(s, 0, P).w + 2.3), Q); out.push({ kind: 'wall', x: p.x, z: p.z, rot: p.heading, scale: 1, tint: rng.next(), e: 2.3, long: true, big: false }); }
+  }
   for (const side of [-1, 1]) {
     let s = s0 + rng.range(0, 90), last = '';
     while (s < s1) {
       const kind = rng.weighted(R.side), len = rng.range(50, 230) * (kind === last ? 0.6 : 1), end = Math.min(s1, s + len); last = kind;
       if (kind === 'pole' || kind === 'snowpole') {
         const every = kind === 'pole' ? 38 : 13, off = kind === 'pole' ? rng.range(4.5, 6.5) : 1.3, stop = Math.min(s1, s + len * (kind === 'pole' ? 2.2 : 1.6));
-        for (; s < stop; s += every) if (!cleared(s, side, 9)) add(kind, s, side, off + Math.min(4, Math.abs(leg.at(s, 0, P).k) * 120));
+        for (; s < stop; s += every) if (!cleared(s, side, 9) && !busy(s, 6)) add(kind, s, side, off + Math.min(4, Math.abs(leg.at(s, 0, P).k) * 120));
       } else {
         const off = kind === 'hedge' ? rng.range(3.4, 5) : rng.range(2.6, 4.6);
+        let gate = rng.range(24, 44);                                 // an open gate every 30 to 50 m
         while (s < end) {
           leg.at(s, 0, P); const d = side * (P.w + off), k = P.k, inside = d * k > 0;
           const ds = 4 / clamp(1 - k * d, 0.35, 2);
-          if (!(kind === 'hedge' && inside && Math.abs(k) > 1 / 140) && !cleared(s, side, 9)) {
+          if (!(kind === 'hedge' && inside && Math.abs(k) > 1 / 140) && !cleared(s, side, 9) && gate > 0 && !busy(s, 6)) {
             const a = leg.at(s, d, P), ax = a.x, az = a.z, b = leg.at(s + ds, d, Q);
             out.push({ kind, x: (ax + b.x) / 2, z: (az + b.z) / 2, rot: Math.atan2(b.x - ax, b.z - az), scale: 1, tint: rng.next(), e: off, long: true, big: false });
           }
-          s += ds;
+          s += ds; gate -= 4; if (gate < -8) gate = rng.range(28, 44);
         }
       }
       s += rng.range(30, 210);
@@ -186,12 +204,25 @@ export function placeRoadside(leg, ground, seed) {
 // Lakes: beside the road where the region likes them.
 const LAKES = { autumn: 0.75, meadow: 0.35, pines: 0.4, snow: 0.2, coast: 0, canyon: 0 };
 export function placeLake(leg, seed, legs) {
-  const rng = new Rng(mixSeed(seed, 707)); if (!rng.chance(LAKES[leg.spec.region] || 0)) return;
+  const rng = new Rng(mixSeed(seed, 707));
+  // a causeway: one pond on either side of the road, close to it
+  for (const f of leg.features) if (f.type === 'causeway') {
+    const s = (f.s0 + f.s1) / 2, c = leg.at(s, 0), i = Math.round(s / leg.step), ponds = [];
+    for (const side of [-1, 1]) {
+      const r = rng.range(27, 34), p = leg.at(s + rng.range(-8, 8), side * (r * 1.22 + 9)); let ok = true;
+      for (const L of legs) for (let q = 0; q < L.n && ok; q += 3) if (Math.hypot(L.x[q] - p.x, L.z[q] - p.z) < r * 1.22 + (L === leg && Math.abs(q - i) < 40 ? 6.5 : 14)) ok = false;
+      if (ok) ponds.push({ type: 'lake', leg, s, x: p.x, z: p.z, r, level: c.y - rng.range(1.0, 1.4), wob: rng.range(0, 6) });
+    }
+    if (ponds.length === 2) { leg.waters.push(...ponds); f.lakes = true; } else leg.features.splice(leg.features.indexOf(f), 1);
+    return;
+  }
+  if (!rng.chance(LAKES[leg.spec.region] || 0)) return;
   for (let t = 0; t < 14; t++) {
     const s = rng.range(280, leg.length - 430), r = rng.range(26, 58);
     const side = leg.side && s < 560 ? (leg.side === 'left' ? -1 : 1) : rng.sign();                  // not where the other road of the fork will come
     const p = leg.at(s, side * (r * 1.22 + rng.range(18, 34)));
     if (leg.length < 900) return;
+    if (legs.some(L => L.detour && Math.hypot(L.detour.x - p.x, L.detour.z - p.z) < r * 1.5 + 30)) continue;
     let low = Infinity, ok = !leg.waters.some(w => w.type === 'stream' && Math.abs(w.s - s) < r * 1.6 + 110);
     for (const L of legs) for (let i = 0; i < L.n && ok; i += 3) {
       const d = Math.hypot(L.x[i] - p.x, L.z[i] - p.z); if (d < r * 1.22 + 12) ok = false; else if (d < r * 1.5 + 60) low = Math.min(low, L.y[i]);

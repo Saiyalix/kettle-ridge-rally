@@ -4,6 +4,8 @@
 //   1. Line.   A string of "phrases" (sweeper, S-bend, corner, hairpin, short straight) picked by spec.twist gives the wanted
 //              curvature; it is eased in and out, then walked metre by metre. The road never turns more than ~80 degrees away from its
 //              base heading (except inside a hairpin's apex), so it cannot bite its own tail.
+//              Between them come the special bits that give a leg its face: `features` (esses, a view over a crest, an avenue,
+//              a pair of hairpins, a causeway between two ponds), chosen by region.
 //   2. Checks. Not too close to other live roads. Several tries, the best one wins.
 //   3. Height. Long climb or drop towards the region's own altitude + rolling hills + now and then a crest, all kept inside the
 //              grade limits. Level for the first ~100 m and the last ~190 m, so forks and stops are flat.
@@ -28,6 +30,7 @@ export class Leg {
     this.mouth = parent ? 90 : 0;                                     // set properly once both roads of the fork are there
     this.n = 0; this.step = STEP; this.length = 0;
     this.things = []; this.patches = []; this.bumps = []; this.pads = []; this.furniture = []; this.waters = [];
+    this.features = []; this.trails = []; this.detour = null; this.clear = []; this.used = []; this.closed = false;
     this.stop = null; this.sign = null; this.sea = 0; this.tilt = 0; this.ghost = false;
   }
   // Road surface at s, without patches. A new road starts with the old road's surface until the two have parted.
@@ -48,8 +51,24 @@ export class Leg {
 
 // ---------------------------------------------------------------- 1. the line
 
-// Wanted curvature per metre (+ = right) for a leg of `length` metres.
-function wantedCurvature(rng, spec, length, h0, base, side, runUp) {
+const FEATURES = {
+  meadow: { esses: 3, view: 3, avenue: 2.5, causeway: 1.5 }, pines: { esses: 3, view: 2, avenue: 2.5, causeway: 1.5 }, coast: { esses: 3, view: 4 },
+  autumn: { avenue: 4, esses: 3, causeway: 2, view: 1.5 }, canyon: { hairpins: 4, esses: 3, view: 2 }, snow: { hairpins: 4, view: 3, esses: 2 },
+};
+const ROOM = { esses: 290, view: 360, avenue: 200, hairpins: 420, causeway: 210 };     // metres each one needs, about
+
+// Which special bits a leg gets: about one per 450 m, all different; the first two legs get two when they fit.
+function planFeatures(rng, spec, length, depth) {
+  const table = { ...FEATURES[spec.region] }, out = []; let left = length - 285 - 170;
+  if ((spec.twist ?? 0.5) < 0.3) delete table.hairpins;
+  if (depth === 0) delete table.causeway;
+  const want = Math.max(depth < 2 ? 2 : 1, Math.round(left / 450));
+  while (out.length < want && Object.values(table).some(v => v > 0)) { const f = rng.weighted(table); delete table[f]; if (ROOM[f] <= left) { out.push(f); left -= ROOM[f]; } }
+  return out;
+}
+
+// Wanted curvature per metre (+ = right) for a leg of `length` metres. Fills `features`.
+function wantedCurvature(rng, spec, length, h0, base, side, runUp, plan, features) {
   const twist = clamp(spec.twist ?? 0.5, 0, 1), n = Math.ceil(length) + 1;
   const k = new Float32Array(n);
   const minR = lerp(75, 34, twist);
@@ -87,13 +106,38 @@ function wantedCurvature(rng, spec, length, h0, base, side, runUp) {
   } else straight(rng.range(20, 45) + (runUp || 0));
 
   let last = '';
+  const first = s, slots = plan.map((f, i) => first + (i + rng.range(0, 0.45)) / plan.length * Math.max(0, endFrom - first)), mark = (type, s0, s1) => features.push({ type, s0, s1 });
+  const to = (dev, R, ease) => bend(h - (base + dev), R, ease);      // turn until this far off the base heading (+ = left of it)
+  const special = {
+    esses() {                                                        // left, right, left, right: one rhythm all the way
+      let sg = toward(); const m = twist < 0.4 ? 4 : rng.int(4, 5), R = lerp(76, 50, twist) + rng.range(-6, 8), a = lerp(0.62, 0.9, twist), s0 = s;
+      for (let q = 0; q < m; q++) { bend(sg * (q && q < m - 1 ? a * 1.35 : a * 0.8), R, clamp(R * 0.36, 16, 28)); sg = -sg; }
+      mark('esses', s0, s);
+    },
+    view() {                                                         // a long sweeper; makeHeights lifts it over a crest
+      const sg = toward(), R = rng.range(165, 215); to(sg * 0.5, 105, 26); const s0 = s; to(-sg * rng.range(0.5, 0.65), R, 50); mark('view', s0, s); straight(12);
+    },
+    avenue() { const len = rng.range(115, 140); bend(toward() * rng.range(0.3, 0.5), 90, 24); mark('avenue', s, s + len); straight(len); bend(toward() * rng.range(0.55, 0.9), rng.range(70, 100), 26); },
+    causeway() { const len = rng.range(108, 122); bend(toward() * rng.range(0.3, 0.5), 90, 24); mark('causeway', s, s + len); straight(len); bend(toward() * rng.range(0.4, 0.8), rng.range(75, 110), 26); },
+    hairpins() {                                                     // two in a row, up the hillside
+      const T = Math.abs(h - base) > 0.25 ? -Math.sign(h - base) : rng.sign(), s0 = s;
+      to(T * 1.25, rng.range(45, 62), 20); straight(rng.range(26, 40));
+      to(-T * rng.range(1.12, 1.25), rng.range(15, 18), 13); straight(rng.range(48, 62));
+      to(T * rng.range(1.0, 1.2), rng.range(15, 18), 13); straight(rng.range(30, 45));
+      to(T * rng.range(0.1, 0.4), rng.range(50, 75), 22); hairpins += 2; mark('hairpins', s0, s);
+    },
+  };
   while (s < endFrom) {
+    if (plan.length && s >= slots[plan.next | 0]) {
+      const f = plan[plan.next | 0]; plan.next = (plan.next | 0) + 1;
+      if (endFrom - s > ROOM[f] * 0.85) { special[f](); last = f === 'esses' ? 'esses' : f === 'avenue' || f === 'causeway' ? 'straight' : ''; continue; }
+    }
     const w = {
       sweeper: 3.2 - 1.6 * twist, esses: 1.1 + 2.2 * twist, corner: 0.5 + 2.6 * twist, straight: last === 'straight' ? 0 : 1.0 - 0.5 * twist,
       hairpin: twist > 0.55 && hairpins < 1 + twist * 3 && length > 900 && s > 150 ? (twist - 0.5) * 2.4 : 0,
       kink: 0.7,
     };
-    if (last && last !== 'esses') w[last] *= 0.45;
+    if (last && last !== 'esses') w[last] *= 0.45; else if (last) w.esses *= 0.3;
     const phrase = rng.weighted(w); last = phrase;
     const left = endFrom - s;
     if (phrase === 'straight') straight(rng.range(35, lerp(120, 70, twist)));
@@ -113,7 +157,6 @@ function wantedCurvature(rng, spec, length, h0, base, side, runUp) {
       const R = rng.range(minR, minR + 45); bend(sg * a, R, easeFor(R)); straight(rng.range(12, 60));
     } else if (phrase === 'hairpin' && left > 330) {                 // swing out, short run, all the way round, and back
       const T = Math.abs(h - base) > 0.25 ? -Math.sign(h - base) : rng.sign();   // which way the hairpin turns (+ = right)
-      const to = (dev, R, ease) => bend(h - (base + dev), R, ease);
       to(-T * -1.28, rng.range(42, 62), 20); straight(rng.range(35, 65));
       to(-T * rng.range(1.05, 1.28), rng.range(14.5, 18), 13); straight(rng.range(40, 75)); hairpins++;
       to(-T * rng.range(0.1, 0.45), rng.range(48, 75), 22); straight(rng.range(8, 35));
@@ -190,6 +233,7 @@ function lineTrouble(leg, others, sibling, lakes) {
 export function makeLine(leg, seed, pose, others, sibling, lakes) {
   const spec = leg.spec, side = leg.side;
   const length = Math.max(700, spec.length || 1500) + (leg.runUp || 0);
+  const twist = Math.max(spec.twist ?? 0.5, leg.depth < 2 ? 0.4 : 0);   // the first two legs are easy, not dull
   let best = null, bestBad = Infinity;
   for (let t = 0; t < 24; t++) {
     const rng = new Rng(mixSeed(seed, 101, t));
@@ -197,10 +241,11 @@ export function makeLine(leg, seed, pose, others, sibling, lakes) {
     const away = rng.range(0.38, 0.6) + (t > 8 ? 0.12 : 0);
     leg.base = side === 'left' ? away : side === 'right' ? -away : pose.heading + rng.range(-0.15, 0.15);
     const calm = t > 14 ? 0.45 : 1;                                  // hard to fit: ask for a simpler road
-    const k = boxBlur(wantedCurvature(rng, { ...spec, twist: (spec.twist ?? 0.5) * calm }, length, pose.heading, leg.base, side, leg.runUp), 3, 2);
+    const plan = planFeatures(rng, spec, length - (leg.runUp || 0), leg.depth), features = []; if (t > 14) plan.length = Math.min(1, plan.length);
+    const k = boxBlur(wantedCurvature(rng, { ...spec, twist: twist * calm }, length, pose.heading, leg.base, side, leg.runUp, plan, features), 3, 2);
     walk(leg, k, pose.x, pose.z, pose.heading, length);
     const bad = lineTrouble(leg, others, sibling, lakes);
-    if (bad < bestBad) { bestBad = bad; best = { x: leg.x, z: leg.z, h: leg.h, k: leg.k, base: leg.base }; }
+    if (bad < bestBad) { bestBad = bad; best = { x: leg.x, z: leg.z, h: leg.h, k: leg.k, base: leg.base, features }; }
     if (bad === 0) { leg.tries = t + 1; break; }
   }
   Object.assign(leg, best); leg.lineBad = bestBad;
@@ -240,6 +285,13 @@ export function makeHeights(leg, seed, y0) {
     let v = 0; for (const [f, p, a] of parts) v += a * Math.sin(u[i] * f + p);
     wave[i] = v * amp * smoothstep(0, 130, u[i]) * smoothstep(0, 130, U - u[i]);
   }
+  // the special bits: a broad hill under a view, level ground on a causeway and (nearly) under an avenue
+  for (const q of leg.features) {
+    const mid = (q.s0 + q.s1) / 2, half = (q.s1 - q.s0) / 2, calm = q.type === 'causeway' ? 1 : q.type === 'avenue' ? 0.6 : q.type === 'view' ? 0.6 : 0; if (!calm) continue;
+    const H = q.type === 'view' ? (coast ? 2.4 : 4.2) * rng.range(0.85, 1.15) : 0;
+    let keep = 0, m = 0; for (let i = 0; i < n; i++) if (Math.abs(i * step - mid) < half) { keep += wave[i]; m++; } keep /= Math.max(1, m);
+    for (let i = 0; i < n; i++) { const e = Math.abs(i * step - mid) - half, c = calm * (1 - smoothstep(0, 60, e)), g = (i * step - mid) / 52; wave[i] += (keep - wave[i]) * c + H * Math.exp(-g * g) * smoothstep(0, 60, u[i]) * smoothstep(0, 60, U - u[i]); }
+  }
   // keep inside the grade limit by calming the waves
   const altGrade = Math.abs(y1 - y0) / U * 1.25;
   let g = 1e-6; for (let i = 1; i < n; i++) g = Math.max(g, Math.abs(wave[i] - wave[i - 1]) / step);
@@ -262,7 +314,7 @@ export function makeHeights(leg, seed, y0) {
   for (let t = 0; t < wanted * 8 && leg.crests.length < wanted; t++) {
     const s = rng.range(from + 90, to - 60), i = Math.round(s / step), at = i * step;
     if (leg.crests.some(c => Math.abs(c - at) < 260)) continue;
-    let ok = i > 12 && i < n - 27;
+    let ok = i > 12 && i < n - 27 && !leg.features.some(q => at > q.s0 - 30 && at < q.s1 + 30);
     for (let j = i - 12; j <= i + 26 && ok; j++) if (Math.abs(leg.k[j]) > 1 / 110) ok = false;
     if (!ok || Math.abs(yy[i + 5] - yy[i - 5]) / (10 * step) > lim - 0.074) continue;
     const H = rng.range(0.7, 0.92);

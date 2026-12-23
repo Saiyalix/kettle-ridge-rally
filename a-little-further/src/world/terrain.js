@@ -72,6 +72,7 @@ export class Ground {
     this.nearD = new Float32Array(NV * NV); this.nearY = new Float32Array(NV * NV); this.nearLow = new Float32Array(NV * NV);
     this.lat = { alt: new Float32Array(NL * NL), dist: new Float32Array(NL * NL), sea: new Float32Array(NL * NL), tilt: new Float32Array(NL * NL), w: new Float32Array(NL * NL * 6) };
     this.scratch = new Float32Array(4096);
+    this.broken = new Map();                // fences ridden through: key -> which way they fell
   }
 
   // ------------------------------------------------------------ roads in and out
@@ -118,7 +119,7 @@ export class Ground {
       for (const c of this.chunks.values()) if (!c.dirty && c.legs.includes(leg.id)) cut.add(c);
       for (const k of ['x', 'z', 'rx', 'rz', 'alt', 'mix', 'sea', 'tilt']) f[k] = f[k].subarray(0, m);
       const old = { n: f.n, x: leg.x, z: leg.z }; f.n = m; leg.keepN = Math.min(leg.n, (m - 1) * 4 + 1);
-      leg.pads = leg.pads.filter(p => p.s < keep); leg.waters = leg.waters.filter(w => w.s < keep); leg.furniture = [];
+      leg.pads = leg.pads.filter(p => p.s < keep); leg.waters = leg.waters.filter(w => w.s < keep); leg.furniture = []; leg.trails = leg.trails.filter(t => t.s < keep);
       this.box(leg);
       for (const c of cut) {                                         // only where the part that is forgotten mattered
         const x = c.x0 + 32, z = c.z0 + 32, lim = reach(c.dist);
@@ -231,7 +232,7 @@ export class Ground {
     const x0 = cx * CHUNK, z0 = cz * CHUNK, mx = x0 + CHUNK / 2, mz = z0 + CHUNK / 2, seed = this.seed;
     const c = old || { cx, cz, x0, z0, res: CELL, n: N, heights: null, weights: null, kind: null };
     c.heights = new Float32Array(NV * NV); c.weights = new Float32Array(NV * NV * 6); c.kind = new Uint8Array(NV * NV);
-    c.dirty = false; c.scatter = null; c.solids = null; c.version = ++this.version; this.built++;
+    c.dirty = false; c.scatter = null; c.solids = null; c.lines = null; c.version = ++this.version; this.built++;
 
     // 1. which pieces of road matter for the slow-changing things
     const cand = [], S = this.scratch; let dmin = Infinity;
@@ -305,6 +306,7 @@ export class Ground {
       }
     }
     c.lakes = lakes; c.streams = streams;
+    const trails = c.trails = []; for (const L of this.legs) for (const t of L.trails) if (Math.hypot(t.x - mx, t.z - mz) < 190) trails.push(t);
 
     // 5. vertex by vertex
     const H = c.heights, W6 = c.weights, K = c.kind, wv = WV;
@@ -326,6 +328,7 @@ export class Ground {
           if (t < 1) { const r = NY[o] - DROP; h = r + (h - r) * t; if (t < 0.5 && kind === 1) kind = 0; }
         } else h = NY[o] - DROP;
         for (const w of streams) h = streamShape(w, px, pz, h, edge);
+        if (trails.length && edge > BENCH) { const m = smoothstep(BENCH, BENCH + 7, edge); for (const q of trails) h += (trailShape(q, px, pz, h) - h) * m; }
         for (const p of pads) {
           const dx = px - p.x, dz = pz - p.z, al = dx * p.sin + dz * p.cos, ac = dz * p.sin - dx * p.cos;
           const out = Math.max(Math.abs(al) - p.hl, Math.abs(ac) - p.hw);
@@ -409,6 +412,16 @@ function lakeShape(w, x, z, h) {
   const land = Math.max(h, w.level + 0.6);
   if (q < 1) return w.level - 3 * (1 - q * q) * Math.min(1, w.r / 25);
   return lerp(w.level, lerp(land, h, smoothstep(1.35, 1.6, q)), smoothstep(1, 1.45, q));
+}
+// A trail is level across, 3 m wide with soft sides, and ends in a flat spot.
+function trailShape(q, x, z, h) {
+  let best = 1e9, y = 0; const P = q.pts;
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[i], b = P[i + 1], ex = b.x - a.x, ez = b.z - a.z, dx = x - a.x, dz = z - a.z; if (dx * dx + dz * dz > 1000) continue;
+    const t = clamp((dx * ex + dz * ez) / (ex * ex + ez * ez), 0, 1), px = dx - ex * t, pz = dz - ez * t, d = Math.sqrt(px * px + pz * pz) - (a.w + (b.w - a.w) * t);
+    if (d < best) { best = d; y = a.y + (b.y - a.y) * t; }
+  }
+  return best < 17 ? h + (y - h) * (1 - smoothstep(2.5, 17, best)) : h;
 }
 function streamShape(w, x, z, h, edge) {
   let best = 1e9, y = 0, hw = 0, far = 0;
