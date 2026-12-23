@@ -133,7 +133,7 @@ export class View {
     for (const m of [this.M.water, this.M.puddle]) { const u = m.uniforms; u.uLight.value.set(...this.look); u.uSunCol.value.set(...A.sun).multiplyScalar(A.isMoon ? 0.45 : clamp(A.si / 2.6, 0, 1)); let r = 0, g = 0, bl = 0, r2 = 0, g2 = 0, b2 = 0; for (const id of REGION_IDS) { const w = this.hillsW[id]; if (w < 0.01) continue; const c = hex(REGIONS[id].water), s = hex(REGIONS[id].shallow); r += c[0] * w; g += c[1] * w; bl += c[2] * w; r2 += s[0] * w; g2 += s[1] * w; b2 += s[2] * w; } u.uDeep.value.set(r, g, bl); u.uShallow.value.set(r2, g2, b2); }
   }
   light(b, o) {
-    const A = this.air, S = this.sun; S.color.setRGB(A.sun[0], A.sun[1], A.sun[2], SRGB); S.intensity = A.si; this.hemi.color.setRGB(A.amb[0], A.amb[1], A.amb[2], SRGB); this.hemi.groundColor.setRGB(A.gnd[0], A.gnd[1], A.gnd[2], SRGB); this.hemi.intensity = A.ai;
+    const A = this.air, S = this.sun; S.color.setRGB(A.sun[0], A.sun[1], A.sun[2], SRGB); S.intensity = A.si; this.hemi.color.setRGB(A.amb[0], A.amb[1], A.amb[2], SRGB); this.hemi.groundColor.setRGB(A.gnd[0], A.gnd[1], A.gnd[2], SRGB); this.hemi.intensity = A.ai * (1 + 0.45 * A.night * Math.max(this.w.rain, this.w.fog, this.w.snow * 0.4));
     // shadow box: a bit ahead of the camera, moved in whole texels so edges don't crawl
     const c = this.camera, d = _v.set(0, 0, -1).transformDirection(c.matrixWorld); d.y = 0; d.normalize(); const R = this.shadowSize * 0.62, L = A.lightDir, T = S.target.position; T.set(c.position.x + d.x * R, b.y, c.position.z + d.z * R);
     const rx = _q.set(L.z, 0, -L.x).normalize(), tx = this.shadowSize * 2 / this.sun.shadow.mapSize.x, ux = -L.y * rx.z * 0 + L.y * -L.x, uz = L.y * -L.z, uy = L.x * L.x + L.z * L.z, ul = Math.hypot(ux, uy, uz) || 1;
