@@ -1,5 +1,10 @@
 # Fresh Tracks: studio rulebook
 
+> **Status, 2026-12-23: the Fresh Tracks game was cancelled by the owner and its files were deleted.** Only the studio
+> setup is kept (this rulebook, `.claude/agents/`, `.claude/skills/`) for the owner's next idea. Everything below still
+> describes the cancelled game: rewrite the game parts, riding and track rules, file layout and tests for the new one
+> before using the departments. The old game is in the git history, commit `8cdbdb6`.
+
 Every department (subagent) follows this file. If a department file and this file disagree, this file wins.
 Fresh Tracks is a different game from Kettle Ridge Rally. It lives in the folder `fresh-tracks/` of the
 Kettle Ridge Rally repository until it gets a repository of its own. Never change anything outside `fresh-tracks/`
