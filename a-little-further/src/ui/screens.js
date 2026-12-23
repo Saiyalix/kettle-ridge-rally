@@ -6,11 +6,12 @@ import { icon, hasIcon } from './icons.js';
 import { portrait, scene, bikeArt, routeMap, REGION_COLOUR, esc } from './art.js';
 import { REGION, km, plural } from './words.js';
 import { Input, usedInput, pads } from './input.js';
+import { Hud, clocks } from './hud.js';
 import * as book from '../game/scrapbook.js';
 import { PART } from '../game/parts.js';
 
 const clock = () => performance.now();
-const LEAVE = ['go', 'back', 'bye', 'leave', 'skip', 'no'];      // choices that only move on; Esc picks one of these
+const LEAVE = ['go', 'back', 'bye', 'leave', 'skip', 'no'];      // choices that only move on; Esc picks one of these when none is marked leave: true
 const partIcon = o => icon(o.part && hasIcon('part:' + o.part.id) ? 'part:' + o.part.id : o.part && o.part.icon || o.icon);
 const snap = p => (p.url ? `<img src="${esc(p.url)}" alt="">` : `<div class="drawn">${scene({ region: p.region, light: p.light })}</div>`);
 const jacketSvg = hex => icon('jacket').replace(/#7ba05b/g, hex);
@@ -42,6 +43,7 @@ export class Screens {
     const was = this.name, fresh = was !== name, boot = document.getElementById('boot'); if (boot) boot.hidden = true;
     this.name = name; this.data = data || {}; this.sure = null;
     if (!keep) this.shownAt = clock();
+    if (Hud.current && (was === null || name === 'title' || name === 'end')) Hud.current.quiet(name === 'title' || name === 'end' || name === 'pause');
     this.el.className = fresh ? 'enter' : '';
     this.el.innerHTML = (this[name] || this.missing).call(this, this.data);
     const bd = this.el.querySelector('.talk .body');
@@ -110,7 +112,7 @@ export class Screens {
 
   pause() {
     const t = this.app.trip || {}, jobs = t.jobs || [], it = t.items || {}, has = (t.parts || []).length || it.can || it.kit;
-    return `<div class="field"><h2>Having a break</h2>
+    return `<div class="field">${t.fuel != null ? clocks(t) : ''}<h2>Having a break</h2>
       <p class="sub">${t.dist != null ? `Day ${t.day || 1}, ${km(t.dist)} km from home.` : ''}${jobs.length ? ` ${jobs.map(j => esc(j.text || '')).filter(Boolean).join('. ')}.` : ''}</p>
       <nav class="menu"><button class="arm big" data-do="resume">Ride on</button>
         ${has ? '<button class="arm pale" data-do="bag">What you carry</button>' : ''}<button class="arm pale" data-do="settings">Settings</button>
@@ -243,8 +245,14 @@ export class Screens {
   out() {                                            // Esc or B: the polite way off this screen
     if (this.trail.length) return this.back();
     if (this.name === 'pause') return this.app.resume();
-    if (this.name === 'pack') return this.app.toTitle();
-    if (this.name === 'scene') { const o = (this.data.options || []).filter(q => !q.disabled), q = LEAVE.map(id => o.find(x => x.id === id)).find(Boolean) || (o.length === 1 ? o[0] : null); if (q) this.pick(q.id); }
+    if (this.name === 'pack' || this.name === 'end') return this.app.toTitle();
+    if (this.name === 'title') return this.open('settings');
+    if (this.name === 'scene') {                     // the choice marked leave: true, else one that only moves on, else the only one there is
+      const o = (this.data.options || []).filter(q => !q.disabled), q = o.find(x => x.leave) || LEAVE.map(id => o.find(x => x.id === id)).find(Boolean) || (o.length === 1 ? o[0] : null);
+      if (q) return this.pick(q.id);
+      const box = this.el.querySelector('.talk .body'); box.classList.remove('nope'); void box.offsetWidth; box.classList.add('nope'); return this.focusFirst();      // a real choice: the options give a little shake
+    }
+    if (this.app.toTitle) this.app.toTitle();
   }
   move(dir, held) {
     const f = document.activeElement, all = this.stops();

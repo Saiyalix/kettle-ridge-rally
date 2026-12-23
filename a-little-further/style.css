@@ -63,6 +63,9 @@ html:not([data-input=touch]) .arm.back:focus { transform: translateX(-6px); }
 .field::after { background: var(--green); --w: clamp(18px, 3.4vw, 46px); --e: clamp(12px, 2vw, 28px);
   clip-path: polygon(calc(100% - var(--e) - var(--w)) 0, calc(100% - var(--e)) 0, calc(100% - var(--e) - 22vh) 100%, calc(100% - var(--e) - var(--w) - 22vh) 100%); }
 .field > * { max-width: 100%; }
+.field > .sub:last-child { max-width: calc(100% - 11vh); } .field > .keys { max-width: min(25em, calc(100% - 9vh)); }
+/* the two dials with their names, beside the pause panel */
+.clocks { position: absolute; left: calc(100% + 6px); top: calc(14px + var(--t)); display: flex; gap: 12px; } .field > .clocks { max-width: none; } .clocks .dial { width: clamp(52px, 6vw, 78px); }
 .enter .field { animation: slide-l .38s cubic-bezier(.2, .8, .3, 1) both; }
 @keyframes slide-l { from { transform: translateX(-60px); opacity: 0; } }
 @keyframes slide-r { from { transform: translateX(60px); opacity: 0; } }
@@ -269,16 +272,18 @@ html.screen-open .hud, html.screen-open #touch { visibility: hidden !important; 
 .dial .hub { fill: var(--paper); }
 .dial .lamp { fill: none; }
 .dial .mark { position: absolute; left: 50%; bottom: -7%; width: 40%; aspect-ratio: 1; margin-left: -20%; background: var(--paper); border-radius: 50%; display: grid; place-items: center; }
+.dial .lab { display: none; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 3px; font-size: 14px; line-height: 1.1; font-weight: 700; color: var(--paper); paint-order: stroke; -webkit-text-stroke: 4px var(--ink); } .clocks .lab, .hud.first .lab { display: block; }
 .dial .mark .ic { width: 76%; height: 76%; }
 .dial.low .rim { fill: var(--red); }
 .dial.low .mark { animation: glow 1.6s ease-in-out infinite alternate; background: #ffd9c9; }
 @keyframes glow { from { transform: scale(1); } to { transform: scale(1.22); } }
 .odo { margin-left: 4px; line-height: 1.12; }
 .odo .far { font: 800 clamp(26px, 3vw, 40px)/1 var(--slab); display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
-.odo .far span { font-size: .55em; } .odo .far em { font: 700 14px/1 var(--text); margin-left: 6px; }
+.odo .far span { font-size: .55em; } .odo > em { display: block; font: 700 14px/1.2 var(--text); margin-top: 2px; }
 .odo .next { display: flex; align-items: center; gap: 5px; font-size: clamp(14px, 1.15vw, 16px); font-weight: 700; margin-top: 4px; white-space: nowrap; }
 .odo .next .ic { width: 20px; height: 20px; }
-.odo .speed { font-size: clamp(13px, 1.1vw, 15px); font-weight: 700; margin-top: 2px; }
+.odo .speed { font: 700 clamp(15px, 1.35vw, 19px)/1 var(--text); margin-left: 12px; min-width: 5.2em; } .odo .speed b { font: 800 1.25em/1 var(--slab); }
+.odo .next span:last-child { max-width: 27vw; white-space: normal; line-height: 1.08; }
 .hud .tr { position: absolute; right: calc(var(--edge) + var(--r)); top: calc(var(--edge) + var(--t)); display: flex; gap: clamp(8px, 1vw, 16px); align-items: flex-start; }
 .bits { display: grid; justify-items: end; gap: 3px; }
 .money { display: flex; align-items: center; gap: 5px; font: 800 clamp(20px, 1.9vw, 25px)/1.2 var(--slab); }
@@ -295,8 +300,8 @@ html.screen-open .hud, html.screen-open #touch { visibility: hidden !important; 
 .hudbtn .ic { width: 28px; height: 28px; }
 
 /* signpost at a fork: one arm on each side, the road between them stays free */
-.fork { position: absolute; left: 0; right: 0; top: calc(var(--edge) + var(--t) + clamp(66px, 7.4vw, 104px)); display: flex; justify-content: space-between; padding: 0 calc(var(--edge) + var(--r)) 0 calc(var(--edge) + var(--l)); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
-.fork.on { opacity: 1; visibility: visible; }
+.fork { align-items: flex-start; position: absolute; left: 0; right: 0; top: calc(var(--edge) + var(--t) + clamp(74px, 7.4vw + 14px, 114px)); display: flex; justify-content: space-between; padding: 0 calc(var(--edge) + var(--r)) 0 calc(var(--edge) + var(--l)); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; }
+.fork.on { opacity: 1; visibility: visible; } .hud.saying .fork { opacity: 0; visibility: hidden; }
 .signarm { --c: var(--green); --tip: 46px; position: relative; isolation: isolate; width: clamp(214px, 27vw, 330px); color: var(--ink); font-size: clamp(14px, 1.2vw, 16px); font-weight: 700; line-height: 1.2; }
 .signarm::before, .signarm::after { content: ''; position: absolute; z-index: -1; inset: 0; }
 .signarm::before { background: var(--ink); } .signarm::after { background: var(--paper); inset: 3px; }
@@ -311,7 +316,7 @@ html.screen-open .hud, html.screen-open #touch { visibility: hidden !important; 
 .signarm .h span { font-size: .8em; }
 .signarm .l { display: flex; align-items: center; gap: 5px; margin-top: 3px; } .signarm .l .ic { width: 22px; height: 22px; } .signarm .l span + .ic { margin-left: 6px; }
 .signarm .l > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.signarm .t .words { white-space: normal; } .signarm .got { display: flex; align-items: center; }
+.signarm .t .words, .signarm .end span { white-space: normal; line-height: 1.12; } .par { font-style: normal; white-space: nowrap; } .signarm .got { display: flex; align-items: center; }
 .r-pines { --c: #1f5a40; } .r-meadow { --c: #6d9a52; } .r-coast { --c: #3f86a0; } .r-autumn { --c: #d2712c; } .r-canyon { --c: #b8452f; } .r-snow { --c: #86aec4; }
 
 /* a town sign when you enter a region */
@@ -319,6 +324,18 @@ html.screen-open .hud, html.screen-open #touch { visibility: hidden !important; 
 .banner.on { opacity: 1; transform: none; }
 .banner div { max-width: 76vw; background: var(--green); color: var(--paper); padding: 11px 26px 10px; text-align: center; border-radius: 8px; box-shadow: inset 0 0 0 3px var(--green), inset 0 0 0 5.5px var(--paper); }
 .banner b { display: block; font: 800 clamp(24px, 3.2vw, 44px)/1.05 var(--slab); } .banner span { font-size: clamp(14px, 1.3vw, 17px); }
+/* far from the road: which way it is */
+.way { position: absolute; left: calc(var(--edge) + var(--l)); top: calc(var(--edge) + var(--t) + clamp(74px, 7.4vw + 14px, 114px)); display: flex; align-items: center; gap: 9px; padding: 5px 14px 5px 6px; background: var(--paper); color: var(--ink); font-size: clamp(14px, 1.25vw, 17px); line-height: 1.15; font-weight: 700; white-space: nowrap; opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.way.on { opacity: 1; visibility: visible; } .hud:has(.way.on) .fork { opacity: 0; visibility: hidden; } .banner.on ~ .way, .hud.saying .way { opacity: 0; visibility: hidden; }
+.way i { width: clamp(40px, 4vw, 54px); transition: transform .25s linear; } .way svg { display: block; width: 100%; } .way circle { fill: var(--green); } .way path { fill: var(--paper); }
+/* the last words of a meeting: a card at the side, clear of the rider and the road */
+.lastword { position: absolute; left: calc(var(--edge) + var(--l)); top: calc(var(--edge) + var(--t) + clamp(74px, 7.4vw + 14px, 114px)); width: clamp(226px, 27vw, 360px); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 11px; align-items: center; padding: 10px 14px 11px 10px;
+  background: var(--paper); color: var(--ink); text-align: left; border-left: 5px solid var(--green); opacity: 0; visibility: hidden; transform: translateX(-24px); transition: opacity .25s, transform .3s, visibility .25s; }
+.lastword.on { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+.lastword .pic { width: clamp(46px, 5.4vw, 72px); padding: 3px; background: #fff; outline: 1px solid var(--sand); transform: rotate(-3deg); } .lastword .pic svg { display: block; width: 100%; height: auto; }
+.lastword > b { font: 800 clamp(16px, 1.5vw, 21px)/1.1 var(--slab); color: var(--green); }
+.lastword .txt { grid-column: 1 / -1; font-size: clamp(14px, 1.2vw, 17px); line-height: 1.3; }
+.lastword .notes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 14px; font-weight: 800; color: var(--green); } .lastword .notes span { display: flex; align-items: center; gap: 5px; } .lastword .notes .ic { width: 20px; height: 20px; }
 /* stop / talk */
 .prompt { position: absolute; left: 50%; bottom: calc(clamp(14px, 6vh, 60px) + var(--b)); transform: translate(-50%, 16px); opacity: 0; visibility: hidden; transition: opacity .18s, transform .18s, visibility .18s; pointer-events: auto;
   min-height: 52px; max-width: min(46vw, 420px); padding: 9px 20px; background: var(--paper); color: var(--ink); font: 700 clamp(16px, 1.5vw, 20px)/1.12 var(--slab); display: flex; align-items: center; gap: 10px; border-radius: 8px; box-shadow: inset 0 0 0 3px var(--ink); }
@@ -327,11 +344,12 @@ html.screen-open .prompt { visibility: hidden; }
 .prompt kbd::before { content: 'E'; } html[data-input=pad] .prompt kbd::before { content: 'X'; } html[data-input=touch] .prompt kbd { display: none; }
 .prompt:active { background: var(--green); color: var(--paper); }
 /* little paper slips */
-.toasts { position: fixed; z-index: 30; left: 50%; top: calc(clamp(8px, 1.5vw, 22px) + var(--t)); transform: translateX(-50%); display: grid; justify-items: center; gap: 5px; pointer-events: none; width: max-content; max-width: min(36vw, 420px); }
-html.screen-open .toasts { left: calc(26vw); max-width: 44vw; }
+.toasts { position: fixed; z-index: 30; left: var(--sl, 30vw); width: var(--sw, 40vw); top: calc(clamp(8px, 1.5vw, 22px) + var(--t)); display: grid; justify-items: center; gap: 5px; pointer-events: none; }
+.toast { max-width: 420px; }
+html.screen-open .toasts { left: 26vw; width: max-content; max-width: 44vw; transform: translateX(-50%); }
 html[data-screen=title] .toasts, html[data-screen=end] .toasts { display: none; }
 .toast { display: flex; align-items: center; gap: 8px; background: var(--paper); color: var(--ink); padding: 6px 14px 6px 8px; font-size: clamp(14px, 1.25vw, 17px); font-weight: 700; line-height: 1.2; border-left: 5px solid var(--sand2); animation: rise .22s both; transition: opacity .25s, transform .25s; }
-.toast .ic { width: 26px; height: 26px; } .toast.good { border-color: var(--green); } .toast.bad { border-color: var(--red); }
+.toast .ic { width: 26px; height: 26px; } .toast.good { border-color: var(--green); } .toast.tipped { border-color: var(--amber); } .toast.bad { border-color: var(--red); }
 .toast.out { opacity: 0; transform: translateY(-10px); }
 .toast.bump { animation: bump .3s; }
 .snap { position: absolute; right: calc(var(--edge) + var(--r)); top: calc(90px + var(--t)); width: clamp(120px, 17vw, 230px); background: #fff; padding: 7px 7px 8px; color: var(--ink); opacity: 0; transform: rotate(9deg) translateY(-30px); transition: opacity .3s, transform .35s; }
@@ -397,11 +415,14 @@ html.has-touch.riding[data-input=touch] #touch { visibility: visible; }
   .legend { font-size: 13px; gap: 0 10px; left: 10px; bottom: 4px; } .mapside .title { left: 10px; top: 8px; }
   .legend { display: none; } .shot { width: 27%; padding: 3px 3px 8px; } .news { gap: 2px; } .news div { gap: 6px; font-size: 13px; } .news b { font-family: var(--text); } .write .low { gap: 8px; } .news div { font-size: 14px; } .news .ic { width: 20px; height: 20px; } .write .days { font-size: 14px; margin: 2px 0 0; }
   .story { font-size: 15px; line-height: 1.3; }
-  .fork { top: calc(var(--edge) + var(--t) + 66px); } .signarm { --tip: 32px; width: clamp(214px, 31vw, 256px); } .signarm .h { font-size: 15px; } .signarm .treats .words { display: block; }
-  .signarm .words { display: none; } .signarm .one .words { display: block; } .signarm .in { padding-block: 6px !important; } .signarm .tip .ic { width: 22px; height: 22px; } .signarm .l { margin-top: 1px; } .signarm .l .ic { width: 20px; height: 20px; } .signarm .h { margin-bottom: 2px; }
-  .hud:has(.banner.on) ~ .toasts { top: calc(var(--t) + 156px); }
+  .hud { --edge: 9px; } #touch .extras { bottom: calc(115px + var(--b)); } .dial { width: 46px; } .dial .lab { font-size: 13px; margin-top: 1px; } .clocks .dial { width: 54px; } .odo > em { display: none; } .odo .next { font-size: 14px; }
+  .fork, .banner, .way, .lastword { top: calc(73px + var(--t)); } .lastword { width: clamp(214px, 33vw, 290px); padding: 8px 10px 9px 8px; gap: 2px 9px; } .lastword .pic { width: 44px; } .lastword .txt { font-size: 14px; line-height: 1.25; }
+  .way { padding: 3px 11px 3px 4px; } .odo .next span:last-child { max-width: 24vw; } .par { display: none; }
+  .signarm { --tip: 32px; width: clamp(228px, 31vw, 260px); } .signarm .h { font-size: 15px; } .signarm .treats .words { display: block; } .signarm .l { line-height: 1.12; }
+  .signarm .words { display: none; } .signarm .few .words { display: block; } .signarm .in { padding-block: 5px !important; } .signarm .tip .ic { width: 22px; height: 22px; } .signarm .l { margin-top: 0; } .signarm .l .ic { width: 19px; height: 19px; } .signarm .h { margin-bottom: 2px; }
   .prompt { bottom: calc(20px + var(--b)); max-width: 30vw; padding: 8px 14px; }
-  .banner { top: calc(var(--t) + 84px); }   .toasts { max-width: 30vw; top: calc(var(--t) + 74px); } html.screen-open .toasts { left: 23vw; top: calc(var(--t) + 50px); max-width: 42vw; }
+  .banner div { padding: 7px 18px 6px; } .banner b { font-size: 21px; } .banner span { font-size: 13.5px; display: block; line-height: 1.2; }
+  .toasts { top: calc(6px + var(--t)); gap: 3px; } .toast { padding: 3px 10px 3px 6px; gap: 6px; font-size: 14px; line-height: 1.12; } .toast .ic { width: 22px; height: 22px; } html.screen-open .toasts { left: 23vw; top: calc(var(--t) + 50px); max-width: 42vw; }
 }
 /* ---------- upright phones: it works, sideways is nicer ---------- */
 @media (orientation: portrait) and (max-width: 700px) {
@@ -414,8 +435,8 @@ html.has-touch.riding[data-input=touch] #touch { visibility: visible; }
   .talk .pic { width: 88px; } .cards { grid-template-columns: 1fr; } .card { flex-direction: row; flex-wrap: wrap; text-align: left; } .card > .ic { width: 36px; height: 36px; } .card .note { width: 100%; } .card .num { display: none; }
   .book header { flex-wrap: wrap; } .tabs { order: 3; flex: 1 0 100%; } .book h2 { flex: 1; } .tabs button { flex: 1; padding: 6px 2px; font-size: 13px; text-align: center; }
   .postcard { grid-template-columns: 1fr; grid-template-rows: 1fr 1.1fr; max-height: none; } .write { border: 0; padding: 0; } .endbtns { flex-wrap: wrap; }
-  .toasts, html.screen-open .toasts, .hud:has(.banner.on) ~ .toasts { left: 50%; top: calc(88px + var(--t)); max-width: 90vw; }
-  .fork { top: calc(130px + var(--t)); } .signarm { width: 48vw; --tip: 22px; font-size: 13px; } .signarm .tip .ic, .signarm .words, .signarm .l > .ic:first-child + span + .ic + span { display: none; }
-  .hud .sky, .hud .with, .legend { display: none; } .odo .next { max-width: 44vw; } .odo .next span:last-child { overflow: hidden; text-overflow: ellipsis; -webkit-text-stroke-width: 3px; } .signarm .h { flex-wrap: wrap; gap: 0 8px; } .bagged { grid-template-columns: 1fr; } #touch .bar { width: 150px; } .prompt { bottom: calc(190px + var(--b)); max-width: 80vw; }
+  .toasts, html.screen-open .toasts { left: 5vw; width: 90vw; max-width: none; transform: none; top: calc(88px + var(--t)); }
+  .fork, .banner, .way, .lastword { top: calc(174px + var(--t)); } .lastword { width: calc(100vw - 2 * var(--edge)); } .clocks { left: auto; right: 16px; top: -72px; } .odo .far { flex-wrap: wrap; width: 118px; row-gap: 3px; } .odo .speed { margin-left: 0; } .odo > em { display: none; } .signarm { width: 48vw; --tip: 22px; font-size: 13px; } .signarm .tip .ic, .signarm .words, .signarm .l > .ic:first-child + span + .ic + span { display: none; }
+  .hud .sky, .hud .with, .legend { display: none; } .odo .next span:last-child { max-width: 50vw; } .signarm .h { flex-wrap: wrap; gap: 0 8px; } .bagged { grid-template-columns: 1fr; } #touch .bar { width: 150px; } .prompt { bottom: calc(190px + var(--b)); max-width: 80vw; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; } }

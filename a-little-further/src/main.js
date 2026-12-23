@@ -203,14 +203,14 @@ class App {
       while (this.acc >= STEP && n++ < cap) { this.step(STEP, inp); this.acc -= STEP; } if (n >= cap) this.acc = 0;
     }
     if (this.mode === 'ride' && !this.paused) this.rideLogic(real, inp);
-    if (this.mode === 'photo') { this.photoT += real; if (this.photoT > 0.9 && !this.snapped) { this.snapped = true; this.keepPhoto(); this.sound.cue('photo'); this.hud.flash?.(); } if (this.photoT > 2.1 || this.snapped && this.photoT > 1.1 && (inp.gas > 0 || inp.brake > 0 || inp.pause || inp.use)) this.photoDone(); }
+    if (this.mode === 'photo') { if (inp.use) this.useNext = true; this.photoT += real; if (this.photoT > 0.9 && !this.snapped) { this.snapped = true; this.keepPhoto(); this.sound.cue('photo'); this.hud.flash?.(); } if (this.photoT > 2.1 || this.snapped && this.photoT > 1.1 && (inp.gas > 0 || inp.brake > 0 || inp.pause || inp.use)) this.photoDone(); }
     if (this.wantPhoto > 0 && (this.wantPhoto -= real) <= 0) { this.keepPhoto(); this.sound.cue('photo'); this.hud.flash?.(); }
     this.draw(real);
   }
   rideLogic(dt, inp) {
     const b = this.bike, trip = this.trip, { leg, s } = this.loc; if (!leg) return;
     if (trip.over) { this.ending += dt; if (this.ending > 1.2) this.endTrip(); return; }
-    const near = b.down > 0 ? null : this.nearby(); this.hud.prompt(near ? near.label : null, near?.type); if (near && (inp.use || this.autoStop)) return this.rollTo(near);
+    const near = b.down > 0 ? null : this.nearby(); this.hud.prompt(near ? near.label : null, near?.type); const use = inp.use || this.useNext; this.useNext = false; if (near && (use || this.autoStop)) return this.rollTo(near);
     if (this.entered) { this.entered = false; this.save(); }
     // out of petrol, or the bike has had enough: the trip says when it is time for the choice
     if (this.troubleNow && b.down <= 0) { this.troubleNow = false; const sc = trip.troubleScene(); if (sc) { this.mode = 'scene'; this.place = { type: 'trouble' }; return this.showScene(sc); } }
