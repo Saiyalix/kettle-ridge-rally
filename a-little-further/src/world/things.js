@@ -93,6 +93,7 @@ export function placeThings(leg, seed) {
     let best = null, bv = -1e9;
     for (let s = S0 + 60; s < S1 - 60; s += 8) {
       if (bend(s - 45, s + 30) > 1 / 90) continue;
+      if (Math.max(Math.abs(y(s) - y(s - 20)), Math.abs(y(s) - y(s + 20))) > 20 * 0.055) continue;
       const v = (y(s - 40) + y(s + 40)) / 2 - y(s) + rng.next() * 0.4 - Math.abs(y(s + 10) - y(s - 10)) * 1.5; if (v > bv) { bv = v; best = s; }
     }
     if (best !== null) makeFord(leg, best, rng, add, used);
