@@ -1,0 +1,7 @@
+{
+  "route": {"seeds": 12, "firstSeed": 1, "roads": 16, "maxMs": 30, "stepOnRoad": 0.12, "stepOffRoad": 0.35, "forkGap": 12, "forkAhead": 400, "freeWay": 2, "sight": 50, "lateShare": 0.02, "sceneryClear": 2.2},
+  "ride": {"top": [125, 145], "to80": [3.5, 6], "brake80": [20, 34], "gravelTop": 100, "dirtTop": 95, "straight": 0.8, "past": 4, "answer": 0.55, "answerSpread": 0.08, "slide": [10, 25], "noFallBelow": 35, "down": [1.6, 2.5], "outOfWood": 100},
+  "trips": {"trips": 16, "longestTrip": 2400, "stuck": 12, "medianKm": [18, 45], "minutes": [20, 50], "shortest": 4, "petrolSeeds": 400, "saves": 8, "riding": 0.8},
+  "play": {"bootMs": 12000, "budget": {"high": [160, 450000], "low": [110, 220000]}, "longSpeed": 40, "grow": {"geometries": [1.3, 30], "textures": [1.2, 4], "nodes": [1.15, 30], "heap": [1.35, 15]}, "hitchMs": 30},
+  "knownIssues": {}
+}
