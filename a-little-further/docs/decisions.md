@@ -31,3 +31,11 @@
   shows on the jacket, the number plate, in bends, at stops and in photos.
 - **Expected values changed** in `tests/expected.json`: 0-80, braking, loose-ground speed and slides fit the new riding; new checks play a slow-thumbed
   key rider at the first road's speed (must stay on) and at 150 km/h (must get into trouble without braking, and be fine with it).
+
+## 2026-12-24: graphics round
+- Owner: "I want all your departments to fully focus on graphics ... ambient occlusion, normal mapping ... detailed shadows, lighting, higher detailed
+  models", then "apply subsurface scattering, soft directional shadows ... volumetric particle effects like dust from behind the motorbike".
+  This replaces "keep it like not overly detailed" from 2026-12-23, but not "simple colors": shapes and colours stay clear, material and light get rich.
+- **Three graphics levels instead of two** (high, mid, low), because rich light costs too much for a phone. Phones start on mid.
+- **Budgets raised:** high from 160 calls / 450k triangles to 260 / 1.2 million; mid is new at 170 / 500k; low stays 110 / 220k.
+- **Everything made in code**, no downloaded textures or models: the play page may not load files from elsewhere, and it keeps one style.

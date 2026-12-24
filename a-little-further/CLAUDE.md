@@ -13,7 +13,7 @@ Why things are as they are: `docs/decisions.md`. What's next: `docs/roadmap.md`.
   the Claude Code cloud session. Plays on a private claude.ai play page, often on a phone held sideways.
 - Wants plain language, small steps, practical output. No corporate language, no filler.
 - Asked for: motorbike riding first, an adventure with roguelike elements, get as far as you can, a **comfy feel, not
-  competitive**, simple colours and shapes, their own Transalp as the bike with its Honda lettering clearly visible, and
+  competitive**, simple colours and shapes (since 2026-12-24 with rich material, light and shadow on them), their own Transalp as the bike with its Honda lettering clearly visible, and
   "make it as good as you can, keep improving on it".
 
 ## Rules of the game (change only when the owner says so in the chat)
@@ -45,8 +45,8 @@ Changed 2026-12-24 at the owner's request ("super arcadey ... not very realistic
 ## Technical rules
 
 - Plain ES modules, no build step, three.js from `lib/`. Only `src/render/` imports three. Physics 120 Hz.
-- Runs on a mid-range phone: High at most 160 draw calls and 450k triangles, Low at most 110 and 220k. No hitch over
-  30 ms from making new road or ground (spread the work over frames).
+- Three graphics levels: high (computers) at most 260 draw calls and 1.2 million triangles, mid (phones) 170 and 500k, low 110 and 220k.
+  No hitch over 30 ms from making new road or ground (spread the work over frames). Graphics contract: `docs/graphics-plan.md`.
 - The play page is a sandboxed claude.ai page: no `alert/confirm/prompt`, no downloads, no remote images, storage may be missing.
 - Test hooks: `window.GAME` is the app; `GAME.autopilot = true` lets the robot ride; `GAME.timeScale = 8` runs faster.
 

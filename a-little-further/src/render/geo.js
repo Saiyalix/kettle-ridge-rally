@@ -4,6 +4,7 @@
 //   2 / 3 leg that swings (left / right phase)   4 head that nods   5 tinted leg/arm swinging with 2   6 same with 3
 import * as THREE from 'three';
 import { hash2, lerp } from '../core/math.js';
+import { surfId } from './surf.js';
 
 const _c = new THREE.Color();
 const cache = new Map();
@@ -25,13 +26,15 @@ function ico(detail) {
 
 export class Geo {
   constructor() {
-    this.p = []; this.n = []; this.c = [];
+    this.p = []; this.n = []; this.c = []; this.s = []; this.layer = 0; this.ao = 1;
     this.m = new THREE.Matrix4(); this.stack = [];
     this.rgb = [1, 1, 1]; this.tag = 0; this.grade = null; this.smooth = null;
     this._v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     this._e = new THREE.Vector3(); this._f = new THREE.Vector3();
   }
   col(hex, tag = 0) { this.rgb = typeof hex === 'object' ? hex : lin(hex); this.tag = tag; return this; }
+  // What the next shapes are made of (surf.js): g.surf('bark'). Stays until the next surf().
+  surf(name) { this.layer = surfId(name); return this; }
   // Baked light: colour multiplied from lo (at height y0) to hi (at y1).
   shade(y0, y1, lo, hi) { this.grade = y1 === undefined ? null : [y0, y1, lo, hi]; return this; }
   in(x, y, z, ry, fn, s = 1, rx = 0, rz = 0) {
@@ -45,7 +48,7 @@ export class Geo {
     this.p.push(v.x, v.y, v.z); this.n.push(n.x, n.y, n.z);
     let k = 1; const g = this.grade;
     if (g) { const t = Math.min(1, Math.max(0, (v.y - g[0]) / (g[1] - g[0]))); k = lerp(g[2], g[3], t); }
-    this.c.push(this.rgb[0] * k, this.rgb[1] * k, this.rgb[2] * k, this.tag);
+    this.c.push(this.rgb[0] * k, this.rgb[1] * k, this.rgb[2] * k, this.tag); this.s.push(this.layer, this.ao);
   }
   tri(ax, ay, az, bx, by, bz, cx, cy, cz, smoothFrom) {
     const [a, b, c] = this._v;
@@ -80,6 +83,56 @@ export class Geo {
       if (caps && r1 > 1e-4) this.tri(x, t, z, ...c, ...d);
       if (caps && r0 > 1e-4) this.tri(x, y, z, ...a, ...b);
     }
+    return this;
+  }
+  // Triangle with its own normal per corner (each [x, y, z]), for shapes that must look round.
+  triN(a, b, c, na, nb, nc) {
+    const P = [a, b, c], N = [na, nb, nc], nm = this._nm || (this._nm = new THREE.Matrix3()); nm.getNormalMatrix(this.m);
+    const A = new THREE.Vector3(...a), e = new THREE.Vector3(...b).sub(A).cross(new THREE.Vector3(...c).sub(A)); if (e.lengthSq() < 1e-14) return this;
+    for (let i = 0; i < 3; i++) this._vert(this._e.set(...P[i]).applyMatrix4(this.m), this._f.set(...N[i]).applyMatrix3(nm).normalize());
+    return this;
+  }
+  // Round shape turned around y from a profile [[radius, y], ...] going up. Bends sharper than `crease` (radians) stay a hard edge.
+  lathe(x, y, z, prof, n = 12, crease = 0.7) {
+    const seg = []; for (let i = 0; i + 1 < prof.length; i++) { const dr = prof[i + 1][0] - prof[i][0], dy = prof[i + 1][1] - prof[i][1], l = Math.hypot(dr, dy) || 1; seg.push([dy / l, -dr / l]); }
+    const mix = (i, j) => { const a = seg[i], b = seg[j]; if (!b || a[0] * b[0] + a[1] * b[1] < Math.cos(crease)) return a; const l = Math.hypot(a[0] + b[0], a[1] + b[1]) || 1; return [(a[0] + b[0]) / l, (a[1] + b[1]) / l]; };
+    for (let i = 0; i < seg.length; i++) {
+      const lo = mix(i, i - 1), hi = mix(i, i + 1), [r0, y0] = prof[i], [r1, y1] = prof[i + 1];
+      for (let k = 0; k < n; k++) {
+        const u = k / n * Math.PI * 2, v = (k + 1) / n * Math.PI * 2, cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
+        const P = (r, h, c, s) => [x + c * r, y + h, z + s * r], N = (q, c, s) => [c * q[0], q[1], s * q[0]];
+        this.triN(P(r0, y0, cu, su), P(r1, y1, cu, su), P(r1, y1, cv, sv), N(lo, cu, su), N(hi, cu, su), N(hi, cv, sv));
+        this.triN(P(r0, y0, cu, su), P(r1, y1, cv, sv), P(r0, y0, cv, sv), N(lo, cu, su), N(hi, cv, sv), N(lo, cv, sv));
+      }
+    }
+    return this;
+  }
+  // Box with soft edges that catch the light (r = size of the bevel). Stands on (x, y, z) like box(). 44 triangles.
+  rbox(x, y, z, w, h, d, r = 0.03) {
+    const H = [w / 2, h / 2, d / 2], c = [x, y + h / 2, z]; r = Math.min(r, H[0] * 0.95, H[1] * 0.95, H[2] * 0.95);
+    // corner (sx, sy, sz) as it lies on the face of axis a
+    const V = (s, a) => s.map((q, i) => c[i] + q * (i === a ? H[i] : H[i] - r)), ax = (a, q) => [0, 1, 2].map(i => (i === a ? q : 0));
+    const put = (a, b, e, na, nb, ne) => { const u = b.map((q, i) => q - a[i]), v = e.map((q, i) => q - a[i]), f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], o = a.map((q, i) => q - c[i]);
+      if (f[0] * o[0] + f[1] * o[1] + f[2] * o[2] >= 0) this.triN(a, b, e, na, nb, ne); else this.triN(a, e, b, na, ne, nb); };
+    for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {                                        // faces
+      const b = (a + 1) % 3, e = (a + 2) % 3, q = (i, j) => { const v = [0, 0, 0]; v[a] = s; v[b] = i; v[e] = j; return V(v, a); }, n = ax(a, s);
+      put(q(-1, -1), q(1, -1), q(1, 1), n, n, n); put(q(-1, -1), q(1, 1), q(-1, 1), n, n, n);
+    }
+    for (let e = 0; e < 3; e++) { const a = (e + 1) % 3, b = (e + 2) % 3; for (const s of [-1, 1]) for (const t of [-1, 1]) {   // edges
+      const q = (k, f) => { const v = [0, 0, 0]; v[a] = s; v[b] = t; v[e] = k; return V(v, f); }, na = ax(a, s), nb = ax(b, t);
+      put(q(-1, a), q(1, a), q(1, b), na, na, nb); put(q(-1, a), q(1, b), q(-1, b), na, nb, nb); } }
+    for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) { const v = [i, j, k]; put(V(v, 0), V(v, 1), V(v, 2), ax(0, i), ax(1, j), ax(2, k)); }
+    return this;
+  }
+  // Round hose through points [[x, y, z], ...]; r = radius or a list with one radius per point.
+  tube(pts, r = 0.05, n = 6) {
+    const V = pts.map(p => new THREE.Vector3(...p)), R = i => (Array.isArray(r) ? r[i] : r), ring = [], T = new THREE.Vector3(), up = new THREE.Vector3(), side = new THREE.Vector3();
+    V.forEach((p, i) => {
+      T.subVectors(V[Math.min(i + 1, V.length - 1)], V[Math.max(i - 1, 0)]).normalize();
+      if (!i) up.set(Math.abs(T.y) > 0.9 ? 1 : 0, Math.abs(T.y) > 0.9 ? 0 : 1, 0); side.crossVectors(T, up).normalize(); up.crossVectors(side, T).normalize();
+      ring.push(Array.from({ length: n + 1 }, (_, k) => { const a = k / n * Math.PI * 2, nn = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(up, Math.sin(a)); return [p.clone().addScaledVector(nn, R(i)).toArray(), nn.toArray()]; }));
+    });
+    for (let i = 0; i + 1 < ring.length; i++) for (let k = 0; k < n; k++) { const [a, b, c, d] = [ring[i][k], ring[i][k + 1], ring[i + 1][k + 1], ring[i + 1][k]]; this.triN(a[0], c[0], b[0], a[1], c[1], b[1]); this.triN(a[0], d[0], c[0], a[1], d[1], c[1]); }
     return this;
   }
   // Stick between two points.
@@ -123,6 +176,7 @@ export class Geo {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.n), 3));
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.c), 4));
+    g.setAttribute('aSurf', new THREE.BufferAttribute(new Float32Array(this.s), 2));      // surface layer, baked shade 0..1
     g.computeBoundingSphere();
     return g;
   }

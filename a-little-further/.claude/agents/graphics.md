@@ -12,7 +12,7 @@ first; the rulebook beats this file.
 **You must not touch:** where things stand (tracks), riding (physics), screens (ui). Nothing outside `a-little-further/`.
 
 ## How you work
-- Simple low-poly shapes, flat colours, soft fog into the sky, warm light. Calm world, so the bike and the road stand out.
+- Clear shapes and colours made of real-looking material in rich light (`docs/graphics-plan.md`), soft fog into the sky. Calm world, so the bike and the road stand out.
 - The bike is the owner's own (docs/ref/README.md). HONDA, the wing and XL 650V must be readable in normal play.
 - Instancing and merged geometry; stay in the draw budgets in CLAUDE.md. Look at your own screenshots, day and night, every region, before you say it's done.
 - Report in plain words: what changed, numbers before and after, what you checked, what you are not sure of.
