@@ -105,9 +105,9 @@ function makeRoad(from, o, rng) {
   const weather = rng.weighted(sky);
 
   // Length, petrol and cans: riding normally there is always enough left for the next station (rule 6).
-  let length = lerp(1450, 2750, clamp(depth / 13, 0, 1) ** 0.8) * rng.range(0.86, 1.16) * (rest ? 0.85 : 1);
+  let length = lerp(1650, 3800, clamp(depth / 13, 0, 1) ** 0.8) * rng.range(0.86, 1.16) * (rest ? 0.85 : 1);
   if (other && Math.abs(length / other.length - 1) < 0.12) length *= length > other.length ? 1.14 : 0.86;
-  length = clamp(length, 1200, 2800);
+  length = clamp(length, 1350, 3850);
   const have = from.stop === 'fuel' ? 100 : from.reserve;
   let cans = rng.chance((0.18 + 0.16 * tone) * (1 - 0.6 * D)) ? 1 : 0, reserve;
   if (o.petrol) { length = Math.min(length, (have - 6) / (FUEL_RATE * FUEL_SURFACE[road])); reserve = 100; } else {

@@ -16,8 +16,8 @@ import { Hud } from './ui/hud.js';
 import { Screens } from './ui/screens.js';
 
 const STEP = 1 / 120, $ = id => document.getElementById(id);
-const POSE = ['x', 'y', 'z', 'heading', 'lean', 'pitch', 'slide', 'steer', 'forkF', 'forkR', 'wheelF', 'wheelR', 'speed'];
-const ANGLES = new Set(['heading']);
+const POSE = ['x', 'y', 'z', 'heading', 'lean', 'pitch', 'slide', 'steer', 'forkF', 'forkR', 'wheelF', 'wheelR', 'speed', 'course', 'turn', '_shoot', '_over'];
+const ANGLES = new Set(['course', 'heading']);
 
 class App {
   constructor() {
@@ -191,7 +191,7 @@ class App {
     const v = clamp((e.v || 0) / 12, 0.15, 1); if (e.type !== 'up') this.sound.cue(e.type === 'brush' ? e.what : e.type, { v }); this.view.effect(e.type, { x: this.bike.x, y: this.bike.y, z: this.bike.z, v, surface: this.bike.surface, what: e.what, vx: this.bike.vx, vz: this.bike.vz });
     if (this.trip) this.toast(this.trip.hit(e)); if ((e.type === 'crash' || e.type === 'knock') && navigator.vibrate && this.touch) try { navigator.vibrate(e.type === 'crash' ? 120 : 30); } catch { /* not allowed here */ }
   }
-  tripEvent(e) { if (e.type === 'trouble') this.troubleNow = true; if (e.toast) this.toast(e.toast); if (e.type === 'lowFuel') this.sound.cue('lowfuel'); if (e.cue) this.sound.cue(e.cue); if (e.type === 'gear') this.view.setGear(this.trip.gear); }
+  tripEvent(e) { if (e.type === 'trouble') this.troubleNow = true; if (e.toast) this.toast(e.toast); if (e.type === 'lowFuel') this.sound.cue('lowfuel'); if (e.cue) this.sound.cue(e.cue); if (e.type === 'faster') this.sound.cue('faster'); if (e.type === 'gear') this.view.setGear(this.trip.gear); }
 
   frame(ms) {
     requestAnimationFrame(m => this.frame(m)); const real = Math.min(0.1, (ms - (this.last ?? ms)) / 1000); this.last = ms; this.watchSpeed(real);
@@ -234,7 +234,7 @@ class App {
     let mode = 'ride', focus = null; if (this.mode === 'title') mode = 'title'; else if (this.mode === 'photo') mode = 'photo'; else if (b.down > 0) mode = 'crash'; else if (this.mode === 'end') mode = 'photo';
     else if (this.place?.type === 'stop' || this.mode === 'roll' && this.roll.place.type === 'stop') { mode = 'stop'; focus = (this.place || this.roll.place).leg.stop; } else if (this.place?.type === 'meet' || this.mode === 'roll') { mode = 'meet'; focus = (this.place?.thing || this.roll?.place.thing); }
     this.view.render({ bike: p, route: this.route, time: trip.time, weather: trip.weather || 'clear', camera: { mode, focus, near: this.settings.camera !== 'far', panel: this.mode === 'scene' }, dt: frozen ? 0 : dt, t: this.t });
-    const e = this.ears, m = this.route.regionMix(b.x, b.z, this.mix); e.mode = this.mode; e.paused = this.paused; e.speed = Math.abs(b.speed); e.rpm = b.rpm; e.gear = b.gear; e.gas = b.gas; e.surface = b.surface; e.slide = Math.min(1, Math.abs(b.slide) * 3); e.grounded = b.grounded; e.region = m.t > 0.5 ? m.b : m.a; e.weather = trip.weather || 'clear'; e.time = trip.time; e.down = b.down; e.noFuel = !p.engine; e.limp = !!trip.mods?.limp; e.stop = this.place?.leg?.stop?.kind || null; this.sound.update(e, dt);
+    const e = this.ears, m = this.route.regionMix(b.x, b.z, this.mix); e.mode = this.mode; e.paused = this.paused; e.speed = Math.abs(b.speed); e.rpm = b.rpm; e.gear = b.gear; e.gas = b.gas; e.surface = b.surface; e.slide = Math.min(1, Math.abs(b.slide) * 2); e.over = b._over; e.shoot = b._shoot; e.wake = clamp((trip.spec?.depth || 0) / 14, 0, 1); e.grounded = b.grounded; e.region = m.t > 0.5 ? m.b : m.a; e.weather = trip.weather || 'clear'; e.time = trip.time; e.down = b.down; e.noFuel = !p.engine; e.limp = !!trip.mods?.limp; e.stop = this.place?.leg?.stop?.kind || null; this.sound.update(e, dt);
   }
   // Too slow on High for a while (and the player hasn't chosen)? Go to Low by ourselves.
   watchSpeed(dt) {

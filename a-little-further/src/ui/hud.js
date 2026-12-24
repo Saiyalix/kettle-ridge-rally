@@ -15,6 +15,11 @@ const dial = (id, ic, label) => {
     <path d="M${pt(-120, 25)}A25 25 0 0 1 ${pt(-72, 25)}" class="red"/><g class="ticks">${ticks}</g><g class="needle"><path d="M32 36L30 32L32 11L34 32Z"/></g><circle cx="32" cy="32" r="4" class="hub"/>
     <circle cx="32" cy="49" r="5" class="lamp"/></svg><span class="mark">${icon(ic)}</span><span class="lab" aria-hidden="true">${label}</span></div>`;
 };
+// The speed clock: same size, same needle. The amber band runs as far as the bike can go today, and grows on every new road.
+const FULL = 200, sweep = v => -120 + 240 * Math.max(0, Math.min(1, v / FULL)), BAND = 25 * Math.PI * 240 / 180;      // the scale never changes, so faster looks faster
+const speedDial = () => `<div class="dial speedo" role="img" aria-label="Speed"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" class="rim"/><circle cx="32" cy="32" r="28" class="face"/>
+    <path d="M10.300 44.500A25 25 0 1 1 53.700 44.500" class="track"/><path d="M10.300 44.500A25 25 0 1 1 53.700 44.500" class="band" stroke-dasharray="${BAND.toFixed(1)} 200" stroke-dashoffset="${BAND.toFixed(1)}"/>
+    <g class="top"><path d="M32 2V12"/></g><g class="needle"><path d="M32 36L30 32L32 11L34 32Z"/></g><circle cx="32" cy="32" r="4" class="hub"/></svg><b class="kmh" data-k="speed">0</b><span class="lab" aria-hidden="true">km/h</span></div>`;
 // Both dials standing still, for the pause screen: always with their names.
 export function clocks(t) {
   const el = make('div', 'clocks', dial('fuel', 'fuel', 'Petrol') + dial('bike', 'wrench', 'Bike'));
@@ -33,8 +38,8 @@ export class Hud {
     Hud.current = this; this.on = false; this.last = {}; this.live = []; this.queue = []; this.timers = {}; this.sayLeft = 0;
     const el = this.el = make('div', 'hud'); el.id = 'hud';
     el.innerHTML = `
-      <div class="tl">${dial('fuel', 'fuel', 'Petrol')}${dial('bike', 'wrench', 'Bike')}
-        <div class="odo"><div class="far"><b data-k="dist">0.0</b><span>km</span><div class="speed"><b data-k="speed">0</b> km/h</div></div>
+      <div class="tl">${speedDial()}${dial('fuel', 'fuel', 'Petrol')}${dial('bike', 'wrench', 'Bike')}
+        <div class="odo"><div class="far"><b data-k="dist">0.0</b><span>km</span></div>
           <div class="next"><span data-k="nexticon"></span><span data-k="next"></span></div><em data-k="best"></em></div></div>
       <div class="tr"><div class="bits"><div class="money"><b data-k="coins">0</b>${icon('coin')}</div><div class="with" data-k="with"></div></div>
         <div class="sky"><svg viewBox="0 0 72 40" aria-hidden="true"><path d="M8 34A28 28 0 0 1 64 34" class="arc"/><g class="orb"><circle cx="36" cy="6" r="6"/></g><path d="M2 34H70" class="ground"/></svg><span data-k="day">Day 1</span></div>
@@ -50,6 +55,7 @@ export class Hud {
     this.k = {}; el.querySelectorAll('[data-k]').forEach(n => { this.k[n.dataset.k] = n; });
     this.q = s => el.querySelector(s);
     this.fuelN = this.q('.fuel .needle'); this.bikeN = this.q('.bike .needle'); this.orb = this.q('.orb');
+    this.speedo = this.q('.speedo'); this.speedN = this.q('.speedo .needle'); this.band = this.q('.speedo .band'); this.topM = this.q('.speedo .top');
     this.wayEl = this.q('.way'); this.word = this.q('.lastword');
     this.word.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.say(null); });
     addEventListener('resize', () => this.fit());
@@ -83,7 +89,7 @@ export class Hud {
     this.put('dist', ((s.dist || 0) / 1000).toFixed(1));
     const b = s.best || 0, gap = b - s.dist;
     this.put('best', b < 500 ? '' : gap <= 0 ? 'Your furthest yet' : gap < 1500 ? `Best ${(b / 1000).toFixed(1)}` : '');
-    this.put('speed', String(Math.round(s.speed || 0)));
+    this.pace(s, now);
     const stop = !s.visited && s.toStop > 14 && s.toStop < 1e6;
     if (this.put('next', stop ? `${near(s.toStop)} to ${(s.stopName || STOP[s.stopKind] || 'the next stop').replace(/ \([^)]*\)$/, '')}` : '') && this.live.length) this.fit();
     this.put('nexticon', stop ? icon(STOP_ICON[s.stopKind] || 'sign') : '', true);
@@ -95,6 +101,25 @@ export class Hud {
     const h = (((s.time ?? 12) % 24) + 24) % 24, light = h >= 6 && h < 20.5, f = light ? (h - 6) / 14.5 : ((h < 6 ? h + 24 : h) - 20.5) / 9.5;
     if (this.last.light !== light) { this.last.light = light; this.q('.sky').classList.toggle('night', !light); }
     this.turn('orb', this.orb, -78 + 156 * f);
+  }
+  // Speed now, and how far the bike could go. s.top (km/h) grows during a trip; s.shoot 0..1 is the push out of a good slide.
+  pace(s, now) {
+    const G = globalThis.GAME, top = Math.round(s.top ?? G?.trip?.topSpeed ?? 0), v = s.speed || 0, shoot = (s.shoot ?? G?.bike?._shoot ?? 0) > 0.25, L = this.last;
+    this.put('speed', String(Math.round(v))); this.turn('ns', this.speedN, sweep(v));
+    if (L.shoot !== shoot) { L.shoot = shoot; this.speedo.classList.toggle('shoot', shoot); }
+    if (top && L.top !== top) {
+      const same = L.top && s.dist >= L.dist && s.dist - L.dist < 1500;                   // else another trip was opened: no fuss
+      this.band.style.strokeDashoffset = (BAND * (1 - Math.min(1, top / FULL))).toFixed(1); this.topM.style.transform = `rotate(${sweep(top).toFixed(0)}deg)`;
+      this.speedo.setAttribute('aria-label', `Speed. The bike can do ${top} km/h`);
+      if (same && top > L.top) { this.speedo.classList.remove('faster'); void this.speedo.offsetWidth; this.speedo.classList.add('faster'); }
+      L.top = top; this.quickAt = now;
+    }
+    L.dist = s.dist;
+    // The first time the bike is really quick, and being ridden that way: one piece of advice, once ever.
+    if (top >= 98 && v > top * 0.85 && now - this.quickAt > 5000 && !this.advised) {
+      this.advised = true; const seen = G?.meta && (G.meta.tips ||= {});
+      if (!seen?.bends) { if (seen) seen.bends = 1; this.toast({ text: 'Too fast for a bend? Brake or let it slide.', tip: true }); }
+    }
   }
   bump(node) { node.classList.remove('bump'); void node.offsetWidth; node.classList.add('bump'); }
 

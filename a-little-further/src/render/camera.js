@@ -1,9 +1,9 @@
-// The camera. Riding: low behind and a little to the side, so the lettering on the fairing shows; drifts to the outside of a bend and
-// looks into it. Every mode gives a wanted view; changes between modes are blended, nothing ever jumps.
+// The camera. Riding: straight behind, looking over the rider. Before a bend it swings to the outside, looks to where the road goes and
+// leans in with the bike, the same to both sides. Every mode gives a wanted view; changes between modes are blended, nothing ever jumps.
 import * as THREE from 'three';
 import { clamp, lerp, damp, smoothstep, wrapAngle, TAU } from '../core/math.js';
 
-const _a = new THREE.Vector3(), _solids = [], _loc = {};
+const _a = new THREE.Vector3(), _solids = [], _loc = {}, _p = {};
 const pose = () => ({ p: new THREE.Vector3(), l: new THREE.Vector3(), fov: 58, roll: 0, shift: 0, sy: 0 });
 
 export class ChaseCam {
@@ -49,24 +49,29 @@ export class ChaseCam {
     route.locate(b.x, b.z, _loc); let k = 0; const on = _loc.leg && _loc.dist < 14 && Math.abs(wrapAngle(_loc.heading - b.heading)) < 1.2;
     if (on) { const L = _loc.leg, i = _loc.s / L.step; for (const m of [6, 18, 32, 46]) k += L.k[clamp(Math.round(i + m / L.step), 0, L.n - 1)] / 4; } else k = clamp((b.steer || 0) * 0.02, -0.02, 0.02);
     const turn = clamp((k * 0.6 + (sp > 3 ? Math.tan(clamp(b.lean || 0, -0.7, 0.7)) * 9.8 / Math.max(sp * sp, 60) : 0) * 0.4) * 26, -1, 1); this.bend = damp(this.bend, turn, 1.5 * S, dt);
-    // Which side of the bike we are on: the outside of the bends. Changing over is a big move, so only for a real bend and not too often.
-    this.hold = (this.hold || 0) + dt; if (this.snap) { this.side = this.bend < -0.1 ? -1 : 1; this.hold = 0; } else if (on && _loc.leg.sign && _loc.leg.length - _loc.s > 38 && _loc.leg.length - _loc.s < 175) { this.hold = 6; this.side = -1; }      // a signpost ahead stands on the right: move over so the rider doesn't hide it
-    else if (this.bend * this.side < -0.42 && this.hold > 11) { this.side = -this.side; this.hold = 0; }
-    const psi = this.side * 0.56 + this.bend * 0.14; if (this.snap) { this.psi = psi; this.psiV = 0; } else { const w = sp > 1 ? 1.5 : 0.8; this.psiV = (this.psiV || 0) + (w * w * (psi - this.psi) - 2 * w * this.psiV) * dt; this.psi += this.psiV * dt; }
-    this.yaw += wrapAngle(b.heading + clamp((b.slide || 0) * -0.25, -0.2, 0.2) - this.yaw) * (1 - Math.exp(-(5.2 * S) * dt));
-    const near = o.near === undefined ? 1 : +o.near; this.near = damp(this.near, near, 3 * S, dt); const v = clamp(this.speed / 26, 0, 1), dn = lerp(3.15, 4.15, Math.sqrt(v)), df = lerp(5.2, 6.7, Math.sqrt(v)); this.dist = lerp(df, dn, this.near); this.h = lerp(lerp(2.0, 2.45, v), lerp(1.38, 1.62, v), this.near);
+    // Where the road is a good second from now, seen from the bike: that is where we look. + = to the right.
+    let into = clamp((b.turn || 0) * 0.45, -0.6, 0.6);
+    if (on) {
+      const L = _loc.leg, far = _loc.s + clamp(sp * 1.15, 13, 42), more = Math.max(0, far - L.length), p = L.at(Math.min(far, L.length), clamp(_loc.d || 0, -3, 3) * 0.6, _p), px = p.x + Math.sin(p.heading) * more, pz = p.z + Math.cos(p.heading) * more;
+      into = lerp(into, clamp(-wrapAngle(Math.atan2(px - b.x, pz - b.z) - this.yaw), -0.9, 0.9), smoothstep(14, 7, _loc.dist));
+    }
+    if (Math.abs(into) > 0.12) this.side = Math.sign(into);
+    const psi = clamp(into * 0.8, -0.46, 0.46) * smoothstep(1, 7, sp); if (this.snap) { this.psi = psi; this.psiV = 0; } else { const w = 3.4; this.psiV = (this.psiV || 0) + (w * w * (psi - this.psi) - 2 * w * this.psiV) * dt; this.psi += this.psiV * dt; }
+    // Follow the way we go, not the way the nose points: in a slide you see the bike turn sideways under you.
+    const crs = b.course === undefined ? b.heading : b.course; this.yaw += wrapAngle(crs + clamp((b.slide || 0) * 0.3, -0.16, 0.16) - (b.turn || 0) * 0.1 - this.yaw) * (1 - Math.exp(-(6.5 * S) * dt));
+    const near = o.near === undefined ? 1 : +o.near; this.near = damp(this.near, near, 3 * S, dt); const v = clamp(this.speed / 38, 0, 1), dn = lerp(3.5, 4.5, Math.sqrt(v)), df = lerp(5.4, 7.0, Math.sqrt(v)); this.dist = lerp(df, dn, this.near); this.h = lerp(lerp(2.55, 2.9, v), lerp(2.0, 2.2, v), this.near);
     this.y = damp(this.y, b.y, (b.grounded === false ? 4 : 11) * S, dt); if (Math.abs(this.y - b.y) > 1.6) this.y = b.y + Math.sign(this.y - b.y) * 1.6;
-    const ah = lerp(9, 24, v), fx = b.x + Math.sin(this.yaw) * ah, fz = b.z + Math.cos(this.yaw) * ah, g = route.height(fx, fz); this.ly = damp(this.ly, clamp(g - b.y, -ah * 0.22, ah * 0.22), 1.8 * S, dt); this.roll = damp(this.roll, -(b.lean || 0) * 0.075, 5 * S, dt);
+    const ah = lerp(9, 24, v), fx = b.x + Math.sin(this.yaw) * ah, fz = b.z + Math.cos(this.yaw) * ah, g = route.height(fx, fz); this.ly = damp(this.ly, clamp(g - b.y, -ah * 0.22, ah * 0.22), 1.8 * S, dt); this.roll = damp(this.roll, -clamp(b.lean || 0, -1, 1) * 0.2, 6 * S, dt); this.kick = damp(this.kick || 0, b._shoot || 0, 4 * S, dt);
   }
   ride(b, route) {
-    const W = this.want, a = this.yaw - this.psi, s = Math.sin(a), c = Math.cos(a), v = clamp(this.speed / 26, 0, 1);
+    const W = this.want, a = this.yaw - this.psi, s = Math.sin(a), c = Math.cos(a), v = clamp(this.speed / 38, 0, 1);
     // a tree between us and the bike: come closer, quickly; go back slowly
     let free = 1; if (route.solidsNear) { _solids.length = 0; const m = this.dist * 0.6; route.solidsNear(b.x - s * m, b.z - c * m, _solids); for (const o of _solids) { const dx = o.x - b.x, dz = o.z - b.z, al = -(dx * s + dz * c), ac = Math.abs(dx * c - dz * s); if (al > 1.3 && al < this.dist + 0.9 && ac < o.r + 0.42 && (o.r > 0.2)) free = Math.min(free, Math.max(0.42, (al - o.r - 0.7) / this.dist)); } }
     this.free = damp(this.free, free, this.snap ? 1e3 : free < this.free ? 9 : 1.1, this.dtl);
     const D = this.dist * this.free; W.p.set(b.x - s * D, this.y + this.h, b.z - c * D);
     let up = 0; for (const q of [0, 0.35, 0.7]) { const x = lerp(W.p.x, b.x, q), z = lerp(W.p.z, b.z, q), need = this.floor(route, x, z) + 0.75 - lerp(W.p.y, this.y + 1.1, q); if (need > up) up = need; } this.lift = damp(this.lift, up, this.snap ? 1e3 : up > this.lift ? 12 : 1.6, this.dtl); W.p.y += Math.max(this.lift, up > this.lift + 0.45 ? up - 0.45 : 0);
-    const A = lerp(4.2, 9.5, v), h = this.yaw - this.bend * 0.10; W.l.set(b.x + Math.sin(h) * A, this.y + lerp(0.98, 1.12, this.near) + this.ly * A / lerp(9, 24, v) * 0.7, b.z + Math.cos(h) * A);
-    W.fov = lerp(55, 64, v * v * 0.6 + v * 0.4); W.roll = this.roll; W.shift = clamp(this.psi / 0.56, -1, 1) * 0.15; W.sy = 0.0;
+    const A = lerp(4.2, 9.5, v), h = this.yaw - this.psi * 1.25; W.l.set(b.x + Math.sin(h) * A, this.y + lerp(1.2, 1.3, this.near) + this.ly * A / lerp(9, 24, v) * 0.7, b.z + Math.cos(h) * A);
+    W.fov = lerp(56, 70, v) + 5 * (this.kick || 0); W.roll = this.roll; W.shift = this.psi * 0.3; W.sy = 0.0;
   }
   title(b, route, aspect) {
     if (this.sunSide === undefined || this.t0 === this.t) { const L = this.light; this.sunSide = L && L.x * -Math.cos(b.heading) + L.z * Math.sin(b.heading) > 0 ? 1 : -1; }      // on the side the sun shines on

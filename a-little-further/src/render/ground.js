@@ -111,9 +111,14 @@ export class Ground {
   }
   // Lakes and streams.
   updateWaters() {
-    const list = this.route.waters || [], seen = new Set(); let built = false; this.moreWater = false;       // one at a time
-    for (const w of list) { seen.add(w); if (this.waters.has(w)) continue; if (built) { this.moreWater = true; continue; } built = true; const m = w.type === 'stream' ? this.stream(w) : this.lake(w); this.waters.set(w, m); this.root.add(m); }
+    const list = this.route.waters || [], seen = new Set(); let built = false; this.moreWater = false;       // one at a time, and the land under it first, a piece per frame
+    for (const w of list) { seen.add(w); if (this.waters.has(w)) continue; if (built || this.landUnder(w)) { built = this.moreWater = true; continue; } built = true; const m = w.type === 'stream' ? this.stream(w) : this.lake(w); this.waters.set(w, m); this.root.add(m); }
     for (const [w, m] of this.waters) if (!seen.has(w)) { this.root.remove(m); m.geometry.dispose(); this.waters.delete(w); }
+  }
+  // Is there land under this water yet? Makes one missing piece. True = made one, come again.
+  landUnder(w) {
+    const R = this.route; if (!R.groundReady || w.type === 'stream') return false; const r = w.r * 1.35 + 1, a = Math.floor((w.x - r) / CHUNK), b = Math.floor((w.x + r) / CHUNK), c = Math.floor((w.z - r) / CHUNK), d = Math.floor((w.z + r) / CHUNK);
+    for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) if (!R.groundReady(i, j)) { R.groundChunk(i, j); return true; } return false;
   }
   lake(w) {
     const R = w.r * 1.35, n = 40, rings = [0, 0.45, 0.7, 0.85, 1], p = [], c = [], P = (k, i) => { const a = i / n * Math.PI * 2, r = rings[k] * R, x = Math.cos(a) * r, z = Math.sin(a) * r; p.push(x, 0, z); const dep = w.level - this.route.height(w.x + x, w.z + z); c.push(clamp(1 - dep / 3, 0, 0.9), 0, 0, 1); };
@@ -129,6 +134,6 @@ export class Ground {
   }
   waterMesh(p, c, x, y, z, two) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(c), 4)); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, this.M.water); this.M.water.side = THREE.DoubleSide; m.position.set(x, y, z); return m;
+    const m = new THREE.Mesh(g, this.M.water); m.position.set(x, y, z); return m;
   }
 }

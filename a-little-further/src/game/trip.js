@@ -122,6 +122,7 @@ export class Trip {
     this.spec = leg.spec; this.legStart = this.dist; this.atStop = false; this.stop = null; this.weatherHeld = null; this._free = false; this.used = {}; this.at = null; this.behind = 0; this._told.low = this.fuel > B.LOW_FUEL ? false : this._told.low;
     this._note(this.spec); this._refresh();
     ev.push({ type: 'leg', spec: this.spec });
+    const d = this.spec.depth || 0; if (d > 0 && (d < 9 || d % 2)) ev.push({ type: 'faster', top: this.topSpeed, toast: { icon: 'engine', text: B.FASTER[d === 1 ? 0 : (d * 5 + this.seed) % B.FASTER.length].replace('{v}', `${this.topSpeed} km/h`), tone: 'good' } });
     if (from !== this.spec.region) { ev.push({ type: 'region', region: this.spec.region, name: REGION[this.spec.region] }); if (this.stats.regions.length === 6) this.card('allregions'); }
   }
 
@@ -132,6 +133,7 @@ export class Trip {
     if (this.over || !(dt > 0)) return flush();
     if (route.current && route.current !== this.leg) this._enter(route.current, ev);
     loc = loc || route.locate(bike.x, bike.z, this._loc) || this._loc;
+    const kmh = bike.speed * 3.6; if (kmh > (this.stats.fastest || 0) && kmh < 400) this.stats.fastest = kmh;
     const leg = this.leg, on = this._on = loc.leg === leg, v = bike.down > 0 ? 0 : Math.abs(bike.speed || 0), dx = v * dt;
     if (on) { this.s = loc.s; this.toStop = leg.stop ? leg.stop.s - loc.s : leg.length - loc.s; }
 
@@ -324,7 +326,8 @@ export class Trip {
       { id: 'coins', label: 'Rather have coins', icon: 'coin', leave: true, note: '+15 coins', act: () => { this.apply({ coins: 15 }); return back(); } }] });
   }
   openParcel(back) {
-    this.parcels--; if (this.fx.add.parcelCoins) this.apply({ coins: this.fx.add.parcelCoins });
+    // counted as opened once you have chosen, so closing the page in between loses nothing
+    const next = back; back = () => { this.parcels = Math.max(0, this.parcels - 1); if (this.fx.add.parcelCoins) this.apply({ coins: this.fx.add.parcelCoins }); return next(); };
     const ids = rollParts(this.rng, this.parts, 3 + (this.fx.add.parcelPick || 0), this.depth);
     return this.partScene({ title: 'The parcel', text: this.rng.pick(['Brown paper, a lot of string, and a smell of garage.', 'It rattles. That could be anything, and it is.', 'No name on it. Just "fragile", crossed out.', 'Somebody packed this with love and far too much tape.']), back, ids });
   }
@@ -421,6 +424,7 @@ export class Trip {
   get canMul() { return this.fx.mul.can || 1; }
   get canSize() { return Math.round(B.SPARE_CAN * this.canMul); }
   get kitSize() { return Math.round(B.KIT * (this.fx.mul.tools || 1)); }
+  get topSpeed() { return Math.round((this.fx.mul.top || 1) * B.paceAt(this.spec.depth || 0)); }
   get limping() { return this.health < B.LIMP; }
   get gear() { return this.parts.map(id => PART[id].gear).filter(Boolean); }
   get partList() { return this.parts.map(id => plain(PART[id])); }
@@ -440,7 +444,7 @@ export class Trip {
   _refresh() {
     const f = (this.fx = gather(this.parts)), g = f.mul, m = this._mods, wet = this.weather === 'rain' ? g.gripWet || 1 : 1;
     this.tank = 100 + (f.add.tank || 0); this.fuel = Math.min(this.fuel, this.tank);
-    m.top = g.top || 1; m.accel = g.accel || 1; m.brake = g.brake || 1; m.bump = g.bump || 1; m.wind = g.wind || 1; m.weather = this.weather;
+    const d = this.spec?.depth || 0; m.top = (g.top || 1) * B.paceAt(d) / B.TOP_AT_ONE; m.accel = (g.accel || 1) * B.pullAt(d); m.brake = g.brake || 1; m.bump = g.bump || 1; m.wind = g.wind || 1; m.weather = this.weather;
     m.grip = { tarmac: (g.gripTarmac || 1) * wet, gravel: (g.gripGravel || 1) * wet, dirt: (g.gripDirt || 1) * wet, sand: g.gripSand || 1, mud: (g.gripMud || 1) * wet, grass: (g.gripGrass || 1) * wet, puddle: g.gripWet || 1, ford: g.gripWet || 1, snow: g.gripSnow || 1, ice: g.gripIce || 1 };
   }
 

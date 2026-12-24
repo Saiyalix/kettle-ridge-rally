@@ -83,10 +83,12 @@ export function placeThings(leg, seed) {
   const y = s => { const f = clamp(s / leg.step, 0, leg.n - 1.001), i = f | 0; return lerp(leg.y[i], leg.y[i + 1], f - i); };
   const bend = (a, b) => { let m = 0; for (let s = a; s <= b; s += leg.step) m = Math.max(m, Math.abs(k(s))); return m; };
   const free = (a, b, pad = 0) => a >= S0 && b <= S1 && !used.some(u => a - pad < u[1] && b + pad > u[0]);
-  const bendAt = s => k(s);
-  // Can a rider see something 25 cm high at s from 90, 65 and 45 m before it?
+  const bendAt = s => k(s), head = s => leg.h[clamp(Math.round(s / leg.step), 0, leg.n - 1)];
+  // Can a rider see something 25 cm high at s in time to stop, at the top speed of this road? Not behind a crest, not round a corner.
+  let far = clamp(leg.pace.sight, 70, 125);
   const seen = s => {
-    for (const back of [90, 65, 45]) {
+    if (Math.abs(head(s) - head(s - far)) * far > 84) return false;     // the straight line to it stays within about 10 m of the road
+    for (const back of [far, Math.max(75, far * 0.75), 65, 45]) {
       const e = y(s - back) + 1.5, t = y(s) + 0.25;
       for (let q = back - 4; q > 3; q -= 4) if (y(s - q) + 0.02 > lerp(t, e, q / back)) return false;
     }
@@ -99,11 +101,13 @@ export function placeThings(leg, seed) {
   const bump = (kind, group, s, d, o) => { const t = add(kind, group, s, d, o); leg.bumps.push(t); return t; };
   // a spot for something `len` long; tries hard, may give up
   const spot = (len, pad, test = seen, from = S0, to = S1) => {
-    for (let t = 0; t < 24; t++) { const s = rng.range(from + len / 2, to - len / 2); if (free(s - len / 2, s + len / 2, pad) && test(s - len / 2)) return s; }
-    return null;
+    const want = far; let got = null;
+    for (let t = 0; t < 44 && got === null; t++) { if (t === 28) far = Math.max(70, want * 0.8); const s = rng.range(from + len / 2, to - len / 2); if (free(s - len / 2, s + len / 2, pad) && test(s - len / 2) && (test !== seen || len < 6 || (seen(s) && seen(s + len / 2)))) got = s; }
+    far = want; return got;
   };
   const take = (s, len) => used.push([s - len / 2, s + len / 2]);
 
+  for (const b of leg.bends) used.push([b.s0 - (b.brake ? 24 : 6), b.s1 + 6]);     // a bend that asks something is enough by itself
   for (const f of leg.features) {                                    // nothing to look away for on a causeway; room to see from a view
     if (f.type === 'causeway') used.push([f.s0 - 12, f.s1 + 12]);
     if (f.type === 'view') { const m = (f.s0 + f.s1) / 2, d = 60; leg.clear.push({ s0: m - 45, s1: m + 85, side: leg.sea || (bendAt(m) > 0 ? -1 : 1), d }); }

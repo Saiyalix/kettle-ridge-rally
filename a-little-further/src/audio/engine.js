@@ -68,11 +68,11 @@ export class Engine {
   constructor(ctx, bank, out) {
     Object.assign(this, { ctx, bank, out });
     this.on = false; this.voices = null; this.rpm = 0; this.gas = 0; this.lastRpm = 0; this.cut = 0; this.tired = 0; this.offAt = -9; this.flare = 0;
-    this.cough = 0; this.nextCough = 0; this.gear = null; this.dead = 0; this.ran = false; this.level = 0; this.born = 0;
+    this.cough = 0; this.nextCough = 0; this.gear = null; this.dead = 0; this.ran = false; this.level = 0; this.born = 0; this.wake = null; this.shoot = 0;
   }
   prepare() { let all = true; for (const k of KEYS) if (!this.bank.get(k.key, 9)) all = false; this.bank.get('starter', 8); return all; }
 
-  // s: { run, rpm 0..1, gas 0..1, gear?, limp?, noFuel?, far 0..1 }
+  // s: { run, rpm 0..1, gas 0..1, gear?, limp?, noFuel?, far 0..1, wake 0..1 (how far the trip has woken the bike up), shoot 0..1 (the push after a slide) }
   update(s, dt) {
     const t = this.ctx.currentTime;
     this.dead = s.noFuel ? this.dead + dt : 0;
@@ -95,7 +95,11 @@ export class Engine {
     if (shifted && this.cut <= 0) this.cut = 0.16;
     this.cut -= dt;
     this.flare = Math.max(0, this.flare - dt * 0.55);
-    let want = Math.min(1.03, Math.max(0, s.rpm) + this.flare * 0.32), gas = this.cut > 0 ? 0 : s.gas;
+    // woken: 0 = a gentle putt-putt (it hardly revs), 1 = full and throaty. The boost after a slide: a short happy swell.
+    const woken = 1 - (1 - Math.min(1, Math.max(0, s.wake ?? 0.4))) ** 1.6, push = Math.min(1, Math.max(0, s.shoot ?? 0));
+    this.wake = this.wake == null ? woken : this.wake + (woken - this.wake) * (1 - Math.exp(-dt / 2));
+    this.shoot += ((this.cut > 0 ? 0.4 : 1) * push - this.shoot) * (1 - Math.exp(-dt / (push > this.shoot ? 0.09 : 0.25)));
+    let want = Math.min(1.03, Math.max(0, s.rpm) * (0.8 + 0.2 * this.wake) + this.flare * 0.32 + this.shoot * 0.07), gas = this.cut > 0 ? 0 : s.gas;
     // limping, or the last drops of petrol: now and then a bang goes missing and the revs sag
     const ill = s.noFuel ? 1 : s.limp ? 0.45 : 0;
     if (ill && t > this.nextCough) { this.cough = 0.07 + Math.random() * 0.12 * (1 + ill); this.nextCough = t + this.cough + 0.12 + Math.random() * (ill > 0.9 ? 0.35 : 1.7); }
@@ -116,11 +120,11 @@ export class Engine {
       v.g.gain.setTargetAtTime(w < 0.002 ? 0 : w, t, 0.025);
       v.src.playbackRate.setTargetAtTime(rpm / v.rpm, t, 0.03);          // the same for all, so they stay in step
     }
-    const far = s.far ?? 1, loud = (0.23 + 0.20 * g + 0.06 * u) * (1 - 0.28 * this.tired) * (this.cut > 0 ? 0.78 : 1) * (coughing ? 0.3 : 1);
-    const wake = Math.min(1, Math.max(0, (t - this.born) / 0.25));
-    this.level = loud * far * wake;
+    const far = s.far ?? 1, k = this.wake, z = this.shoot * g, loud = (0.23 + 0.20 * g + 0.06 * u) * (0.84 + 0.2 * k + 0.2 * z) * (1 - 0.28 * this.tired) * (this.cut > 0 ? 0.78 : 1) * (coughing ? 0.3 : 1);
+    this.level = loud * far * Math.min(1, Math.max(0, (t - this.born) / 0.25));
+    this.throat.gain.setTargetAtTime(-3 + 6 * k + 3 * z + 1.5 * g * k, t, 0.12);
     this.amp.gain.setTargetAtTime(this.level, t, coughing ? 0.012 : 0.05);
-    this.lid.frequency.setTargetAtTime((850 + 550 * u + 1500 * g * (0.5 + 0.5 * u) + 350 * g) * (0.45 + 0.55 * far), t, 0.06);
+    this.lid.frequency.setTargetAtTime((850 + 550 * u + 1500 * g * (0.5 + 0.5 * u) + 350 * g) * (0.66 + 0.5 * k + 0.25 * z) * (0.45 + 0.55 * far), t, 0.06);
   }
 
   starts(t) {                                          // turning the key: only after it has been quiet for a while
@@ -139,7 +143,8 @@ export class Engine {
     const c = this.ctx;
     this.amp = c.createGain(); this.amp.gain.value = 0;
     this.lid = c.createBiquadFilter(); this.lid.type = 'lowpass'; this.lid.Q.value = 0.5; this.lid.frequency.value = 700;
-    this.lid.connect(this.amp); this.amp.connect(this.out);
+    this.throat = c.createBiquadFilter(); this.throat.type = 'peaking'; this.throat.frequency.value = 520; this.throat.Q.value = 0.5; this.throat.gain.value = 0;
+    this.lid.connect(this.throat); this.throat.connect(this.amp); this.amp.connect(this.out);
     this.turn(t, IDLE);
   }
   // A fresh set of loops, all begun at once and all on the first bang. Over many minutes they creep out of step by a
@@ -158,7 +163,7 @@ export class Engine {
   stop() {
     if (!this.voices) return;
     for (const v of this.voices) { try { v.src.stop(); } catch {} v.src.disconnect(); v.g.disconnect(); }
-    this.lid.disconnect(); this.amp.disconnect(); this.voices = null;
+    this.lid.disconnect(); this.throat.disconnect(); this.amp.disconnect(); this.voices = null;
     if (this.on) { this.on = false; this.offAt = this.ctx.currentTime; }
   }
 }

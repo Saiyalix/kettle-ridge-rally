@@ -22,12 +22,15 @@ import { Sky } from './sky.js';
 import { Weather } from './weather.js';
 import { Effects } from './effects.js';
 import { Life } from './life.js';
+import { Marks } from './marks.js';
+import { Speed } from './speed.js';
+import { warmJobs } from './warm.js';
 import { ChaseCam } from './camera.js';
 import { makeBike } from './bike-model.js';
 import { makeRider } from './rider-model.js';
 import { clamp, lerp, damp, smoothstep, TAU } from '../core/math.js';
 
-const SRGB = THREE.SRGBColorSpace, _v = new THREE.Vector3(), _q = new THREE.Vector3(), _m = new THREE.Matrix4(), _f = new THREE.Frustum();
+const SRGB = THREE.SRGBColorSpace, _v = new THREE.Vector3(), _q = new THREE.Vector3(), _m = new THREE.Matrix4(), _f = new THREE.Frustum(), _v2 = new THREE.Vector2();
 const NEAR = { high: 150, low: 100 }, VIEW = { high: 1, low: 0.62 };
 const DUST = { gravel: [0.80, 0.74, 0.62], dirt: [0.72, 0.56, 0.40], sand: [0.92, 0.82, 0.62], snow: [0.95, 0.97, 1.0], grass: [0.66, 0.68, 0.42], scree: [0.72, 0.68, 0.62], mud: [0.42, 0.31, 0.22] };
 
@@ -39,15 +42,15 @@ export class View {
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0xffffff, 60, 700); this.root = new THREE.Group(); this.scene.add(this.root); this.ox = 0; this.oz = 0;
     const M = this.M = makeMaterials();
     this.ground = new Ground(this.root, M); this.road = new Road(this.root, M); this.scenery = new Scenery(this.root, M); this.fx = new Effects(this.root, M); this.actors = new Actors(this.root, M, this.fx);
-    this.sky = new Sky(this.scene); this.weather = new Weather(this.scene); this.life = new Life(this.root, this.scene); this.chase = new ChaseCam(); this.camera = this.chase.cam; this.scene.add(this.camera);
+    this.sky = new Sky(this.scene); this.weather = new Weather(this.scene); this.life = new Life(this.root, this.scene); this.marks = new Marks(this.root); this.wind = new Speed(this.scene); this.chase = new ChaseCam(); this.camera = this.chase.cam; this.scene.add(this.camera);
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); this.scene.add(this.sun, this.sun.target, this.hemi);
     const sh = this.sun.shadow; sh.mapSize.set(2048, 2048); sh.camera.near = 10; sh.camera.far = 420; sh.bias = -0.0006; sh.normalBias = 0.05; sh.radius = 1.4; const S = this.shadowSize = 58; Object.assign(sh.camera, { left: -S, right: S, top: S, bottom: -S });
     this.head = new THREE.SpotLight(0xffe7b8, 0, 95, 0.56, 1.0, 0.62); this.scene.add(this.head, this.head.target); this.lamp = new THREE.PointLight(0xffb765, 0, 34, 1.25); this.scene.add(this.lamp);
     this.air = makeAir(); this.w = {}; for (const id of WEATHER_IDS) this.w[id] = 0; this.hillsW = {}; for (const id of REGION_IDS) this.hillsW[id] = 0; this.mix = { a: 'meadow', b: 'meadow', t: 0 }; this.weights = new Float32Array(REGION_IDS.length); this.firstAir = true;
     this.bikeGroup = new THREE.Group(); this.root.add(this.bikeGroup); this.makeBike(); this.beam = this.makeBeam(); this.bikeGroup.add(this.beam);
     this.places = new Map(); this.signs = new Map(); this.sails = new THREE.InstancedMesh(make(sailShape), M.sails, 8); this.sails.frustumCulled = false; this.sails.count = 0; this.sails.visible = false; this.root.add(this.sails); this.makeLightBeam(); this.makeBalloon();
-    this.t = 0; this.plan = { x: 1e9, z: 1e9 }; this.legsDirty = true; this.ready = false; this.route = null; this.wetness = 0; this.stat = { calls: 0, triangles: 0 }; this.emit = { dust: 0, ex: 0, smoke: 0, splash: 0 }; this.wasInWater = false; this.look = [1, 1, 1];
-    this.quality = null; this.setQuality(quality);
+    this.t = 0; this.plan = { x: 1e9, z: 1e9 }; this.legsDirty = true; this.ready = false; this.route = null; this.wetness = 0; this.stat = { calls: 0, triangles: 0 }; this.emit = { dust: 0, clod: 0, ex: 0, smoke: 0, splash: 0 }; this.wasInWater = false; this.look = [1, 1, 1];
+    this.quality = null; this.setQuality(quality); this.drawn = 0; this.warmed = -1; this.warm = warmJobs(this);
   }
   makeBike() {
     try { this.bike = makeBike(); } catch (e) { console.warn('bike model missing', e); const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 2.1), new THREE.MeshLambertMaterial({ color: '#d9c39c' })); m.position.y = 0.6; const group = new THREE.Group(); group.add(m); this.bike = { group, update() {}, setGear() {}, setLights() {} }; }
@@ -80,7 +83,7 @@ export class View {
   // ---- the world -----------------------------------------------------------------------------------
   setRoute(route) {
     this.route = route; this.ground.setRoute(route); this.road.setRoute(route); this.scenery.setRoute(route); this.actors.setRoute(route); for (const l of [...this.places.keys()]) this.dropPlace(l); for (const l of [...this.signs.keys()]) this.dropSign(l);
-    this.chase.reset(); this.life.reset(); this.firstAir = true; this.plan.x = 1e9; this.ready = false; this.hold = performance.now(); this.brokenSeen = route.brokenCount || 0; for (const id of REGION_IDS) this.hillsW[id] = 0;
+    this.chase.reset(); this.life.reset(); this.marks.clear(); this.firstAir = true; this.plan.x = 1e9; this.ready = false; this.hold = performance.now(); this.brokenSeen = route.brokenCount || 0; for (const id of REGION_IDS) this.hillsW[id] = 0;
   }
   addLeg(leg) { this.road.add(leg); this.legsDirty = true; }
   removeLeg(leg) { this.road.remove(leg); this.actors.removeLeg(leg); this.dropPlace(leg); this.dropSign(leg); if (leg.prev) this.dropSign(leg.prev); this.legsDirty = true; }
@@ -119,15 +122,15 @@ export class View {
     if (Math.abs(b.x - this.ox) > 900 || Math.abs(b.z - this.oz) > 900) { this.ox = Math.round(b.x / 1024) * 1024; this.oz = Math.round(b.z / 1024) * 1024; this.root.position.set(-this.ox, 0, -this.oz); this.root.updateMatrixWorld(true); }
     if (this.w0 && this.canvas.clientWidth && (this.canvas.clientWidth !== this.w0 || this.canvas.clientHeight !== this.h0)) this.resize();
     // A new route: keep the last picture on the screen for a moment (a third of a second here, 1.2 s at most) and build in slices, so nothing freezes.
-    if (this.hold && (this.ready || now - this.hold > 1200)) this.hold = 0; this.sky_(o, b, route, dt); if (!this.places_(b)) this.work(b, this.hold ? 22 : this.ready ? 3 : 9); if (this.hold && this.ready) this.hold = 0; this.broken_(b, dt);
+    if (this.hold && (this.ready || now - this.hold > 1200)) this.hold = 0; this.sky_(o, b, route, dt); if (this.warm.jobs.length) this.warm.jobs.shift()(); else if (!this.places_(b)) this.work(b, this.hold ? 22 : this.ready ? 3 : 9); if (this.hold && this.ready) this.hold = 0; this.broken_(b, dt);
     const cam = this.chase; cam.light = this.air.lightDir; const oc = o.camera || {}; oc.low = this.h0 <= 480; cam.update(dt, b, route, oc, this.aspect); this.checkCam(route); cam.apply(this.ox, this.oz); U.uEye.value.copy(this.camera.position); U.uBike.value.set(b.x - this.ox, b.y + 0.85, b.z - this.oz).sub(this.camera.position);
     this.bike_(b, dt, o); this.light(b, o); this.sky.update(this.air, this.hillsW, dt, this.camera.position, this.pr);
     _m.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); _f.setFromProjectionMatrix(_m); const P = cam.world, yaw = Math.atan2(cam.out.l.x - P.x, cam.out.l.z - P.z);
     this.scenery.gather(this.camera, P.x, P.z, yaw, _f, this.ox, this.oz, Math.min(this.air.far * VIEW[this.quality], 640), !!o.force);
-    this.dust(b, dt, o); this.actors.update(dt, { bike: b, camX: P.x, camZ: P.z, frustum: _f, originX: this.ox, originZ: this.oz, night: this.air.night, blob: this.quality === 'low' && !(b.down > 0) });
+    this.dust(b, dt, o); this.speed_(b, dt, o); this.actors.update(dt, { bike: b, camX: P.x, camZ: P.z, frustum: _f, originX: this.ox, originZ: this.oz, night: this.air.night, blob: this.quality === 'low' && !(b.down > 0) });
     this.extras(b, dt, P); this.life.update(dt, b, route, this.air, this.look, this.mix.t > 0.5 ? this.mix.b : this.mix.a, this.w); this.fx.light = this.look; this.fx.update(dt, this.ox, this.oz);
     const wt = this.weathers; this.weather.update(dt, this.camera, P.x, P.y, P.z, { rain: this.w.rain, snow: this.w.snow, leaf: clamp((this.hillsW.autumn || 0) * (0.35 + this.w.wind) + this.w.wind * 0.3 * (1 - (this.hillsW.canyon || 0) - (this.hillsW.snow || 0)), 0, 1), ground: b.y, fly: smoothstep(0.6, 1, this.air.night) * (1 - this.w.rain) * (1 - this.w.snow) * clamp((this.hillsW.meadow || 0) + (this.hillsW.pines || 0) * 0.8 + (this.hillsW.autumn || 0) * 0.6 + (this.hillsW.coast || 0) * 0.45 + (this.hillsW.canyon || 0) * 0.2, 0, 1) }, this.look); void wt;
-    if (!this.hold) this.renderer.render(this.scene, this.camera); const i = this.renderer.info.render; this.stat.calls = i.calls; this.stat.triangles = i.triangles; this.cpu = performance.now() - now;
+    this.frameNo = (this.frameNo || 0) + 1; if (!this.hold) { this.renderer.render(this.scene, this.camera); this.drawn++; if (this.warmed >= 0 && this.drawn > this.warmed) { this.warmed = -1; this.warm.done(); } } const i = this.renderer.info.render; this.stat.calls = i.calls; this.stat.triangles = i.triangles; if (!this.hold) this.grab_(o, now); this.cpu = performance.now() - now;
   }
   checkCam(route) { const O = this.chase.out, f = this.chase.floor(route, O.p.x, O.p.z) + 0.45; if (O.p.y < f) O.p.y = f; }
   sky_(o, b, route, dt) {
@@ -156,18 +159,39 @@ export class View {
     void o;
   }
   bike_(b, dt, o) {
-    const G = this.bikeGroup; G.position.set(b.x, b.y, b.z); G.rotation.set(-(b.pitch || 0), b.heading, (b.lean || 0), 'YXZ'); this.bike.update(b, dt); const rough = (b.surface && b.surface !== 'tarmac' && (b.speed || 0) > 9 ? 0.35 : 0); this.poseR = this.poseR || {}; Object.assign(this.poseR, b); this.poseR.rough = b.rough ?? rough; this.rider.update(this.poseR, dt); void o;
+    const G = this.bikeGroup; G.position.set(b.x, b.y, b.z); G.rotation.set(-(b.pitch || 0), b.heading, (b.lean || 0), 'YXZ'); this.bike.update(b, dt); const rough = (b.surface && b.surface !== 'tarmac' && (b.speed || 0) > 9 ? 0.35 : 0); this.poseR = this.poseR || {}; Object.assign(this.poseR, b); this.poseR.rough = b.rough ?? rough; const body = this.bike.body, q = this.rider.group; if (body) { q.position.y = body.position.y; q.rotation.x = body.rotation.x; this.poseR.sink = -body.position.y; } this.rider.update(this.poseR, dt); void o;   // the rider moves with the springs
   }
   dust(b, dt, o) {
     this.lastHead = b.heading;
-    const sp = Math.abs(b.speed || 0), s = Math.sin(b.heading), c = Math.cos(b.heading), e = this.emit, surf = b.surface, L = this.fx; if (dt <= 0) return; const rx = b.x - s * 0.8, rz = b.z - c * 0.8;
+    const sp = Math.abs(b.speed || 0), s = Math.sin(b.heading), c = Math.cos(b.heading), e = this.emit, surf = b.surface, L = this.fx, low = this.quality === 'low'; if (dt <= 0) return; const rx = b.x - s * 0.8, rz = b.z - c * 0.8, crs = b.course ?? b.heading, bx = Math.sin(crs) * (b.speed || 0), bz = Math.cos(crs) * (b.speed || 0);
+    const slide = b.slide || 0, turn = Math.abs(b.turn || 0), over = b._over ?? clamp(sp * turn / 15 - 1, 0, 0.4), tar = !DUST[surf] && surf !== 'puddle' && surf !== 'ford', wet = this.wetness > 0.5, gas = b.gas || 0, brk = b.brake || 0;
+    // how hard the back wheel digs or slips, 0..1
+    const slip = clamp(Math.max(over * 2.6, (Math.abs(slide) - 0.05) * 2.3), 0, 1) * smoothstep(2, 7, sp), pull = gas * (1 - smoothstep(8, 26, sp)) * smoothstep(0.5, 3, sp), go = clamp(slip * (0.55 + 0.45 * gas) + (tar ? 0 : pull * 0.45 + gas * 0.13) + (b._shoot || 0) * 0.35 * gas, 0, 1);
     if (b.grounded !== false && !(b.down > 0)) {
-      const D = DUST[surf], wet = this.wetness > 0.5; if (D && sp > 3) { const slide = Math.min(1, Math.abs(b.slide || 0) * 4), k = (sp / 24) * (surf === 'grass' ? 0.35 : 1) * (wet && surf !== 'snow' ? 0.4 : 1) * (0.55 + 0.45 * (b.gas || 0) + slide); e.dust += dt * k * (this.quality === 'low' ? 14 : 26); while (e.dust > 1) { e.dust -= 1; L.puff(rx, b.y, rz, s * sp * 0.25, c * sp * 0.25, D, 0.7 + k * 0.7, 0.5); } }
-      else if (wet && sp > 6) { e.dust += dt * sp * 0.9; while (e.dust > 1) { e.dust -= 1; L.puff(rx, b.y, rz, s * sp * 0.4, c * sp * 0.4, [0.86, 0.90, 0.94], 0.7, 0.9); } }
+      const D = DUST[surf]; if (D && sp > 1) {
+        const M = this.mix, R = REGIONS[M.t > 0.5 ? M.b : M.a].road[surf], h = R ? hex(R) : D, f = R && surf !== 'snow' ? 0.55 : 0, C = [lerp(D[0], h[0], f), lerp(D[1], h[1], f), lerp(D[2], h[2], f)], soft = wet && surf !== 'snow' ? 0.35 : surf === 'grass' ? 0.55 : 1, side = clamp(slide * 3, -1, 1), nn = U.uNight.value * 0.6, turf = hex(REGIONS[M.t > 0.5 ? M.b : M.a].ground[2]); C[0] = lerp(C[0], 0.78, nn); C[1] = lerp(C[1], 0.92, nn); C[2] = lerp(C[2], 1.3, nn);      // moonlit
+        e.dust += dt * soft * (low ? 0.5 : 1) * (Math.min(1, sp / 24) * 14 + go * 62); while (e.dust > 1) { e.dust -= 1; L.roost(rx, b.y, rz, s, c, bx, bz, C, Math.max(go, 0.12), side, true); }
+        e.clod += dt * (low ? 0.5 : 1) * (go * 105 + pull * 25); while (e.clod > 1) { e.clod -= 1; L.roost(rx, b.y, rz, s, c, bx, bz, surf === 'grass' && Math.random() < 0.6 ? turf : C, go, side, false); }
+      } else if (wet && tar && sp > 6) { e.dust += dt * (sp * 0.9 + slip * 40); while (e.dust > 1) { e.dust -= 1; L.puff(rx, b.y, rz, bx * 0.4, bz * 0.4, [0.90, 0.94, 0.97], 0.8 + slip * 1.1, 0.9 + slip, 0.3 + slip * 0.25); } }
+      else if (tar && (slip > 0.12 || brk > 0.6 && sp > 9)) { const k = Math.max(slip, brk > 0.6 ? 0.18 : 0); e.dust += dt * (low ? 0.5 : 1) * (8 + 34 * k); while (e.dust > 1) { e.dust -= 1; L.puff(rx, b.y, rz, bx * 0.55, bz * 0.55, [0.94, 0.94, 0.95], 0.8 + k * 1.5, 0.6, 0.18 + k * 0.32); } }
       if ((surf === 'puddle' || surf === 'ford') && sp > 2) { e.splash += dt * (6 + sp); while (e.splash > 1) { e.splash -= 1; L.drops(b.x + s * 0.7, b.y, b.z + c * 0.7, s * sp * 0.5, c * sp * 0.5, 2); } }
     }
+    this.tyres(b, s, c, sp, bx, bz, slide, slip, tar, wet, brk, pull);
     if (b.engine !== false && !(b.down > 0)) { e.ex += dt * (sp < 1 ? 2.2 : (b.gas || 0) > 0.5 && sp < 9 ? 6 : 0); if (e.ex > 1) { e.ex = 0; L.add({ x: b.x - s * 1.12 - c * 0.2, y: b.y + 0.78, z: b.z - c * 1.12 + s * 0.2, vx: s * sp * 0.7 - s * 0.7, vy: 0.25, vz: c * sp * 0.7 - c * 0.7, r: 0.9, g: 0.9, b: 0.92, life: 0.7, s0: 0.05, s1: 0.22, a: 0.16, drag: 1.5 }); } }
     void o;
+  }
+  // Marks on the ground: rubber on tarmac only when a tyre slips; on loose ground always a track, a deep one when it digs.
+  tyres(b, s, c, sp, bx, bz, slide, slip, tar, wet, brk, pull) {
+    const T = this.marks, t = U.uTime.value, surf = b.surface, on = b.grounded !== false && !(b.down > 0) && sp > 0.4 && surf !== 'puddle' && surf !== 'ford' && surf !== 'ice', v = Math.hypot(bx, bz) || 1, dx = bx / v, dz = bz / v, M = this.mix, id = M.t > 0.5 ? M.b : M.a;
+    const key = id + surf; if (this.markKey !== key) { this.markKey = key; const R = REGIONS[id].road[surf], k = MARK[surf] || [0.6, 0.6, 0.6], col = R ? lin(R) : surf === 'grass' ? lin(REGIONS[id].road.dirt) : lin('#6b5a48'); this.markC = tar ? [0.022, 0.022, 0.026] : [col[0] * k[0], col[1] * k[1], col[2] * k[2]]; }
+    const wide = 0.065 + Math.min(0.16, Math.abs(Math.sin(slide)) * 0.34), hard = brk > 0.6 && sp > 5 ? 0.5 * brk : 0, bk = tar ? (wet ? 0.35 : 1) * Math.max(smoothstep(0.08, 0.55, slip) * 0.8, hard) : clamp(0.34 + slip * 0.6 + pull * 0.3 + hard, 0, 1), fr = tar ? (wet ? 0.35 : 1) * Math.max(smoothstep(0.35, 0.95, slip) * 0.45, hard * 0.8) : clamp(0.26 + slip * 0.25 + hard, 0, 0.8);
+    for (const [k, z, a, w] of [[0, 0.75, fr, 0.055], [1, -0.75, bk, wide]]) { const x = b.x + s * z, q = b.z + c * z; T.put(k, x, on ? this.route.height(x, q) + 0.022 : 0, q, dx, dz, w, on ? a : 0, this.markC, tar ? 0 : 1, t); } T.update(t);
+  }
+  // Fast riding: wind streaks, ground that runs into strokes, grass that whips. All of it off at easy speeds.
+  speed_(b, dt, o) {
+    const v = Math.max(0, b.speed || 0), ride = !(b.down > 0) && (o.camera?.mode || 'ride') === 'ride', crs = b.course ?? b.heading; this.fast = damp(this.fast || 0, ride ? smoothstep(23, 43, v) : 0, 3, dt); U.uFast.value = this.fast;
+    this.gone = ((this.gone || 0) + v * dt) % 4000; U.uGo.value.set(b.x - this.ox, b.z - this.oz, this.gone, ride && b.grounded !== false ? smoothstep(9, 32, v) : 0); U.uDir.value.set(Math.sin(crs), Math.cos(crs));
+    this.wind.g.instanceCount = this.quality === 'low' ? 30 : this.wind.n; this.wind.update(dt, v, crs, b.grounded === false ? 0 : b.pitch || 0, ride, this.look);
   }
   extras(b, dt, P) {
     // windmill sails, chimney smoke, lighthouse beam, balloon
@@ -188,10 +212,32 @@ export class View {
     else if (name === 'crash') for (let i = 0; i < 30; i++) { const a = Math.random() * TAU, q = 1 + Math.random() * 3; L.puff(b.x, b.y, b.z, Math.sin(a) * q, Math.cos(a) * q, i % 3 ? lite : c, 1.1 + v * 0.8, 1.1, 0.42); } else if (name === 'splash') L.splash(b.x, b.y, b.z, this.lastHead || 0, v, Math.round((14 + 26 * v) * (this.quality === 'low' ? 0.6 : 1))); else if (name === 'up') for (let i = 0; i < 6; i++) L.puff(b.x, b.y + 0.5, b.z, 0, 0, lite, 0.6, 0.6, 0.4); else if (name === 'dust') L.puff(b.x, b.y, b.z, 0, 0, lite, 1, 0.6); else if (name === 'brush') { const id = this.mix.t > 0.5 ? this.mix.b : this.mix.a, y = this.route.height(b.x, b.z); L.brush(b.what || 'hedge', b.x, b.y ?? y, b.z, b.vx || 0, b.vz || 0, v, Math.min(y, b.y ?? y), lin(REGIONS[id].leaf.bush)); }
     else if (name === 'sparkle') L.sparkle(b.x || 0, (b.y || 0) + 0.8, b.z || 0);
   }
+  // Standing still for a photo or at a stop: keep a copy of the picture that was just drawn, so snapshot() has it ready and nothing has to be drawn twice.
+  grab_(o, now) {
+    const m = o.camera?.mode; if (m !== 'photo' && m !== 'stop' && m !== 'meet') { this.shot = null; this.shotMode = null; return; } if (m !== this.shotMode) { this.shotMode = m; this.shot = null; this.shotT = 0; }
+    this.shotT += o.dt || 0; if (this.shotT < (m === 'photo' ? 0.72 : 2.4) || this.shot && (m === 'photo' || now - this.shot.at < 3000)) return;
+    const cv = this.canvas, W = 480, H = 300, w = Math.floor(Math.min(cv.width, cv.height * W / H)), h = Math.floor(w * H / W), f = this.frame(), R = this.renderer, x = Math.round(clamp(f.x * cv.width - w / 2, 0, cv.width - w)), y = Math.round(clamp((1 - f.y) * cv.height - h * 0.42, 0, cv.height - h));
+    // The card copies it, shrinks it and hands it over when it has time: the game never waits for it.
+    let G = this.grabber; if (!G) { const m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'varying vec2 u; uniform sampler2D t; void main() { vec2 e = vec2(0.25 / 480.0, 0.25 / 300.0); gl_FragColor = vec4((texture2D(t, u + e).rgb + texture2D(t, u - e).rgb + texture2D(t, u + vec2(e.x, -e.y)).rgb + texture2D(t, u + vec2(-e.x, e.y)).rgb) * 0.25, 1.0); }' }), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); G = this.grabber = { sc, m, cam: new THREE.Camera(), rt: new THREE.WebGLRenderTarget(W, H, { depthBuffer: false }), px: new Uint8Array(W * H * 4), busy: false }; }
+    if (G.busy) return; if (!G.tex || G.tex.image.width !== w || G.tex.image.height !== h) { G.tex?.dispose(); G.tex = new THREE.FramebufferTexture(w, h); G.tex.minFilter = G.tex.magFilter = THREE.LinearFilter; }
+    const S = this.shot = { at: now, url: '' }; G.busy = true;
+    try { R.copyFramebufferToTexture(G.tex, _v2.set(x, y)); G.m.uniforms.t.value = G.tex; const sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; R.setRenderTarget(G.rt); R.render(G.sc, G.cam); R.setRenderTarget(null); R.shadowMap.autoUpdate = sh; } catch (e) { G.busy = false; this.shot = null; return; }
+    R.readRenderTargetPixelsAsync(G.rt, 0, 0, W, H, G.px).then(() => {
+      G.busy = false; const q = document.createElement('canvas'), c = q.getContext('2d'), I = c ? new ImageData(W, H) : null; q.width = W; q.height = H; for (let k = 0; k < H; k++) I.data.set(G.px.subarray((H - 1 - k) * W * 4, (H - k) * W * 4), k * W * 4); c.putImageData(I, 0, 0); S.q = q;
+      q.toBlob?.(b => { if (!b) return; const F = new FileReader(); F.onload = () => { S.url = String(F.result); }; F.readAsDataURL(b); }, 'image/jpeg', 0.86);
+    }).catch(() => { G.busy = false; });
+  }
   // A picture of what is on screen now, w x h, as a jpeg data url.
   snapshot(w = 480, h = 300, quality = 0.86) {
-    if (this.lost) return ''; const c = this.chase, was = c.aspect; try { this.renderer.setPixelRatio(1); this.renderer.setSize(w, h, false); c.aspect = w / h; c.apply(this.ox, this.oz); this.renderer.render(this.scene, this.camera); const k = document.createElement('canvas'); k.width = w; k.height = h; k.getContext('2d').drawImage(this.canvas, 0, 0, w, h); return k.toDataURL('image/jpeg', quality); }
-    catch (e) { console.warn('no snapshot', e); return ''; } finally { c.aspect = was; this.resize(this.w0, this.h0); c.apply(this.ox, this.oz); this.renderer.render(this.scene, this.camera); }
+    if (this.shot && this.shot.q && w === 480 && h === 300) return this.shot.url || this.shot.q.toDataURL('image/jpeg', quality);
+    if (this.lost) return ''; const c = this.chase, was = c.aspect, R = this.renderer, cv = this.canvas, pr = R.getPixelRatio(), S = R.shadowMap, k = Math.min(1, cv.width / w, cv.height / h), pw = Math.round(w * k), ph = Math.round(h * k), n = this.frameNo;
+    // Drawn small in a corner of the same canvas, with the shadows of the last frame: no resizing, a fraction of a normal frame. The next frame covers it.
+    try {
+      c.aspect = w / h; c.apply(this.ox, this.oz); S.autoUpdate = false; R.setViewport(0, 0, pw / pr, ph / pr); R.setScissor(0, 0, pw / pr, ph / pr); R.setScissorTest(true); R.render(this.scene, this.camera);
+      const q = this.snapCanvas || (this.snapCanvas = document.createElement('canvas')); q.width = w; q.height = h; q.getContext('2d').drawImage(cv, 0, cv.height - ph, pw, ph, 0, 0, w, h); return q.toDataURL('image/jpeg', quality);
+    } catch (e) { console.warn('no snapshot', e); return ''; } finally {
+      S.autoUpdate = true; R.setScissorTest(false); R.setViewport(0, 0, cv.width / pr, cv.height / pr); c.aspect = was; c.apply(this.ox, this.oz); queueMicrotask(() => { if (this.frameNo === n && !this.lost) R.render(this.scene, this.camera); });   // nobody draws after us in this frame: put the big picture back
+    }
   }
   info() { return { calls: this.stat.calls, triangles: this.stat.triangles, cpu: this.cpu, busy: this.busy, tiles: this.ground.tiles.size }; }
   // Where the bike is on the screen, 0..1 from top left.
@@ -202,6 +248,7 @@ export class View {
 const beamMat = o => new THREE.ShaderMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, uniforms: { uO: { value: o } },
   vertexShader: `attribute vec4 color; varying vec4 vC; varying vec3 vN; varying vec3 vP; void main() { vC = color; vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; vN = normalMatrix * vec3(normal); gl_Position = projectionMatrix * p; }`,
   fragmentShader: `varying vec4 vC; varying vec3 vN; varying vec3 vP; uniform float uO; void main() { float f = abs(dot(normalize(vN), normalize(vP))); gl_FragColor = vec4(vC.rgb, uO * vC.a * vC.a * smoothstep(0.05, 0.75, f)); }` });
+const MARK = { gravel: [0.60, 0.58, 0.56], dirt: [0.52, 0.50, 0.48], sand: [0.70, 0.67, 0.62], snow: [0.62, 0.72, 0.84], grass: [0.62, 0.62, 0.50], mud: [0.4, 0.38, 0.36] };
 const _r = new THREE.Matrix4(), HEX = {};
 const hex = h => HEX[h] || (HEX[h] = [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255]);
 void lin; void TILE;

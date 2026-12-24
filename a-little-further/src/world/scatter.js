@@ -6,6 +6,7 @@
 import { clamp, lerp, smoothstep, hash2, noise2, fbm2, Rng, mixSeed, TAU } from '../core/math.js';
 import { REGION_IDS, REGIONS, SIZES, AVENUE } from './regions.js';
 import { weightsAt, lakeRim } from './terrain.js';
+import { bendSigns } from './bends.js';
 
 const MAX = 118, MAX_SOLID = 60;
 // kinds as cumulative tables, once
@@ -71,7 +72,7 @@ export function scatterChunk(ground, c) {
     if (!f.keep && c.trails.length && onTrail(c, f.x, f.z, f.long ? 3.5 : 1.5, SIZES[f.kind].h > 2.5)) continue;
     const y = ground.height(f.x, f.z); if (y < 0.3) continue;
     if (!f.big && wet(c, f.x, f.z, y, 0)) continue;
-    let pitch = 0;
+    let pitch = f.sign ? f.pitch : 0;
     if (f.long) {
       const sn = Math.sin(f.rot), cs = Math.cos(f.rot), a = 1.6, xa = clamp(f.x - sn * a, x0, x0 + 63.99), za = clamp(f.z - cs * a, z0, z0 + 63.99), xb = clamp(f.x + sn * a, x0, x0 + 63.99), zb = clamp(f.z + cs * a, z0, z0 + 63.99);
       pitch = Math.atan2(ground.height(xb, zb) - ground.height(xa, za), Math.max(0.5, Math.hypot(xb - xa, zb - za))); if (Math.abs(pitch) > 0.55) continue;
@@ -155,6 +156,7 @@ export function placeRoadside(leg, ground, seed) {
   };
   // avenues: a row of trees on both sides; causeways: a low wall on both sides
   const busy = (s, m) => leg.features.some(f => (f.type === 'avenue' || f.type === 'causeway' && f.lakes) && s > f.s0 - m && s < f.s1 + m);
+  out.push(...bendSigns(leg, rng));                                  // first, so there is always room for them
   for (const f of leg.features) {
     if (f.type === 'avenue') { const every = AVENUE[leg.spec.region] === 'cactus' ? 9 : 11; for (let s = f.s0 + 4; s < f.s1; s += every) for (const side of [-1, 1]) if (!cleared(s, side, 6)) add(AVENUE[leg.spec.region], s, side, 3.5, { scale: rng.range(0.95, 1.12), rot: rng.range(0, 6) }); }
     if (f.type === 'causeway' && f.lakes) for (const side of [-1, 1]) for (let s = f.s0 + 14; s < f.s1 - 16; s += 4) { const p = leg.at(s + 2, side * (leg.at(s, 0, P).w + 2.3), Q); out.push({ kind: 'wall', x: p.x, z: p.z, rot: p.heading, scale: 1, tint: rng.next(), e: 2.3, long: true, big: false }); }
@@ -184,7 +186,7 @@ export function placeRoadside(leg, ground, seed) {
   }
   // white posts on the outside of bends: they show where the road goes, also at night
   for (let s = s0; s < s1; s += 11) {
-    const k = leg.at(s, 0, P).k; if (Math.abs(k) < 1 / 125) continue;
+    const k = leg.at(s, 0, P).k; if (Math.abs(k) < 1 / Math.max(125, leg.pace.R0 * 1.6) || leg.bends.some(b => s > b.s0 - 12 && s < b.s1 + 12)) continue;
     const side = k > 0 ? -1 : 1; if (!leg.pads.some(p => p.side === side && Math.abs(p.s - s) < p.hl + 3) && !leg.waters.some(w => w.type === 'stream' && Math.abs(w.s - s) < 9)) add('post', s, side, 1.1);
   }
   // home: where the trip starts

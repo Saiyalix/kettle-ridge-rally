@@ -38,7 +38,7 @@ export class Scenery {
   pool(kind) {
     let p = this.pools.get(kind); if (p) return p; const K = KINDS[kind] || KINDS.bush;
     const mk = (fn, cast) => { if (!fn) return null; const m = new THREE.InstancedMesh(geometryOf(fn), this.M[K.mat], 64); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(64 * 3), 3); m.frustumCulled = false; m.count = 0; m.castShadow = cast; m.receiveShadow = cast; m.userData.cap = 64; m.visible = false; this.root.add(m); return m; };
-    p = { K, near: mk(K.near, !K.small), far: mk(K.far, true), dot: mk(K.dot, false) }; this.pools.set(kind, p); return p;
+    p = { K, near: mk(K.near, !K.small && !K.plain), far: mk(K.far, true), dot: mk(K.dot, false) }; this.pools.set(kind, p); return p;
   }
   room(m, n) {                                      // make place for n instances
     if (n <= m.userData.cap) return; let cap = m.userData.cap; while (cap < n) cap = Math.ceil(cap * 1.6);

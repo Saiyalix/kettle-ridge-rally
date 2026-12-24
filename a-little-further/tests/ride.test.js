@@ -1,9 +1,30 @@
 // How the bike rides on a flat test ground, against the riding rules in CLAUDE.md. No browser.
 import { Checks, onGround, DT, DEG, KMH, Rng, Bike, newRoute } from './lib/world.js';
+import * as B from '../src/game/balance.js';
+import { wrapAngle } from '../src/core/math.js';
 import { SURFACES } from '../src/physics/surfaces.js';
 
 const run = (g, b, sec, inp, each) => { for (let t = 0; t < sec; t += DT) { b.step(DT, typeof inp === 'function' ? inp(b, t) : inp, g, {}); if (each && each(b, t) === false) return t; } return sec; };
 const falls = b => b.events.filter(e => e.type === 'crash').length;
+
+// Steers with left / right / nothing towards a point on the road ahead; careful = shuts the gas and brakes for bends.
+function keyRider(top, careful, accel) {
+  let t = 0, off = 0; const mods = { top: top / B.TOP_AT_ONE, accel };
+  for (let q = 1; q <= 5; q++) {
+    const r = newRoute(q, false), b = new Bike(), late = new Array(22).fill(0); r.solidsNear = r.linesNear = (x, z, out = []) => { out.length = 0; return out; }; b.reset(r.start, r); let key = 0, slow = 0;
+    for (let i = 0; i < 150 / DT; i++) {
+      const at = b.at, L = at.leg;
+      if (i % 6 === 0 && L) {
+        let s = at.s + 5 + b.speed * 0.55, Q = L; if (s > L.length && L.next) { Q = L.next[0]; s -= L.length; }
+        const p = Q.at(Math.min(Math.max(0, s), Q.length), 0, {}), dx = p.x - b.x, dz = p.z - b.z, o = -wrapAngle(Math.atan2(dx, dz) - b.course), need = 2 * Math.sin(o) / Math.max(4, Math.hypot(dx, dz)) * b.speed, sg = Math.sign(o);
+        key = Math.abs(o) < 0.03 ? 0 : need * sg > sg * b.turn + 0.02 || Math.abs(o) > 0.35 ? sg : 0; slow = 0;
+        if (careful) for (let u = 0; u < b.speed * 1.6; u += 4) if (at.s + u < L.length && b.speed ** 2 * Math.abs(L.k[Math.min(L.n - 1, Math.round((at.s + u) / L.step))]) > b._lat * 1.05) slow = 1;
+      }
+      late.push(key); b.step(DT, { steer: late.shift(), gas: slow ? 0 : 1, brake: slow, assist: 0.5 }, r, mods); r.update(b.x, b.z); b.events.length = 0; t += DT; if (Math.abs(at.d) - at.halfWidth > 0.3) off += DT;
+    }
+  }
+  return off / t;
+}
 
 export default async function ({ expected: E }) {
   const c = new Checks(), X = E.ride, within = (v, [a, b]) => v >= a && v <= b, rows = [];
@@ -21,7 +42,7 @@ export default async function ({ expected: E }) {
   c.none('Full gas and full steering never throw you off, on any ground', rows.filter(r => r.fell).map(r => r.surface));
   c.none('Let go of the steering and it straightens up', rows.filter(r => r.straight > X.straight || r.past > X.past).map(r => `${r.surface} ${r.straight.toFixed(2)} s, ${r.past.toFixed(1)}° past`), `at most ${Math.max(...rows.map(r => r.straight)).toFixed(2)} s`);
   const an = rows.map(r => r.answer); c.add('Steering answers equally quickly on every ground', Math.max(...an) - Math.min(...an) <= X.answerSpread && Math.max(...an) < X.answer, `full lean after ${Math.min(...an).toFixed(2)} to ${Math.max(...an).toFixed(2)} s`);
-  c.add('The back steps out gently on loose ground, not at all on tarmac', T.slide < 1 && ['gravel', 'dirt', 'sand', 'snow'].every(s => within(R[s].slide, X.slide)), ['tarmac', 'gravel', 'dirt', 'sand', 'snow'].map(s => `${s} ${R[s].slide.toFixed(0)}°`).join(', '));
+  c.add('Ask too much and it slides: a lot on loose ground, a little on tarmac', T.slide < X.tarmacSlide && ['gravel', 'dirt', 'sand', 'snow'].every(s => within(R[s].slide, X.slide)), ['tarmac', 'gravel', 'dirt', 'sand', 'snow'].map(s => `${s} ${R[s].slide.toFixed(0)}°`).join(', '));
 
   // solid things
   const into = (kmh, off = 0, kind = 'oak') => { const [g, b] = onGround({ pad: false, solids: [{ x: off, z: 20, r: 0.3, kind }] }, kmh); const ev = []; let down = 0, back = null; run(g, b, 6, q => ({ gas: q.speed * KMH < kmh ? 1 : 0.4 }), q => { if (q.down > 0) down += DT; ev.push(...q.events.map(e => e.type)); if (q.events.some(e => e.type === 'up')) back = q.heading; q.events.length = 0; }); return { fell: ev.includes('crash'), knock: ev.includes('knock'), down, back }; };
@@ -34,5 +55,9 @@ export default async function ({ expected: E }) {
   { const [g, b] = onGround({}, 90); run(g, b, 2, { gas: NaN, steer: undefined, brake: Infinity }); b.speed = NaN; run(g, b, 2, { gas: 1 }); c.add('Strange numbers never lose the bike', Number.isFinite(b.x + b.z + b.y + b.speed + b.heading)); }
   // real ground, no trees in the way of the check: flat out across country
   { let fell = 0, land = 0, low = 0, n = 0; for (let q = 1; q <= 8; q++) { const r = newRoute(q, false), b = new Bike(), k = new Rng(q); r.solidsNear = (x, z, out = []) => { out.length = 0; return out; }; b.reset(r.start, r); let st = 0; run(r, b, 60, (_, t) => { if (t % 1.2 < DT) st = k.chance(0.5) ? 0 : k.range(-1, 1); return { gas: 1, steer: st }; }, q => { r.update(q.x, q.z); for (const e of q.events) { if (e.type === 'crash') fell++; if (e.type === 'land') land = Math.max(land, e.v); } q.events.length = 0; low = Math.min(low, q.y - r.height(q.x, q.z)); n++; }); } c.add('Never falls by itself: 8 minutes flat out over hills, ditches and ramps', !fell && low > -0.5, `${fell} falls, hardest landing ${land.toFixed(1)} m/s, never deeper than ${(-low * 100).toFixed(0)} cm in the ground`); }
+  // a player with only keys and slow thumbs (reacts after 0.18 s) on real roads: how much of the time is he off the road?
+  { const [start, late, careful] = [keyRider(B.paceAt(0), 0, B.pullAt(0)), keyRider(X.lateKmh, 0, 1.2), keyRider(X.lateKmh, 1, 1.2)], pc = v => `${(v * 100).toFixed(1)}%`;
+    c.add('The trip starts tame: flat out with keys you stay on the road', start < X.startOff, `off the road ${pc(start)} of the time at ${B.paceAt(0)} km/h`);
+    c.add('Later on speed asks for care, and braking pays', within(late, X.lateOff) && careful < X.lateBrakeOff && careful < late * 0.6, `at ${X.lateKmh} km/h: ${pc(late)} never braking, ${pc(careful)} when braking for bends`); }
   return { checks: c.list, data: rows };
 }

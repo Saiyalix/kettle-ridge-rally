@@ -9,8 +9,9 @@ import { Input, usedInput, pads } from './input.js';
 import { Hud, clocks } from './hud.js';
 import * as book from '../game/scrapbook.js';
 import { PART } from '../game/parts.js';
+import { paceAt } from '../game/balance.js';
 
-const clock = () => performance.now();
+const clock = () => performance.now(), home = Math.round(paceAt(0));      // home: the bike's top speed on the first road, km/h
 const LEAVE = ['go', 'back', 'bye', 'leave', 'skip', 'no'];      // choices that only move on; Esc picks one of these when none is marked leave: true
 const partIcon = o => icon(o.part && hasIcon('part:' + o.part.id) ? 'part:' + o.part.id : o.part && o.part.icon || o.icon);
 const snap = p => (p.url ? `<img src="${esc(p.url)}" alt="">` : `<div class="drawn">${scene({ region: p.region, light: p.light })}</div>`);
@@ -111,11 +112,11 @@ export class Screens {
   }
 
   pause() {
-    const t = this.app.trip || {}, jobs = t.jobs || [], it = t.items || {}, has = (t.parts || []).length || it.can || it.kit;
+    const t = this.app.trip || {}, jobs = t.jobs || [], it = t.items || {}, has = t.topSpeed || (t.parts || []).length || it.can || it.kit;
     return `<div class="field">${t.fuel != null ? clocks(t) : ''}<h2>Having a break</h2>
       <p class="sub">${t.dist != null ? `Day ${t.day || 1}, ${km(t.dist)} km from home.` : ''}${jobs.length ? ` ${jobs.map(j => esc(j.text || '')).filter(Boolean).join('. ')}.` : ''}</p>
       <nav class="menu"><button class="arm big" data-do="resume">Ride on</button>
-        ${has ? '<button class="arm pale" data-do="bag">What you carry</button>' : ''}<button class="arm pale" data-do="settings">Settings</button>
+        ${has ? '<button class="arm pale" data-do="bag">Bike and bags</button>' : ''}<button class="arm pale" data-do="settings">Settings</button>
         <div class="pair"><button class="arm pale" data-do="home">Call it a day</button><button class="arm pale" data-do="leave">Title</button></div></nav>
       <p class="keys">${[['W A S D', 'ride'], ['Space', 'brake'], ['E', 'stop'], ['F', 'photo'], ['H', 'horn'], ['C', 'camera'], ['R', 'back on the road']].map(k => `<span><kbd>${k[0]}</kbd> ${k[1]}</span>`).join('')}</p></div>`;
   }
@@ -123,7 +124,7 @@ export class Screens {
   bag() {
     const t = this.app.trip || {}, all = t.partList || (t.parts || []).map(id => PART[id]).filter(Boolean), it = t.items || {};
     const use = (id, label, note, full) => (it[id] ? `<div>${icon(id === 'can' ? 'can' : 'tools')}<span><b>${label}</b> ${note}</span><button class="arm" data-do="use" data-v="${id}" ${full ? 'aria-disabled="true"' : ''}>Use</button></div>` : '');
-    return `<div class="field wide"><div class="row"><button class="arm back pale" data-do="back" data-first>Back</button><h2>What you carry</h2></div><div class="bagged">
+    return `<div class="field wide"><div class="row"><button class="arm back pale" data-do="back" data-first>Back</button><h2>Bike and bags</h2>${t.topSpeed ? `<p class="pace">${icon('engine')}<span><b>Top speed ${t.topSpeed} km/h.</b> ${t.topSpeed > home ? `It was ${home} when you left home.` : 'It gets quicker on every new road.'}</span></p>` : ''}</div><div class="bagged">
       ${use('can', plural(it.can, 'spare can'), `+${t.canSize || 28}% petrol`, t.fuel >= (t.tank || 100) - 5)}${use('kit', plural(it.kit, 'repair kit'), `Mends ${t.kitSize || 25}%`, t.health >= 95)}
       ${all.map(p => `<div>${partIcon({ part: p })}<span><b>${esc(p.name)}</b> ${esc(p.text)}</span></div>`).join('')}${(t.pairList || []).map(p => `<div>${icon('star')}<span><b>${esc(p.name)}</b> ${esc(p.text)}</span></div>`).join('')}</div></div>`;
   }
@@ -169,6 +170,7 @@ export class Screens {
   end(s) {                                           // s = trip.summary()
     const t = this.app.trip || {}, dist = s.km ?? (s.dist ?? t.dist ?? 0) / 1000, days = s.days ?? t.day ?? 1;
     const legs = (s.log || s.legs || []).filter(q => q.km !== 0 || s.log.length === 1).map(q => ({ region: q.region, km: q.km || 0.1, stop: q.stop, name: q.stopName || q.name }));
+    const top = (s.stats && Math.round(s.stats.fastest || 0)) || s.topSpeed || t.topSpeed || 0;      // fastest really ridden if the trip keeps it, else what the bike could do
     const why = s.title || 'What a trip', met = s.people || s.met || [], jobs = (s.stats && s.stats.jobs) || s.jobs || 0;
     const lines = [s.why, ...(s.lines && s.lines.length ? s.lines : [s.line])].filter(Boolean);
     if (Array.isArray(met) && met.length > 1) lines.push(`Met ${met.slice(0, 6).map(q => (typeof q === 'string' ? q : q.name).split(',')[0]).join(', ')}${met.length > 6 ? ' and more' : ''}.`);
@@ -185,7 +187,7 @@ export class Screens {
     this.after = () => { fit(); document.fonts?.ready.then(fit); const m = this.el.querySelector('.mapside'), k = 640 / (m.clientWidth || 640) * (innerHeight < 480 ? 0.8 : 1), old = m.querySelector('.route'); if (old) old.remove(); m.insertAdjacentHTML('afterbegin', routeMap(legs.length ? legs : [{ region: 'meadow', km: Math.max(0.1, dist) }], { w: m.clientWidth * k, h: m.clientHeight * k, foot: innerHeight < 480 || innerWidth < 700 ? 6 : 50 * k, max: innerHeight < 480 ? 5 : 8, fs: innerHeight < 480 || innerWidth < 700 ? 13.5 * k : 14.5, seed: s.seed || t.seed || 1 })); };
     return `<div class="endwrap"><article class="postcard"><div class="mapside"><h2 class="title">${esc(why)}</h2>
         <div class="legend">${seen.map(r => `<span><i style="background:${REGION_COLOUR[r]}"></i>${REGION[r] || ''}</span>`).join('')}</div></div>
-      <div class="write"><div class="top"><div><div class="big">${dist.toFixed(1)} <small>km</small></div><p class="days">${[plural(days, 'day'), people ? `${plural(people, 'person', 'people')} met` : '', jobs ? plural(jobs, 'delivery', 'deliveries') : ''].filter(Boolean).join(', ')}</p></div><div class="stampbox">${bikeArt()}</div></div>
+      <div class="write"><div class="top"><div><div class="big">${dist.toFixed(1)} <small>km</small></div><p class="days">${[plural(days, 'day'), people ? `${plural(people, 'person', 'people')} met` : '', jobs ? plural(jobs, 'delivery', 'deliveries') : '', top > home ? `up to ${top} km/h` : ''].filter(Boolean).join(', ')}</p></div><div class="stampbox">${bikeArt()}</div></div>
         <div class="story">${lines.slice(0, 7).map(q => `<p>${esc(q)}</p>`).join('')}</div><div class="low"><div class="news">${news.slice(0, 4).join('')}</div>${shot ? `<div class="shot">${snap(shot)}</div>` : ''}</div></div></article>
       <div class="endbtns"><button class="arm back pale" data-do="totitle">Title</button><button class="arm pale" data-do="scrapbook">Scrapbook</button><button class="arm big" data-do="new" data-first>One more trip</button></div></div>`;
   }

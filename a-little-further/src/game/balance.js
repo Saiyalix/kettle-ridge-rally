@@ -1,7 +1,7 @@
 // Every number that decides how far a trip goes. Change one, then run a few hundred simulated trips.
 
 export const DAY_START = 8.5;                      // the trip starts at half past eight
-export const FULL_TANK_M = 6000;                   // a full tank, ridden normally
+export const FULL_TANK_M = 7800;                   // a full tank, ridden normally
 export const FUEL_RATE = 100 / FULL_TANK_M;        // % per metre on tarmac
 export const FUEL_SURFACE = { tarmac: 1, gravel: 1.06, dirt: 1.1, sand: 1.2, snow: 1.14, grass: 1.2, scree: 1.25, mud: 1.35, puddle: 1.05, ice: 1, ford: 1.3 };
 export const fuelByGas = gas => 0.78 + 0.34 * gas; // about 1 at a normal two-thirds gas
@@ -24,3 +24,12 @@ export const clockRate = h => (h >= 6 && h < 21 ? 15 / 400 : 9 / 140);
 export function partOfDay(h) {
   return h < 5 || h >= 21 ? 'night' : h < 7.5 ? 'dawn' : h < 11 ? 'morning' : h < 16.5 ? 'day' : h < 19.5 ? 'golden' : 'dusk';
 }
+
+// The bike wakes up during a trip: tame on the first road, quick later on. depth = how many forks you have passed.
+// Top speed on tarmac in km/h: 75 at the start, 84, 92, 99 ... 111 after 5 forks, 127 after 8, 147 after 14, never quite 175. Parts come on top.
+const awake = depth => 1 - Math.exp(-depth / 11);
+export const TOP_AT_ONE = 135;                     // what mods.top = 1 means in src/physics/bike.js
+export const paceAt = depth => 75 + 100 * awake(depth);
+export const pullAt = depth => 0.8 + 0.55 * awake(depth);
+export const FASTER = ['The engine likes this. Up to {v} now.', 'Running sweeter by the mile: {v}.', 'She is waking up. Top speed {v}.', 'A bit more go in her: {v}.', 'Everything has loosened up nicely: {v}.',
+  'Hold on to your sandwiches: {v}.', 'Brake a little earlier from here on: {v}.', 'That is a proper hum. {v}.', 'The corners come sooner now: {v}.'];

@@ -86,7 +86,8 @@ export class Sound {
   stopWorld() { this.engine.stop(); this.ground.stop(); this.nature.stop(); this.late.length = 0; }
 
   // Once a frame, whatever is on screen. state: { mode, speed (m/s), rpm 0..1, gas 0..1, surface, slide 0..1, grounded, region, weather, time 0..24, down }
-  // and, if you have them: gear, limp, noFuel, paused, and stop (the kind of stop we stand at: tells mode 'scene' to sound like a stop
+  // and, if you have them: wake 0..1 (how far the trip has woken the engine), shoot 0..1 (the push after a slide), angle (tail out, in radians;
+  // without it slide / 2 is used, as main.js sends twice the angle), over (more asked than the tyres hold, 0..0.4), gear, limp, noFuel, paused, and stop (the kind of stop we stand at: tells mode 'scene' to sound like a stop
   // instead of a chat by the road). Modes: the keys of MODES above. Anything missing keeps its last value.
   update(state, dt = 1 / 60) {
     const c = this.ctx;
@@ -105,8 +106,8 @@ export class Sound {
     if (this.vol.sound) {
       if (this.world !== M[3]) { this.world = M[3]; this.worldOut.gain.setTargetAtTime(M[3], t, 0.12); this.echoWorld.gain.setTargetAtTime(M[3], t, 0.12); }
       const down = num(s.down, 0) > 0, speed = Math.abs(num(s.speed, 0)), still = !M[3];
-      this.engine.update({ run: M[0] > 0, far: M[0], rpm: down ? 0 : num(s.rpm, 0), gas: down || still ? 0 : Math.min(1, Math.max(0, num(s.gas, 0))), gear: s.gear, limp: s.limp, noFuel: s.noFuel }, dt);
-      this.ground.update({ on: M[1], speed, surface: s.surface, slide: num(s.slide, 0), grounded: s.grounded !== false, weather: s.weather }, dt);
+      this.engine.update({ run: M[0] > 0, far: M[0], rpm: down ? 0 : num(s.rpm, 0), gas: down || still ? 0 : Math.min(1, Math.max(0, num(s.gas, 0))), gear: s.gear, limp: s.limp, noFuel: s.noFuel, wake: num(s.wake, 0.4), shoot: down || still ? 0 : num(s.shoot, 0) }, dt);
+      this.ground.update({ on: M[1], speed, surface: s.surface, angle: down ? 0 : Math.abs(num(s.angle, num(s.slide, 0) / 2)), over: down ? 0 : Math.max(0, num(s.over, 0)), grounded: s.grounded !== false, weather: s.weather }, dt);
       this.nature.update({ on: M[2], region: s.region, time: num(s.time, 12), weather: s.weather, speed: M[1] ? speed : 0 }, dt);
       if (this.late.length) this.late = this.late.filter(q => { if (t > q.until) return false; if (t < q.at || !this.bank.ready(q.key)) return true; this.hit(q); return false; });
     }

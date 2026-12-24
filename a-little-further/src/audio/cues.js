@@ -100,6 +100,7 @@ export const CUES = {
   go: { notes: [[0, 0, 'guitar', 0.28], [0.045, 3, 'guitar', 0.25], [0.09, 5, 'guitar', 0.27], [0.135, 8, 'guitar', 0.28], [0.18, 10, 'guitar', 0.26]] },
   choose: { notes: [[0, 5, 'guitar', 0.32], [0.075, 7, 'guitar', 0.28]] },
   back: { notes: [[0, 5, 'guitar', 0.26], [0.08, 3, 'guitar', 0.26]] },
+  faster: { notes: [[0, 0, 'rhodes', 0.3], [0, 3, 'guitar', 0.28], [0.13, 5, 'guitar', 0.28], [0.26, 7, 'guitar', 0.3], [0.30, 3, 'rhodes', 0.26], [0.40, 10, 'glass', 0.13]] },      // a contented little "off we go, then"
   buy: { sample: ['clink', 0.13], notes: [[0.12, 5, 'guitar', 0.26], [0.20, 8, 'guitar', 0.26]] },
   part: { notes: [[0, 0, 'guitar', 0.3], [0.11, 2, 'guitar', 0.28], [0.22, 3, 'guitar', 0.28], [0.34, 5, 'glass', 0.24], [0.48, 7, 'glass', 0.24], [0.66, 10, 'glass', 0.26]] },
   // "a lit-tle fur-ther": the trip's own tune, once more

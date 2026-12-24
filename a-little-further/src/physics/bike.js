@@ -2,9 +2,11 @@
 //
 // The model, in plain words:
 //   - The bike travels in a direction (`course`) at a speed (`speed`). The tail may hang out a little: `slide` (+ = tail out to the right).
-//   - Steering asks for a bend. How tight depends on speed and on how far the ground lets the bike lean. Asking for more
-//     just runs wider; there is no tipping over.
-//   - On loose ground the back steps out with steering + gas, on a soft spring, so it always comes back by itself.
+//   - Steering asks for a bend. The tyres hold a lot (`grip`). Ask for more and they dig in: the back slides out, the bike turns up to
+//     40% tighter still, and that scrubs off speed. So too fast into a corner = a slide and a slower exit, not straight on into the field.
+//   - Weight matters: brake or shut the gas and the front bites (tighter), gas pushes the back. In a dip the tyres hold more, over a
+//     crest less. Come out of a good slide on the gas and the bike shoots forward for a moment.
+//   - On loose ground the back steps out sooner, on a soft spring, so it always comes back by itself.
 //   - Each wheel has its own spring on the ground. That gives dips, dives, squats, take-offs and landings without special cases.
 //   - Solid things are circles. Hard and straight into one = a fall (2 s). Everything else = a knock and you slide along it.
 // Signs: + = right for steer, lean, slide. Turning right makes `heading` smaller. pitch + = nose up.
@@ -25,19 +27,23 @@ export const PHYSICS_HZ = 120;
 
 export const TUNE = {
   // engine and rolling
-  pull: 6.0,            // m/s2 from a standstill with full gas
-  pullEnd: 43,          // m/s where the engine would have nothing left
-  roll: 0.30, air: 0.00078, engineBrake: 0.28,   // coasting: roll + air v2 + engine brake
-  slopePull: 0.6,       // share of real gravity that hills use on the speed
+  topSpeed: 135 * KMH,  // on tarmac, with mods.top = 1 (the trip starts well below that and ends above it)
+  pull: 7.4,            // m/s2 from a standstill with full gas
+  coast: 0.7, coastV: 0.045,                     // letting go of the gas: a gentle slowing down, m/s2
+  slopePull: 0.5,       // share of real gravity that hills use on the speed
   reverse: 5 * KMH, reverseWait: 0.4,
   // steering
-  steerRate: 22,        // how fast the handlebars follow the key (90% in 0.18 s)
+  steerRate: 24, steerFast: 13,   // how fast the handlebars follow the key: town speed, and at 150 km/h (calmer)
   turnRate: 15,         // how fast the bend follows the handlebars
   tightest: 2.8,        // m, smallest circle at walking pace
   // back stepping out
-  slideMax: 19 * DEG, slideRate: 7.5, slideDamp: 0.95,
+  slideMax: 24 * DEG, slideRate: 7, slideDamp: 0.86, slideCap: 32 * DEG,
+  // the tyres past their grip: how much tighter they still turn, what it costs (m/s2 per unit too much), how far the back goes
+  dig: 1.4, scrub: 26, scrubMax: 10, digSlide: 17 * DEG,
+  brakeBite: 0.24, liftBite: 0.08, springBite: 0.28,        // extra grip from braking, from shutting the gas, from squashed springs
+  shoot: 0.55,          // extra pull for a moment after a slide
   // springs
-  spring: 9, springDamp: 0.6, travel: 0.26, stopSpring: 42, dive: 0.62, squat: 0.75, hug: 2,
+  spring: 9, springDamp: 0.6, travel: 0.26, stopSpring: 42, dive: 0.66, squat: 0.95, hug: 2, press: 0.16,
   // body
   wheelbase: 1.505, wheelF: 0.335, wheelR: 0.32, bodyR: 0.36, reach: 0.72,
   crashSpeed: 46 * KMH, downTime: 2.0,
@@ -47,14 +53,6 @@ export const TUNE = {
 const T = TUNE, HALF = T.wheelbase / 2;
 const GEAR_TOP = [44, 72, 98, 124, 152].map(k => k * KMH);
 
-const engineAt = v => Math.max(0, T.pull * (1 - (v / T.pullEnd) * (v / T.pullEnd)));
-const airAt = v => T.roll + T.air * v * v;
-// Rolling drag of each surface at its own top speed, so that full gas settles exactly there.
-const RATED = {};
-for (const id in SURFACES) {
-  const vt = SURFACES[id].top * KMH;
-  RATED[id] = { vt, drag: Math.max(0, engineAt(vt) - airAt(vt)) };
-}
 const num = (v, d) => (typeof v === 'number' && v === v && v !== Infinity && v !== -Infinity ? v : d);
 const NO_MODS = {};
 const BUMPY = { pothole: 1, branch: 1 };
@@ -83,7 +81,7 @@ export class Bike {
     this._brushT = 0; this._brushOf = ''; this._press = 0;
     this._fallDir = 1; this._slideX = this._slideZ = 0; this._standing = false; this._level = null; this._lift = 0;
     this._lastBump = null; this._bumpT = 0; this._sx = 1e9; this._sz = 1e9;
-    this._lat = G * Math.tan(38 * DEG); this._drag = 0; this._vt = 37.5; this._brk = 9; this._loose = 0; this._spinny = 0;
+    this._lat = this._latM = 15; this._over = 0; this._load = 1; this._charge = this._shoot = 0; this._vt = 37.5; this._brk = 11; this._topM = 1; this._loose = 0; this._spinny = 0;
   }
 
   // Put the bike somewhere, standing still. pose.speed is optional (m/s).
@@ -138,15 +136,16 @@ export class Bike {
   }
 
   _surfaceBlend(k, mods) {
-    const id = this.depth > 0.15 ? 'ford' : this.surface, S = surfaceOf(id), R = RATED[id] || RATED.grass;
+    const id = this.depth > 0.15 ? 'ford' : this.surface, S = surfaceOf(id);
     let g = mods.grip ? num(mods.grip[id], 1) : 1;
     const w = mods.weather || (this.at.leg && this.at.leg.spec && this.at.leg.spec.weather);
     const wg = id === 'tarmac' && w ? WEATHER_GRIP[w] || 1 : 1;
     g = clamp(g, 0.3, 2);
-    this._lat += (Math.min(9, G * Math.tan(S.lean * DEG) * g * wg) - this._lat) * k;
-    this._drag += (R.drag / g * (this.depth > 0.4 ? 1.6 : 1) - this._drag) * k;
-    this._vt += (R.vt - this._vt) * k;
-    this._brk += (Math.min(10, S.brake * (0.5 + 0.5 * g) * wg) - this._brk) * k;
+    const top = T.topSpeed * clamp(num(mods.top, 1), 0.3, 2), tame = clamp((32 - top) / 28, 0, 0.5);        // soft ground hardly holds a slow bike back
+    const pace = Math.min(1.05, (S.pace + (1 - S.pace) * tame) * (0.75 + 0.25 * g)) * (this.depth > 0.4 ? 0.7 : 1);
+    this._lat += (S.grip * (0.4 + 0.6 * g) * wg - this._lat) * k;
+    this._vt += (top * pace - this._vt) * k;
+    this._brk += (Math.min(13, S.brake * (0.5 + 0.5 * g) * wg) - this._brk) * k;
     this._loose += (S.loose / g - this._loose) * k;
     this._spinny += (S.spin - this._spinny) * k;
   }
@@ -165,7 +164,7 @@ export class Bike {
     let gas = clamp(num(inp.gas, 0), 0, 1), brk = clamp(num(inp.brake, 0), 0, 1);
     if (M.noFuel) gas = 0;
     this.gas = gas; this.brake = brk;
-    const w = T.steerRate;                                    // smooth in, smooth out, never overshoots
+    const w = T.steerRate + (T.steerFast - T.steerRate) * clamp((Math.abs(this.speed) - 14) / 28, 0, 1);   // smooth in, smooth out, never overshoots
     this.steerV += (w * w * (wantSteer - this.steer) - 2 * w * this.steerV) * dt;
     this.steer = clamp(this.steer + this.steerV * dt, -1, 1);
     this._gasS += (gas - this._gasS) * (1 - Math.exp(-(gas > this._gasS ? 9 : 14) * dt));
@@ -181,21 +180,20 @@ export class Bike {
     if (this.grounded) this._wasWet = wet;
 
     // ---- speed
-    const topM = clamp(num(M.top, 1), 0.3, 2), v0 = this.speed;
+    const v0 = this.speed;
     const grip = this.grounded || this.airTime < 0.06;       // a wheel skipping over a ripple still pulls
     let v = v0, a = 0;
     if (grip) {
-      const sp = Math.abs(v), vr = sp / topM, dir = v > 0 ? 1 : v < 0 ? -1 : 0;
-      let push = engineAt(vr) * clamp(num(M.accel, 1), 0.3, 2) * this._gasS;
+      const sp = Math.abs(v), q = sp / this._vt;
+      let push = T.pull * clamp(num(M.accel, 1), 0.3, 2) * (1 + T.shoot * this._shoot) * Math.max(0, 1 - Math.pow(q, 1.8)) * this._gasS;
       if (this._shift > 0) push *= 1 - 0.35 * Math.sin(Math.PI * clamp(this._shift / 0.26, 0, 1));
       if (M.limp) {
         push *= clamp(0.62 + 0.45 * Math.sin(this._t * 9.1) * Math.sin(this._t * 3.7 + 1), 0.1, 1);
         push *= clamp((45 * KMH - sp) / 2.2, 0, 1);
       }
-      const q = vr / this._vt;
-      let drag = airAt(vr) + this._drag * (q < 1 ? q : 1 + (wet ? 0.7 : 0.35) * (q - 1));
-      if (gas < 0.05 && !M.noFuel) drag += T.engineBrake * Math.min(1, sp / 4);
-      drag += 0.05 * Math.abs(v * this.turn) + 1.6 * Math.abs(Math.sin(this.slide));
+      let drag = (T.coast + T.coastV * sp) * (M.noFuel ? 0.45 : 1 - this._gasS) * Math.min(1, sp / 2);
+      if (q > 1) drag += Math.min(wet ? 9 : 5.5, (sp - this._vt) * (wet ? 0.9 : 0.55));                    // too fast for this ground: it eases you down
+      drag += Math.min(T.scrubMax, T.scrub * this._over);
       const hill = -T.slopePull * G * this._slope / Math.sqrt(1 + this._slope * this._slope);   // + = pushes forward
       const brakePower = this._brk * clamp(num(M.brake, 1), 0.3, 1.5);
       if (sp < 0.25 && gas < 0.05) {
@@ -209,7 +207,7 @@ export class Bike {
         else if (brk > 0.5) a = (-T.reverse - v) * 3;
         else a = Math.min(5, -v / dt);
       } else {
-        a = push + hill - (dir > 0 ? drag * Math.min(1, sp / 0.5) : 0) - brakePower * this._brakeS;
+        a = push + hill - drag - brakePower * this._brakeS;
         if (sp > 0.5) this._stop = 0;
       }
       v += a * dt;
@@ -223,23 +221,32 @@ export class Bike {
     const sp = Math.abs(v);
     let want = 0;
     if (grip) {
-      const lat = this._lat * (1 - 0.22 * this._brakeS);
-      want = this.steer * v / (T.tightest + v * v / lat);
+      // weight on the tyres: squashed springs, braking and shutting the gas all make the front bite
+      const load = clamp(1 + T.springBite * (0.6 * this.forkF + 0.4 * this.forkR), 0.75, 1.25);
+      this._load += (load - this._load) * (1 - Math.exp(-9 * dt));
+      this._latM = this._lat * this._load * (1 + T.brakeBite * this._brakeS + T.liftBite * (1 - this._gasS));
+      want = this.steer * v / (T.tightest + v * v / (this._latM * T.dig));
       if (Math.abs(wantSteer) < 0.05) want += this._assist(inp, M, v);
       want += this._gust(M, sp);
       this.turn += (want - this.turn) * (1 - Math.exp(-T.turnRate * dt));
-    } else this.turn *= Math.exp(-0.8 * dt);                  // in the air it carries on, a bit
+      this._over += (Math.max(0, sp * Math.abs(this.turn) / this._latM - 1) - this._over) * (1 - Math.exp(-12 * dt));
+    } else { this.turn *= Math.exp(-0.8 * dt); this._over *= Math.exp(-6 * dt); }                  // in the air it carries on, a bit
 
     // ---- the back steps out
     let slideT = 0;
     if (grip && v > 2) {
-      const ask = -this.steer * smoothstep(4, 13, v);
-      slideT = ask * T.slideMax * Math.min(1.1, this._loose) * (0.28 + 0.72 * this._gasS) * (1 + 0.15 * this._brakeS);
+      const ask = -this.steer * smoothstep(4, 13, v), dig = smoothstep(0.03, 0.36, this._over);
+      slideT = ask * (T.slideMax * Math.min(1.1, this._loose) * (0.25 + 0.75 * this._gasS) + T.digSlide * dig * (1 - 0.35 * Math.min(1, this._loose)) + 9 * DEG * this._brakeS * smoothstep(12, 24, v));
+      slideT = clamp(slideT, -T.slideCap, T.slideCap);
       this.turn -= this._gasS * 2.2 * Math.sin(this.slide) / Math.max(8, sp) * dt * T.turnRate * 0.5;   // the back wheel pushes where the nose points
     }
     const sr = T.slideRate;
     this.slideV += (sr * sr * (slideT - this.slide) - 2 * T.slideDamp * sr * this.slideV) * dt;
-    this.slide = clamp(this.slide + this.slideV * dt, -0.6, 0.6);
+    this.slide = clamp(this.slide + this.slideV * dt, -0.65, 0.65);
+    // a held slide winds up a little extra pull, let go when you straighten up on the gas
+    const out = Math.abs(this.slide);
+    if (out > 9 * DEG && grip) this._charge = Math.min(1, this._charge + dt * 1.1); else if (out < 5 * DEG) { if (this._charge > 0.3 && this._gasS > 0.5) this._shoot = Math.max(this._shoot, this._charge); this._charge = 0; }
+    this._shoot = Math.max(0, this._shoot - dt * 1.1);
     this.course = wrapAngle(this.course - this.turn * dt);
     this._swingV += (-100 * this._swing - 20 * this._swingV) * dt; this._swing += this._swingV * dt;
     this.heading = wrapAngle(this.course + this.slide + this._swing);
@@ -527,12 +534,12 @@ export class Bike {
     if (this.bumps.length && this.grounded && this.down <= 0) this._crossed(fx, fz, feel);
     this._bumpT += dt;
     const lim = Math.abs(this.speed) * 1.6 + 3, W = T.spring, C = 2 * T.springDamp * W;
-    gF = Math.min(gF, this._gF + lim * dt); gR = Math.min(gR, this._gR + lim * dt);    // up a step: quickly, not at once
+    gF = Math.max(gF - 0.6, Math.min(gF, this._gF + lim * dt)); gR = Math.max(gR - 0.6, Math.min(gR, this._gR + lim * dt));    // up a step: quickly, not at once (but never deep inside a cliff)
     const cF0 = gF - this._bF - this._vF * dt, cR0 = gR - this._bR - this._vR * dt, wasAir = !this.grounded;
     const rF = clamp((gF - this._gF) / dt, -lim, lim) - this._vF, rR = clamp((gR - this._gR) / dt, -lim, lim) - this._vR;
     this._gF = gF; this._gR = gR;
     // braking pushes the front down, gas the back
-    const shift = this.grounded && this.down <= 0 ? this.accel : 0, dF = shift * (shift < 0 ? T.dive : 0.25), dR = -shift * (shift < 0 ? 0.35 : T.squat);
+    const shift = this.grounded && this.down <= 0 ? this.accel : 0, press = this.grounded && this.down <= 0 ? T.press * Math.min(18, Math.abs(this.speed * this.turn)) : 0, dF = shift * (shift < 0 ? T.dive : 0.25) - press, dR = -shift * (shift < 0 ? 0.35 : T.squat) - press;
     let aF = this._spring(cF0, rF, W, C) + (cF0 > 0 ? dF : 0) - G, aR = this._spring(cR0, rR, W, C) + (cR0 > 0 ? dR : 0) - G;
     if (inp.jump && !this._jumpHeld && this.grounded && this.down <= 0) { this._vF += 3.4; this._vR += 3.1; }
     this._jumpHeld = !!inp.jump;
@@ -612,7 +619,7 @@ export class Bike {
   _looks(dt, M) {
     const v = this.speed, sp = Math.abs(v), W = 13;
     // lean settles like something with weight: a touch past, then still
-    const leanT = Math.atan(sp * (v < 0 ? 0 : this.turn) / G) + 0.05 * this._lift;
+    const la = Math.atan(sp * (v < 0 ? 0 : this.turn) / G), leanT = la * (1 - 0.17 * Math.abs(la)) + 0.05 * this._lift;       // never quite flat on the ground
     if (this.grounded) this.leanV += (W * W * (leanT - this._leanB()) - 2 * 0.78 * W * this.leanV) * dt;
     else this.leanV += (-10 * this._leanB() - 5 * this.leanV) * dt;
     const base = this._leanB() + this.leanV * dt;

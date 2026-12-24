@@ -1,6 +1,6 @@
 // Controls: keyboard, touch, phone tilt and gamepads, all turned into the same few numbers. Owner: ui.
 //   Keyboard  arrows or WASD ride, Space brakes, E or Enter = stop / talk, H horn, C camera, F photo, R back on the road, Esc or P pause.
-//   Touch     left thumb steers (where the thumb lands is roughly straight on; the outer ends steer at once), right thumb gas and brake.
+//   Touch     left thumb steers: the middle is calm, 48 px to the side is full lock. Right thumb gas and brake; it may slide from one to the other.
 //   Tilt      hold the phone like handlebars (Settings), where the browser allows it; otherwise the steering pad stays.
 //   Gamepad   left stick or d-pad steers, RT or A gas, LT or B brake, X stop / talk, Y back on the road, LB horn, RB photo, Back camera, Start pause.
 // read() once per frame. steer, gas, brake are amounts; use, horn, photo, camera, rescue, pause are true for one read per press.
@@ -49,9 +49,9 @@ export class Input {
       if (b && ACTS.includes(b.dataset.act)) { this.edges.add(b.dataset.act); e.preventDefault(); }
     });
   }
-  release() { this.keys.clear(); this.touch.gas = this.touch.brake = false; this.touch.steer = 0; this.smooth = 0; }
+  release() { this.keys.clear(); this.lift?.(); this.touch.steer = 0; this.smooth = 0; }
   // After a screen closes: forget presses that were meant for it.
-  static flush() { const i = Input.current; if (i) { i.edges.clear(); i.flushPad = true; i.touch.steer = 0; i.touch.gas = i.touch.brake = false; } }
+  static flush() { const i = Input.current; if (i) { i.edges.clear(); i.flushPad = true; i.touch.steer = 0; i.lift?.(); } }
 
   bindTouch(host = document.body) {
     if (this.el) return this.el;
@@ -64,31 +64,33 @@ export class Input {
     el.addEventListener('contextmenu', e => e.preventDefault());
 
     const zone = el.querySelector('.steer'), bar = el.querySelector('.bar'), knob = el.querySelector('.knob');
-    let id = null, origin = 0, reach = 60;
+    let id = null, origin = 0, mid = 0; const reach = 48;
     const set = x => {
       let v = (x - origin) / reach;
-      if (v > 1) { origin = x - reach; v = 1; } else if (v < -1) { origin = x + reach; v = -1; }   // the middle follows a wide swipe, so turning back answers at once
-      this.touch.steer = Math.sign(v) * Math.abs(v) ** 1.25;
-      knob.style.transform = `translateX(${(v * reach * 0.9).toFixed(1)}px)`;
+      // The middle follows a wide swipe a little, so turning back answers at once, but never far: the drawn middle stays roughly straight on.
+      if (v > 1) { origin = Math.min(mid + reach * 0.5, Math.max(origin, x - reach)); v = 1; } else if (v < -1) { origin = Math.max(mid - reach * 0.5, Math.min(origin, x + reach)); v = -1; }
+      this.touch.steer = Math.sign(v) * Math.abs(v) ** 1.35;
+      knob.style.transform = `translateX(${(v * reach).toFixed(1)}px)`;
     };
     const end = e => { if (e && e.pointerId !== id) return; id = null; this.touch.steer = 0; this.touch.on = false; knob.style.transform = ''; bar.classList.remove('on'); };
     zone.addEventListener('pointerdown', e => {
       if (id !== null) return;
       id = e.pointerId; try { zone.setPointerCapture(id); } catch { /* fine */ }
-      const b = bar.getBoundingClientRect(), mid = b.left + b.width / 2;
-      reach = b.width * 0.36;
+      const b = bar.getBoundingClientRect(); mid = b.left + b.width / 2;
       origin = mid + Math.max(-reach * 0.35, Math.min(reach * 0.35, e.clientX - mid));
       this.touch.on = true; bar.classList.add('on'); set(e.clientX); e.preventDefault();
     });
     zone.addEventListener('pointermove', e => { if (e.pointerId === id) set(e.clientX); });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) zone.addEventListener(ev, end);
 
-    for (const k of ['gas', 'brake']) {
-      const b = el.querySelector('.' + k), on = new Set();
-      const off = e => { on.delete(e.pointerId); if (!on.size) { this.touch[k] = false; b.classList.remove('on'); } };
-      b.addEventListener('pointerdown', e => { try { b.setPointerCapture(e.pointerId); } catch { /* fine */ } on.add(e.pointerId); this.touch[k] = true; b.classList.add('on'); e.preventDefault(); });
-      for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, off);
-    }
+    // Gas and brake are one field: whichever is nearest to the thumb counts, so a dab on the brake is a slide, not a jump. Two fingers work too.
+    const field = el.querySelector('.pedals'), gas = el.querySelector('.gas'), brake = el.querySelector('.brake'), on = new Map();
+    const press = () => { const v = [...on.values()]; for (const [k, b] of [['gas', gas], ['brake', brake]]) { const now = v.includes(k); if (this.touch[k] !== now) { this.touch[k] = now; b.classList.toggle('on', now); } } };
+    const which = x => { const g = gas.offsetWidth ? gas.getBoundingClientRect() : null, b = brake.getBoundingClientRect(); return g && x > (g.left + b.right) / 2 ? 'gas' : 'brake'; };
+    field.addEventListener('pointerdown', e => { try { field.setPointerCapture(e.pointerId); } catch { /* fine */ } on.set(e.pointerId, which(e.clientX)); press(); e.preventDefault(); });
+    field.addEventListener('pointermove', e => { if (on.has(e.pointerId)) { on.set(e.pointerId, which(e.clientX)); press(); } });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) field.addEventListener(ev, e => { on.delete(e.pointerId); press(); });
+    this.lift = () => { on.clear(); press(); };
     return el;
   }
 
@@ -105,7 +107,7 @@ export class Input {
         if (e.beta == null) return;
         const ang = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
         const raw = ang === 90 ? e.beta : (ang === -90 || ang === 270) ? -e.beta : e.gamma, a = Math.abs(raw);
-        this.tilt.steer = a < 2 ? 0 : clamp1(Math.sign(raw) * (a - 2) / 22);
+        this.tilt.steer = a < 1.5 ? 0 : clamp1(Math.sign(raw) * Math.min(1, (a - 1.5) / 17) ** 1.2);      // full lock at about 18 degrees
         this.tilt.ok = true; this.tilt.last = performance.now();
       });
     }
@@ -123,7 +125,8 @@ export class Input {
 
     const tilting = S.steering === 'tilt' && this.tilt.ok && now - this.tilt.last < 1000;
     const soft = this.touch.on ? this.touch.steer : tilting ? this.tilt.steer : 0;
-    this.smooth += (soft - this.smooth) * (1 - Math.exp(-dt / 0.045));
+    // The bike has its own soft handlebars, so a thumb goes through as it is. Tilt shakes: small changes are smoothed, big ones pass.
+    this.smooth = tilting && !this.touch.on ? this.smooth + (soft - this.smooth) * (1 - Math.exp(-dt / (Math.abs(soft - this.smooth) > 0.12 ? 0.015 : 0.05))) : soft;
     if (Math.abs(this.smooth) < 0.004) this.smooth = 0;
     if (!steer) steer = this.smooth;
     if (this.touch.gas) gas = 1;

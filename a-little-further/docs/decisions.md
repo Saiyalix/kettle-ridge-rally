@@ -17,3 +17,17 @@
 - **A trip is saved all the time** (pause, title, page closed, every road, every choice) and continues on the same spot.
 - **Fences break, hedges slow you, walls scrape.** There are gaps every 30-50 m so exploring stays easy.
 - **HONDA on the jacket** was added by us, not asked for by the owner. Easy to take off.
+
+## 2026-12-24: the owner's first ride: camera, arcade riding, a trip that starts slow
+- Owner: liked the look; "the camera angle behind the driver is weird", "it drives very stiff ... you just slip out of it", "make driving super
+  arcadey", "start off slow ... as the run progresses, the bike gets faster". Riding rules in `CLAUDE.md` rewritten to match.
+- **Why it ran wide:** past the grip limit the old bike simply turned less. A rider holding the gas was off the road 47% of the time at 135 km/h.
+  Now the tyres hold about twice as much, and past that the bike slides, turns up to 40% tighter still and loses speed.
+- **Speed grows with forks:** 75 km/h at the start, 111 after 5, 127 after 8, 147 after 14 (`paceAt`). Parts come on top. Later roads are up to
+  1 km longer and a tank lasts 7.8 km instead of 6, so stops do not take over (81% riding).
+- **Bends are made for the speed of their road** (`src/world/bends.js`): none need care on the first two roads, a few ask you to shut the gas from fork 3,
+  some need brakes from fork 5-6. Every bend you can't take flat out has yellow arrow boards and a warning sign before it.
+- **Camera:** it used to stand beside the bike to show the fairing. Now it is straight behind and swings to the outside of a bend. The lettering
+  shows on the jacket, the number plate, in bends, at stops and in photos.
+- **Expected values changed** in `tests/expected.json`: 0-80, braking, loose-ground speed and slides fit the new riding; new checks play a slow-thumbed
+  key rider at the first road's speed (must stay on) and at 150 km/h (must get into trouble without braking, and be fine with it).

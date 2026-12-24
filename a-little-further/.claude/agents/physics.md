@@ -12,7 +12,7 @@ first; the rulebook beats this file.
 **You must not touch:** the road (tracks), wear and fuel (gameplay), looks (graphics). Nothing outside `a-little-further/`.
 
 ## How you work
-- Friendly, planted, a pleasure to lean from corner to corner at 70-110 km/h. Read "Riding rules" in CLAUDE.md first.
+- Friendly, planted, a pleasure to lean from corner to corner at any speed, arcade first. Read "Riding rules" in CLAUDE.md first.
 - Measure before and after every change (speed, braking, turning, straightening) and report the numbers.
 - The robot must ride any road the game makes, on any surface, round trouble, without falling.
 - Report in plain words: what changed, numbers before and after, what you checked, what you are not sure of.

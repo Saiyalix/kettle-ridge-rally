@@ -104,6 +104,8 @@ export const KINDS = {
   lighthouse: { near: g => lighthouse(g, 10), far: g => lighthouse(g, 7), mat: 'solid', big: true, far2: true },
   windmill: { near: g => windmill(g, 8), far: g => windmill(g, 6), mat: 'solid', big: true },
   church: { near: g => { g.in(0, 0, -3, Math.PI / 2, () => cottage(g, { w: 11, d: 6.4, h: 4, rh: 3.2, chimney: false, back: false })); g.col('#efe5d2').box(0, 0, 4.4, 3.6, 9.5, 3.6); g.col(W, 1).cyl(0, 9.5, 4.4, 2.85, 0.02, 5.2, 4, true, Math.PI / 4); windowAt(g, 0, 6.6, 6.2, 1, 1.6); }, far: g => { g.col('#efe5d2').box(0, 0, -3, 6.4, 4, 11); g.in(0, 0, -3, Math.PI / 2, () => { g.gable(0, 4, 0, 11, 3.2, 6.4); g.col(W, 1).roof(0, 4, 0, 11, 3.2, 6.4, 0.3, 0.2); }); g.col('#efe5d2').box(0, 0, 4.4, 3.6, 9.5, 3.6); g.col(W, 1).cyl(0, 9.5, 4.4, 2.85, 0.02, 5.2, 4, true, Math.PI / 4); }, mat: 'solid', big: true },
+  // Two signs in one shape, so they share a draw call: standing up an arrow board pointing to +x, turned over (pitch PI) the diamond before a bend.
+  arrow: { near: g => bendSign(g), far: null, mat: 'solid', plain: true },
   post: { near: g => { g.col('#f4efe6').box(0, 0, 0, 0.12, 0.9, 0.12, 0.9); g.col('#d9583f').box(0, 0.62, 0, 0.13, 0.13, 0.13); }, far: null, mat: 'solid', small: true },
   boat: { near: g => boat(g), far: g => boat(g), mat: 'solid' },
 };
@@ -127,6 +129,18 @@ function lighthouse(g, n) {
   g.col('#4a5560').cyl(0, H + 0.9, 0, 2.15, 2.15, 0.25, n); g.col('#ffe9a8', -2).cyl(0, H + 1.15, 0, 1.0, 1.0, 1.7, n, false); g.col('#4a5560'); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; g.bar(Math.cos(a) * 1.08, H + 1.15, Math.sin(a) * 1.08, Math.cos(a) * 1.08, H + 2.85, Math.sin(a) * 1.08, 0.05, 3); }
   g.col('#df5542').cyl(0, H + 2.85, 0, 1.5, 0.1, 1.3, n); g.col('#6f8a96').box(0, 0.9, 2.42, 0.95, 1.9, 0.2); g.col('#8fb4c4', -1).box(0, 6.6, 2.12, 0.6, 0.9, 0.2); g.box(0, 11.2, 1.88, 0.55, 0.8, 0.2);
   g.in(5, 0, -1, 0.3, () => cottage(g, { w: 5.2, d: 4.2, h: 2.4, rh: 1.7, roof: '#c65744', roofTag: 0, chimney: false }));
+}
+function bendSign(g) {
+  const Y = '#ffcc33', K = '#2b2a33', P = '#8a8580';
+  // an arrow of two bars on both faces, pointing to +x; c = middle height, s = size
+  const arrow = (c, s, x0, z) => { for (const f of [1, -1]) for (const u of [1, -1]) { const w = s * 0.62, a = [x0 - s * 0.5, c + u * s, f * z], b = [x0 - s * 0.5 + w, c + u * s, f * z], d = [x0 + s * 0.5 + w, c, f * z], e = [x0 + s * 0.5, c, f * z]; if (u * f > 0) g.quad(a, e, d, b); else g.quad(b, d, e, a); } };
+  g.col(P); for (const x of [-0.5, 0.5]) g.box(x, 0, 0, 0.09, 0.65, 0.07);
+  g.col(K).box(0, 0.6, 0, 1.5, 1.2, 0.07); g.col(Y).box(0, 0.66, 0, 1.38, 1.08, 0.1); g.col(K); arrow(1.2, 0.44, -0.13, 0.056);
+  // the diamond, upside down in the ground
+  g.in(0, 0, 0, 0, () => {
+    g.col(P).box(0, 0, 0, 0.1, 1.7, 0.08); const D = (r, z, col) => { g.col(col); for (const f of [1, -1]) { const A = [0, 2.1 + r, f * z], B = [f * r, 2.1, f * z], C = [0, 2.1 - r, f * z], E = [-f * r, 2.1, f * z]; g.quad(A, E, C, B); } };
+    D(0.95, 0.045, K); D(0.85, 0.055, Y); g.col(K); arrow(2.1, 0.42, -0.13, 0.065);
+  }, 1, Math.PI);
 }
 function windmill(g, n) {
   g.shade(0, 10, 0.86, 1.05).col('#f2e8d4').cyl(0, 0, 0, 3.1, 2.1, 9, n, false); g.shade(); g.col('#8c5b46').cyl(0, 9, 0, 2.5, 0.2, 2.3, n); g.col('#b8ab98').cyl(0, 0, 0, 3.35, 3.3, 0.6, n);

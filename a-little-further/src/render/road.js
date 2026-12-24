@@ -32,12 +32,18 @@ export class Road {
       if (!e.patches && bd > 0 && Math.hypot(leg.x[0] - x, leg.z[0] - z) < far * 3) { if (!best) { if (!this.landUnder(leg)) this.buildPatches(leg, e); return true; } }
     }
     if (!best) return false;
-    const [leg, e, k, i, j] = best; e.segs.set(k, this.build(leg, i, j)); return true;
+    const [leg, e, k, i, j] = best; if (this.landBeside(leg, i, j)) return true; e.segs.set(k, this.build(leg, i, j)); return true;
   }
   // A footpath may cross land that nobody has made yet: make one piece of it per step. True = made one, come again.
   landUnder(leg) {
     const R = this.route; if (!R.groundReady) return false;
     for (const T of leg.trails || []) for (const p of T.pts) for (const [dx, dz] of [[-3, -3], [3, -3], [-3, 3], [3, 3]]) { const cx = Math.floor((p.x + dx) / 64), cz = Math.floor((p.z + dz) / 64); if (!R.groundReady(cx, cz)) { R.groundChunk(cx, cz); return true; } }
+    return false;
+  }
+  // The same for a piece of road: its shoulders follow the land beside it.
+  landBeside(leg, i0, i1) {
+    const R = this.route; if (!R.groundReady) return false;
+    for (let i = i0; i <= i1; i += 4) for (const d of [-14, 0, 14]) { const x = leg.x[i] - leg.cos[i] * d, z = leg.z[i] + leg.sin[i] * d, cx = Math.floor(x / 64), cz = Math.floor(z / 64); if (!R.groundReady(cx, cz)) { R.groundChunk(cx, cz); return true; } }
     return false;
   }
   build(leg, i0, i1) {

@@ -13,7 +13,7 @@
 import { clamp, lerp, smoothstep, wrapAngle, approach, Rng, mixSeed } from '../core/math.js';
 import { surfaceOf, SOLID_KINDS } from './surfaces.js';
 
-const G = 9.81, DEG = Math.PI / 180, LINES = 13;
+const LINES = 13;
 // How badly it wants to stay off things, and how fast it is happy to go over them (m/s).
 const TROUBLE = {
   pothole: [5, 14], branch: [4, 15], mud: [3, 13], puddle: [1.2, 19], ice: [6, 11], ford: [0, 11], sand: [1, 18], ramp: [2, 17],
@@ -80,7 +80,7 @@ export class Robot {
     let steer;
     if (Math.abs(off) > 1.5) steer = Math.sign(off);
     else {
-      const k = 2 * Math.sin(off) / dist, lat = Math.max(1, bike._lat || 5);
+      const k = 2 * Math.sin(off) / dist, lat = Math.max(1, (bike._latM || 12) * 1.4);
       steer = clamp(k * (2.8 + v * v / lat), -1, 1);
     }
     if (this._force > 0 && this._backs > 1) steer = clamp(steer - this._backSide * 0.5, -1, 1);
@@ -161,8 +161,8 @@ export class Robot {
     } else this._park = null;
 
     // ---- how fast: bends ahead, slowing down in time
-    const sTop = surfaceOf(L.spec && L.spec.road).top / 3.6, here = surfaceOf(bike.surface);
-    let vMax = Math.min(sTop * (0.62 + 0.3 * pace), 26 + 8 * pace), dec = 0.42 * Math.min(here.brake, surfaceOf(L.spec && L.spec.road).brake);
+    const here = surfaceOf(bike.surface), sTop = bike._vt || 30;
+    let vMax = sTop * (0.7 + 0.3 * pace), dec = 0.36 * Math.min(here.brake, surfaceOf(L.spec && L.spec.road).brake);
     const reach = v * v / (2 * dec) + 25;
     let Q = L, q0 = 0;
     for (let u = 0; u < reach; u += 4) {
@@ -171,7 +171,7 @@ export class Robot {
       if (s < 0) continue;
       const i = this._index(Q, s), a = Math.max(0, i - 2), b = Math.min(Q.n - 1, i + 3);
       const k = Math.abs(wrapAngle(Q.h[b] - Q.h[a])) / Math.max(1, (b - a) * Q.step);     // bend averaged over a few metres
-      const S = surfaceOf(Q.spec && Q.spec.road), lat = G * Math.tan(S.lean * DEG) * (0.36 + 0.28 * pace);
+      const S = surfaceOf(Q.spec && Q.spec.road), lat = S.grip * (0.30 + 0.25 * pace);
       const vb = Math.sqrt(lat / Math.max(k, 1e-4)), w = Q.w ? Q.w[i] : 6;
       const vw = Math.sqrt(vb * vb + 2 * dec * Math.max(0, u - 0.25 * v));
       if (vw < vMax) vMax = vw;

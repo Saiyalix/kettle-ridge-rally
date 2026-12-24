@@ -1,24 +1,24 @@
 // What each kind of ground does to the bike. Owner: physics.
 //
-// lean:  how far the bike can lean on it, in degrees. That is its grip in a bend (sideways pull = g x tan(lean)).
-// top:   top speed on it with full gas, km/h. The rolling drag is worked out from this, so soft ground is a gentle
-//        "slower and slower", never a wall.
-// brake: braking, m/s2 (the rolling drag comes on top).
-// loose: 0..1, how far the back steps out under gas (1 = about 18 degrees).
+// grip:  sideways pull the tyres hold in a bend, m/s2 (arcade: about twice a real bike). Asking for more is allowed: the back slides,
+//        the bike still turns tighter, and it costs speed.
+// pace:  top speed on it, as a share of what the bike does on tarmac. A slow, tame bike notices soft ground less.
+// brake: braking, m/s2.
+// loose: 0..1, how far the back steps out under gas (1 = about 24 degrees).
 // spin:  0..1, how much the back wheel spins when pulling away hard (looks and engine sound only).
 // wet:   true = a splash when you ride in.
 export const SURFACES = {
-  tarmac: { lean: 38, top: 135, brake: 8.0, loose: 0.00, spin: 0.0, wet: false },
-  gravel: { lean: 28, top: 115, brake: 4.7, loose: 0.90, spin: 0.6, wet: false },
-  dirt:   { lean: 28, top: 105, brake: 4.4, loose: 1.00, spin: 0.7, wet: false },
-  sand:   { lean: 26, top: 95,  brake: 4.1, loose: 1.00, spin: 0.9, wet: false },
-  snow:   { lean: 24, top: 95,  brake: 3.6, loose: 1.00, spin: 0.9, wet: false },
-  grass:  { lean: 27, top: 70,  brake: 3.4, loose: 0.75, spin: 0.6, wet: false },
-  scree:  { lean: 24, top: 55,  brake: 3.2, loose: 0.90, spin: 0.9, wet: false },
-  mud:    { lean: 22, top: 55,  brake: 3.2, loose: 0.90, spin: 1.0, wet: true },
-  puddle: { lean: 30, top: 95,  brake: 5.8, loose: 0.25, spin: 0.2, wet: true },
-  ford:   { lean: 24, top: 45,  brake: 3.4, loose: 0.20, spin: 0.2, wet: true },
-  ice:    { lean: 11, top: 120, brake: 2.4, loose: 0.45, spin: 1.0, wet: false },
+  tarmac: { grip: 15.0, pace: 1.00, brake: 11.0, loose: 0.06, spin: 0.0, wet: false },
+  gravel: { grip: 12.0, pace: 0.92, brake: 7.5, loose: 0.85, spin: 0.6, wet: false },
+  dirt:   { grip: 12.0, pace: 0.88, brake: 7.2, loose: 0.95, spin: 0.7, wet: false },
+  sand:   { grip: 10.5, pace: 0.80, brake: 6.6, loose: 1.00, spin: 0.9, wet: false },
+  snow:   { grip: 10.0, pace: 0.84, brake: 5.8, loose: 1.00, spin: 0.9, wet: false },
+  grass:  { grip: 11.0, pace: 0.58, brake: 6.0, loose: 0.75, spin: 0.6, wet: false },
+  scree:  { grip: 9.0, pace: 0.55, brake: 5.0, loose: 0.90, spin: 0.9, wet: false },
+  mud:    { grip: 9.0, pace: 0.50, brake: 5.0, loose: 0.90, spin: 1.0, wet: true },
+  puddle: { grip: 11.5, pace: 0.80, brake: 8.0, loose: 0.35, spin: 0.2, wet: true },
+  ford:   { grip: 9.5, pace: 0.42, brake: 5.0, loose: 0.20, spin: 0.2, wet: true },
+  ice:    { grip: 5.0, pace: 0.95, brake: 3.0, loose: 0.55, spin: 1.0, wet: false },
 };
 export const surfaceOf = id => SURFACES[id] || SURFACES.grass;
 

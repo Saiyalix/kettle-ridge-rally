@@ -267,7 +267,7 @@ export function makeBike({ shadows = true } = {}) {
     group, body, steer, rear: wr.group, frontWheel: wf.group, wheelbase: WHEEL.front.z - WHEEL.rear.z,
     // pose: { steer, wheelF, wheelR, forkF, forkR, brake, gas, speed, down } ; lean, pitch and place belong to whoever owns the group
     update(pose, dt = 0) {
-      t += dt; const dive = (pose.forkF || 0) * 0.07, squat = (pose.forkR || 0) * 0.06;
+      t += dt; const dive = (pose.forkF || 0) * 0.115, squat = (pose.forkR || 0) * 0.095;
       body.position.y = -(dive + squat) / 2; body.rotation.x = (dive - squat) / bikeModel.wheelbase;
       // more bar turn when slow; at speed the lean does the work
       const a = -(pose.steer || 0) * mix(0.42, 0.05, sm(1, 18, Math.abs(pose.speed || 0))) + (pose.slide ? Math.max(-0.4, Math.min(0.4, -pose.slide)) : 0);

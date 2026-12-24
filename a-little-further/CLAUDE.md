@@ -29,12 +29,18 @@ Why things are as they are: `docs/decisions.md`. What's next: `docs/roadmap.md`.
 
 ## Riding rules
 
-1. Easy: full gas and full steering never throw you off on a dry road. Let go of the steering and the bike straightens up.
-2. It feels like a big, friendly adventure bike: leans into corners, a bit of weight, soft suspension, happy on gravel.
-   On loose ground the back steps out gently under gas and is always catchable.
-3. Surfaces change grip, rolling and noise, never how quickly the steering answers.
-4. Falls come only from hitting something solid hard. Rider down about 2 s, then ready to go, facing the road.
-5. Lean, pitch and suspension are drawn from the real motion and never change it.
+Changed 2026-12-24 at the owner's request ("super arcadey ... not very realistic", "start off slow ... the bike gets faster").
+
+1. Arcade: the bike goes where you point it. Full gas and full steering never throw you off. Let go of the steering and it straightens up.
+2. Too fast into a bend = a slide that still turns tighter and costs speed, never straight on into the field without a chance. Every slide
+   comes back by itself. Come out of a good one on the gas and you get a small push.
+3. Tyres and springs matter in a way you can feel, not calculate: braking or shutting the gas makes the front bite, a dip gives grip, a
+   crest takes some, loose ground lets the back out sooner. Surfaces change grip, pace and noise, never how quickly the steering answers.
+4. The trip starts slow: on the first road every bend can be ridden flat out. The bike gets faster with every fork (`paceAt` in
+   `src/game/balance.js`), and later on bends ask for shutting the gas, braking or a slide. The game shows that it happens.
+5. Falls come only from hitting something solid hard. Rider down about 2 s, then ready to go, facing the road.
+6. Lean, pitch and the rider's moves are drawn from the real motion and never change it.
+7. The camera rides straight behind, sees over the rider, and swings, looks and leans into bends, the same to both sides.
 
 ## Technical rules
 
