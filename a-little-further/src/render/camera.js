@@ -16,9 +16,9 @@ export class ChaseCam {
   floor(route, x, z) { const g = route.height(x, z), w = route.water ? route.water(x, z) : null; return Math.max(g, w === null || w === undefined ? -1e9 : w); }
   update(dt, b, route, o, aspect) {
     const mode = o.mode || 'ride', W = this.want, focus = o.focus || null; this.t += dt; this.dtl = Math.max(dt, 1e-4);
-    const jumped = !this.first && Math.hypot(b.x - this.px, b.z - this.pz) > 25;
+    const jumped = !this.first && (Math.hypot(b.x - this.px, b.z - this.pz) > 25 || Math.abs(wrapAngle(b.heading - this.ph)) > 1.2);      // set down somewhere else, or the other way round (R): a clean cut, no whirl
     if (this.first || jumped) { this.yaw = b.heading; this.y = b.y; this.ly = 0; this.first = false; this.mode = mode; this.focus = focus; this.k = 1; this.enter = true; this.speed = b.speed || 0; this.lift = 0; this.free = 1; this.snap = true; this.t0 = this.t; }
-    this.px = b.x; this.pz = b.z;
+    this.px = b.x; this.pz = b.z; this.ph = b.heading;
     if (mode !== this.mode || focus !== this.focus && mode !== 'ride') { this.from.p.copy(this.out.p).sub(_a.set(b.x, b.y, b.z)); this.from.l.copy(this.out.l).sub(_a); this.from.fov = this.out.fov; this.from.roll = this.out.roll; this.from.shift = this.out.shift; this.from.sy = this.out.sy; this.k = 0; this.k0 = true; this.slow = this.mode === 'stop' || this.mode === 'meet'; this.mode = mode; this.t0 = this.t; this.enter = true; } this.focus = focus;
     this.track(dt, b, route, o, aspect);
     W.roll = 0; W.shift = 0; W.sy = 0; const hw = o.panel !== false && aspect > 1.2 ? 1 : 0; this.half = this.snap ? hw : damp(this.half ?? hw, hw, 2.6, dt);
@@ -58,10 +58,10 @@ export class ChaseCam {
     if (Math.abs(into) > 0.12) this.side = Math.sign(into);
     const psi = clamp(into * 0.8, -0.46, 0.46) * smoothstep(1, 7, sp); if (this.snap) { this.psi = psi; this.psiV = 0; } else { const w = 3.4; this.psiV = (this.psiV || 0) + (w * w * (psi - this.psi) - 2 * w * this.psiV) * dt; this.psi += this.psiV * dt; }
     // Follow the way we go, not the way the nose points: in a slide you see the bike turn sideways under you.
-    const crs = b.course === undefined ? b.heading : b.course; this.yaw += wrapAngle(crs + clamp((b.slide || 0) * 0.3, -0.16, 0.16) - (b.turn || 0) * 0.1 - this.yaw) * (1 - Math.exp(-(6.5 * S) * dt));
+    const crs = b.course === undefined ? b.heading : b.course; { const q = wrapAngle(crs + clamp((b.slide || 0) * 0.3, -0.16, 0.16) - (b.turn || 0) * 0.1 - this.yaw) * (1 - Math.exp(-(6.5 * S) * dt)), m = this.snap ? 9 : 2.5 * dt; this.yaw += clamp(q, -m, m); }      // never faster than 140 degrees a second: bouncing off a tree doesn't throw the picture round
     const near = o.near === undefined ? 1 : +o.near; this.near = damp(this.near, near, 3 * S, dt); const v = clamp(this.speed / 38, 0, 1), dn = lerp(3.5, 4.5, Math.sqrt(v)), df = lerp(5.4, 7.0, Math.sqrt(v)); this.dist = lerp(df, dn, this.near); this.h = lerp(lerp(2.55, 2.9, v), lerp(2.0, 2.2, v), this.near);
     this.y = damp(this.y, b.y, (b.grounded === false ? 4 : 11) * S, dt); if (Math.abs(this.y - b.y) > 1.6) this.y = b.y + Math.sign(this.y - b.y) * 1.6;
-    const ah = lerp(9, 24, v), fx = b.x + Math.sin(this.yaw) * ah, fz = b.z + Math.cos(this.yaw) * ah, g = route.height(fx, fz); this.ly = damp(this.ly, clamp(g - b.y, -ah * 0.22, ah * 0.22), 1.8 * S, dt); this.roll = damp(this.roll, -clamp(b.lean || 0, -1, 1) * 0.2, 6 * S, dt); this.kick = damp(this.kick || 0, b._shoot || 0, 4 * S, dt);
+    const ah = lerp(9, 24, v), fx = b.x + Math.sin(this.yaw) * ah, fz = b.z + Math.cos(this.yaw) * ah, g = route.height(fx, fz); this.ly = damp(this.ly, clamp(g - b.y, -ah * 0.22, ah * 0.22), 1.8 * S, dt); this.roll = damp(this.roll, -clamp(b.lean || 0, -1, 1) * 0.2, 3.6 * S, dt); this.kick = damp(this.kick || 0, b._shoot || 0, 4 * S, dt);
   }
   ride(b, route) {
     const W = this.want, a = this.yaw - this.psi, s = Math.sin(a), c = Math.cos(a), v = clamp(this.speed / 38, 0, 1);

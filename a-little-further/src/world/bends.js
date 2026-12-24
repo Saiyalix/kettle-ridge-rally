@@ -59,7 +59,7 @@ export function bendSigns(leg, rng) {
   let last = -1e9;
   for (const b of leg.bends) {
     const R = b.side > 0, wAt = s => leg.w[clamp(Math.round(s / leg.step), 0, leg.n - 1)];
-    const len = b.s1 - b.s0, m = clamp(Math.round(len / 12) + 1, 3, 7), off = 2, scale = b.brake ? 1.55 : 1.2;   // bigger where you must brake
+    const len = b.s1 - b.s0, m = clamp(Math.round(len / 12) + 1, 3, 7), off = 2.5, scale = b.brake ? 2.0 : 1.65;   // bigger where you must brake
     for (let i = 0; i < m; i++) {
       const s = b.s0 + len * (i + 0.35) / (m - 0.3); if (s > leg.length - 4) break;
       const d = -b.side * (wAt(s) + off);
@@ -68,7 +68,7 @@ export function bendSigns(leg, rng) {
     }
     // the diamond: far enough before the bend to read it, react and slow down
     const need = leg.pace.v * REACT + Math.max(b.brake, leg.pace.v * 0.6) + 12, s = Math.max(b.s0 - need, last + 6, leg.prev ? 24 : 6);
-    if (b.s0 - s > 22) { leg.at(s, 0, p); b.sign = s; put(s, wAt(s) + 1.6, p.heading, R, { e: 1.6, pitch: Math.PI, scale: scale * 0.95 }); }
+    if (b.s0 - s > 22) { leg.at(s, 0, p); b.sign = s; put(s, wAt(s) + 2.2, p.heading, R, { e: 2.2, pitch: Math.PI, scale: scale * 0.88 }); }
     last = b.s1;
   }
   return out;
