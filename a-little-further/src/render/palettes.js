@@ -49,7 +49,7 @@ export const REGIONS = {
     leaf: { oak: '#8aa0a4', birch: '#c9d2d0', maple: '#a89a90', pine: '#2f6166', bush: '#6f9190', hedge: '#5d8480', fern: '#86a29c', grass: '#c8c9ac', deadtree: '#7d7a80', cactus: '#5f8a72' },
     flowers: ['#cfe0f4', '#b9c9ee', '#ffffff', '#e7c6dc'], rock: '#8f9db0', cliff: '#7f90a6',
     road: { tarmac: '#7f8896', gravel: '#b9b8b4', dirt: '#a79886', sand: '#cfc6b0', snow: '#d3e0ec' },
-    hills: { near: '#89a9c9', far: '#a3bddb', cap: '#ffffff', shape: 'peak', height: 1.15 }, tint: '#f0f7ff', water: '#5a95b8', shallow: '#a9d4e4',
+    hills: { near: '#7f9bb8', far: '#8495ac', cap: '#ffffff', shape: 'peak', height: 1.15 }, tint: '#f0f7ff', water: '#5a95b8', shallow: '#a9d4e4',
     sign: '#2b4a78', accent: '#e2583e', clouds: 1.1,
   },
 };

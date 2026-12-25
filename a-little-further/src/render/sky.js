@@ -113,7 +113,7 @@ export class Sky {
         for (let i = 0; i < n; i++) { const j = (i + 1) % n; face(top[i], top[j], cap2[i], true); face(top[j], cap2[j], cap2[i], true); face(cap2[i], cap2[j], mid[i]); face(cap2[j], mid[j], mid[i]); g.col(C, haze); g.tri(...mid[i], ...mid[j], ...base[i]); g.tri(...mid[j], ...base[j], ...base[i]); }
       };
       const peak = H.shape === 'peak';
-      layer(1000, peak ? 84 : 150, H.height * (peak ? 1.35 : 0.9), 300 + ri * 7, H.far, 0.62, H.cap); layer(930, peak ? 92 : 170, H.height * (peak ? 1.05 : 0.62), 100 + ri * 7, H.far, peak ? 0.24 : 0.34, H.cap); layer(860, peak ? 96 : 150, H.height * (peak ? 0.42 : 0.36), 200 + ri * 7, H.near, peak ? 0.16 : 0.2, null);
+      layer(1000, peak ? 84 : 150, H.height * (peak ? 1.15 : 0.9), 300 + ri * 7, H.far, peak ? 0.34 : 0.62, H.cap); layer(930, peak ? 92 : 170, H.height * (peak ? 1.05 : 0.62), 100 + ri * 7, H.far, peak ? 0.12 : 0.34, H.cap); layer(860, peak ? 96 : 150, H.height * (peak ? 0.42 : 0.36), 200 + ri * 7, H.near, peak ? 0.16 : 0.2, null);
       // the ring is seen from inside: make every face look inwards
       const N = g.n, P = g.p; for (let i = 0; i < N.length; i += 3) if (N[i] * P[i] + N[i + 2] * P[i + 2] > 0) { N[i] *= -1; N[i + 1] *= -1; N[i + 2] *= -1; }
       const m = new THREE.Mesh(g.build(), this.hillMat.clone()); m.material.uniforms = { ...this.hillMat.uniforms, uRise: { value: 0 }, uSoftK: { value: peak ? 0 : H.shape === 'mesa' ? 0.4 : 1 } }; m.frustumCulled = false; m.renderOrder = 92; m.visible = false; this.group.add(m); this.hills[id] = m;

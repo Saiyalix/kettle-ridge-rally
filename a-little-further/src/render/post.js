@@ -69,8 +69,9 @@ float lum(vec3 c) { return sqrt(dot(c, vec3(0.299, 0.587, 0.114))); }
 void main() {
   // edges once more: where the brightness jumps, look along the edge. Only at the outline of things (the distance jumps too): print on a flat surface, HONDA on the jacket or the number plate, must stay sharp.
   float z0 = lin(texture2D(tD, u).r), z1 = lin(texture2D(tD, u + uStep * vec2(1.0, 0.0)).r), z2 = lin(texture2D(tD, u - uStep * vec2(1.0, 0.0)).r), z3 = lin(texture2D(tD, u + uStep * vec2(0.0, 1.0)).r), z4 = lin(texture2D(tD, u - uStep * vec2(0.0, 1.0)).r); float jump = max(abs(z1 + z2 - 2.0 * z0), abs(z3 + z4 - 2.0 * z0)) / z0;
-  vec3 c = see(u); float m = lum(c), a = lum(see(u + uStep * vec2(-0.5, -0.5))), b = lum(see(u + uStep * vec2(0.5, -0.5))), d = lum(see(u + uStep * vec2(-0.5, 0.5))), e = lum(see(u + uStep * vec2(0.5, 0.5))), lo = min(m, min(min(a, b), min(d, e))), hi = max(m, max(max(a, b), max(d, e)));
+  vec3 c = see(u), ca = see(u + uStep * vec2(-0.5, -0.5)), cb = see(u + uStep * vec2(0.5, -0.5)), cd = see(u + uStep * vec2(-0.5, 0.5)), ce = see(u + uStep * vec2(0.5, 0.5)); float m = lum(c), a = lum(ca), b = lum(cb), d = lum(cd), e = lum(ce), lo = min(m, min(min(a, b), min(d, e))), hi = max(m, max(max(a, b), max(d, e)));
   if (jump > 0.02 && hi - lo > max(0.045, hi * 0.13)) { vec2 q = vec2(-(a + b - d - e), a + d - b - e); q = clamp(q / (min(abs(q.x), abs(q.y)) + 0.03), -5.0, 5.0) * uStep; vec3 A = 0.5 * (see(u - q / 6.0) + see(u + q / 6.0)), B = A * 0.5 + 0.25 * (see(u - q * 0.5) + see(u + q * 0.5)); float l = lum(B); c = l < lo || l > hi ? A : B; }
+  else c = mix(c, (ca + cb + cd + ce) * 0.25, 0.85 * (1.0 - smoothstep(0.07, 0.14, hi - lo)));      // weak steps: the grain in soft shadows; letters are far stronger
   vec2 v = u - 0.5; c *= 1.0 - uMix.z * smoothstep(0.16, 0.62, dot(v, v) * 1.35);
   c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uMix.w, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; gl_FragColor = vec4(c, 1.0);

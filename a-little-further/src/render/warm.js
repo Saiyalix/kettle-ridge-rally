@@ -17,12 +17,14 @@ export function warmJobs(view) {
   jobs.push(() => { put(M.water, false, true); put(M.puddle, false, true); put(view.fx.mat, false, true); for (const k in view.weather.items) { const w = view.weather.items[k]; put(w.material, false, w.layers.mask !== 1); } for (const k of ['flock', 'flies', 'plane']) { const w = view.life[k]; if (w) put(w.material, false, w.layers.mask !== 1); } put(M.patch, true); put(M.glow); put(view.marks.mat, true); put(view.wind.mesh.material, false, view.wind.mesh.layers.mask !== 1); put(view.lh.material); put(M.solid, true); keep.children[keep.children.length - 1].castShadow = true; });
   for (const k of ['cafe', 'fuel', 'garage', 'market', 'camp', 'view']) jobs.push(() => { const p = new Place(STOP(k), 'meadow', M); if (k !== 'cafe') { p.dispose(); return; } p.group.traverse(o => { o.frustumCulled = false; }); p.group.scale.setScalar(1e-4); keep.add(p.group); });
   jobs.push(() => { const s = makeForkSign({ x: 0, y: -900, z: 0, heading: 0, left: ROAD, right: ROAD }, M); s.group.traverse(o => { o.frustumCulled = false; }); s.group.scale.setScalar(1e-4); keep.add(s.group); });
-  // One picture that nobody sees (view.render draws the real one right after it): everything that exists is switched on, so its shaders are there before the ride.
-  const off = [], seen = [], W = { jobs, total: jobs.length, step: 0, ok: false };
+  const W = { jobs, total: 0, step: 0, ok: false, rest: [] };
   jobs.push(() => { for (const k of ['ground', 'road', 'plant', 'grass', 'cover']) { if (!M[k]) continue; put(M[k], true); if (k === 'ground' || k === 'road') continue; const q = keep.children.pop(), i = new THREE.InstancedMesh(g, M[k], 1); i.setColorAt(0, new THREE.Color(1, 1, 1)); i.frustumCulled = false; i.receiveShadow = true; q.parent = null; keep.add(i); } }); W.total = jobs.length;
-  // When the small jobs are done: the graphics card gets all shaders in one go and makes them side by side, while the road is being built.
+  // When the small jobs are done: the graphics card gets all shaders in one go and makes them side by side, while the road is being built. step 0 jobs, 1 shaders, 3 the title can be shown.
   W.compile = () => { W.step = 1; const go = () => { W.ok = true; }; view.precompile_().then(go, go); };
-  // (three makes the shadow shaders for the lights of the picture before. This is the first picture, so it hears about the lights here, or they are all made twice. Not on high: there the picture before is the soft layer, without lights, just like now.)
-  const on = () => { if (view.lv !== 'high') view.renderer.compile(new THREE.Object3D(), view.camera, view.scene); view.post.all = true; view.scene.traverse(o => { if (!o.visible && !o.isLight) { off.push(o); o.visible = true; }   /* not the lights: another number of lights means other shaders, all of them a second time */  if (o.isMesh && o.frustumCulled) { seen.push(o); o.frustumCulled = false; } }); };
-  W.on = on; W.done = () => { W.step = 3; view.post.all = false; for (const o of off) o.visible = false; for (const o of seen) o.frustumCulled = true; off.length = seen.length = 0; keep.visible = false; }; return W;
+  // (three makes the shadow shaders for the lights of the picture before. The first picture has none before it, so it hears about the lights here, or they are all made twice.
+  // Not on high: there the picture before is the soft layer, without lights, just like now.)
+  W.open = () => { W.step = 3; if (view.lv !== 'high') view.renderer.compile(new THREE.Object3D(), view.camera, view.scene);
+    // What the title doesn't show is drawn once behind it, one thing per picture and without size, so no picture takes long and nothing is new later on.
+    const all = [...keep.children]; for (const o of all) { o.visible = false; W.rest.push(() => { keep.visible = o.visible = true; }); } W.rest.push(() => { view.post.all = true; }); W.hide = () => { for (const o of all) o.visible = false; keep.visible = view.post.all = false; }; };
+  return W;
 }

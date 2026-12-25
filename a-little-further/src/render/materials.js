@@ -223,7 +223,7 @@ export function precompile(view, q) {
     const w = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, c, 1) : new (o.isSkinnedMesh ? THREE.SkinnedMesh : THREE.Mesh)(o.geometry, c); if (o.instanceColor) w.instanceColor = o.instanceColor; w.receiveShadow = o.receiveShadow; seen.set(k, w); (q === 'high' && o.layers.mask === 1 << SOFT ? air : tmp).add(w); });
   let done; level.n = n; try { R.setRenderTarget(q === 'high' ? view.warmTarget || (view.warmTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })) : null); const all = [tmp, air, pass].map(s => R.compileAsync(s, view.camera)); R.setRenderTarget(null); if (q === 'high') all.push(R.compileAsync(last, view.camera)); done = Promise.all(all); } catch (e) { done = Promise.reject(e); } finally { level.n = old; R.setRenderTarget(t0); }
   // The copies stay until the real materials have taken over their shaders: a copy that goes too soon takes its shader with it, and everything is made again.
-  view.twins = tmp; const clear = () => { if (view.loading && view.warm.step < 3) { setTimeout(clear, 500); return; } for (const w of seen.values()) w.material.dispose(); if (view.twins === tmp) view.twins = null; };
+  view.twins = tmp; const clear = () => { if (view.warm.step < 3 && view.loading || view.warm.rest.length) { setTimeout(clear, 500); return; } for (const w of seen.values()) w.material.dispose(); if (view.twins === tmp) view.twins = null; };
   return Promise.race([done, new Promise(r => setTimeout(r, 6000))]).then(() => { setTimeout(clear, 1500); });
 }
 
