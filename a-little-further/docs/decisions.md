@@ -39,3 +39,10 @@
 - **Three graphics levels instead of two** (high, mid, low), because rich light costs too much for a phone. Phones start on mid.
 - **Budgets raised:** high from 160 calls / 450k triangles to 260 / 1.2 million; mid is new at 170 / 500k; low stays 110 / 220k.
 - **Everything made in code**, no downloaded textures or models: the play page may not load files from elsewhere, and it keeps one style.
+- **2026-12-25, light and contrast are tested** (`play.light` in `tests/expected.json`, set by qa): 13 places per level are compared with the pictures
+  of the old game, so bike, signs and trouble stay readable in the richer look. Contrast may drop to 85% of the old game, or lower if it is still above 35.
+- **2026-12-25, low is a safety net and must stay light:** its own simple shaders (`simple.js`), about 1.6 times the old game's drawing time here. It was
+  4 times before, and a phone that can't keep up would have had nowhere to go.
+- **2026-12-25, rides in the tests are timed in game seconds**, not on the clock, because this machine draws without a graphics chip. The speeds and
+  distances asked for are the same. The stop button is tapped with the world standing still, so that test no longer proves it is easy to hit at speed.
+- The green of HONDA is a little deeper than the paint in the owner's photo, with a thin light edge, so it stays "really clearly visible".
