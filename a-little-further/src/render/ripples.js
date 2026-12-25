@@ -36,7 +36,7 @@ void main() {
   float v = c.g + uK.x * clamp(dep * 3.5, 0.18, 1.0) * lap; v = mix(v, (l.g + r.g + b.g + t.g) * 0.25, 0.006) * uK.w;
   vec2 o = min(u, 1.0 - u); float rim = smoothstep(0.0, 0.10, min(o.x, o.y)); v *= mix(0.86, 1.0, rim);
   float h = clamp((c.r + v) * mix(0.93, 0.9985, rim), -0.22, 0.22), steep = length(vec2(hr - hl, ht - hb)) / (2.0 * uK.z);
-  float f = (c.a * 0.86 + 0.035 * (l.a + r.a + b.a + t.a)) * 0.976 + 0.30 * smoothstep(0.34, 0.95, steep); gl_FragColor = vec4(h * wet, v * wet, wet, clamp(f, 0.0, 1.0) * wet);
+  float f = (c.a * 0.86 + 0.035 * (l.a + r.a + b.a + t.a)) * 0.972 + 0.16 * smoothstep(0.40, 1.1, steep); gl_FragColor = vec4(h * wet, v * wet, wet, clamp(f, 0.0, 1.0) * wet);
 }`;
 const PUT_V = 'attribute vec4 aS; attribute vec4 aT; varying vec2 q; varying vec4 vS; varying vec4 vT; void main() { q = position.xy * 4.0; vS = aS; vT = aT; gl_Position = vec4((aS.xy + position.xy * 4.0 * aS.z) * 2.0 - 1.0, 0.0, 1.0); }';
 const PUT_F = 'varying vec2 q; varying vec4 vS; varying vec4 vT; void main() { float r = dot(q, q), g = exp(-2.0 * r), k = mix(1.0 - 2.0 * r, dot(q, vT.xy) * 1.6 + 0.25 * (2.0 * r - 1.0), vT.z); gl_FragColor = vec4(vS.w * k * g, 0.0, 0.0, vT.w * g); }';

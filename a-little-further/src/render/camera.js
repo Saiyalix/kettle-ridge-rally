@@ -11,10 +11,12 @@ export class ChaseCam {
     this.cam = new THREE.PerspectiveCamera(58, 1.6, 0.12, 1600); this.want = pose(); this.from = pose(); this.out = pose(); this.mode = null; this.k = 1; this.t = 0; this.first = true;
     this.yaw = 0; this.psi = 0.2; this.side = 1; this.bend = 0; this.dist = 5; this.h = 1.6; this.y = 0; this.ly = 0; this.roll = 0; this.speed = 0; this.free = 1; this.lift = 0; this.near = 1; this.px = 0; this.pz = 0; this.shake = 0; this.world = new THREE.Vector3(); this.stopA = 0;
   }
+  calm = {};
   reset() { this.first = true; }
   // How high the camera must be here.
   floor(route, x, z) { const g = route.height(x, z), w = route.water ? route.water(x, z) : null; return Math.max(g, w === null || w === undefined ? -1e9 : w); }
-  update(dt, b, route, o, aspect) {
+  update(dt, bike, route, o, aspect) {
+    const b = Object.assign(this.calm, bike); b.y -= bike.chatter || 0; b.pitch = (bike.pitch || 0) - (bike.nod || 0);      // the smooth land under the bike: what the wheels feel never shakes the picture
     const mode = o.mode || 'ride', W = this.want, focus = o.focus || null; this.t += dt; this.dtl = Math.max(dt, 1e-4);
     const jumped = !this.first && (Math.hypot(b.x - this.px, b.z - this.pz) > 25 || Math.abs(wrapAngle(b.heading - this.ph)) > 1.2);      // set down somewhere else, or the other way round (R): a clean cut, no whirl
     if (this.first || jumped) { this.yaw = b.heading; this.y = b.y; this.ly = 0; this.first = false; this.mode = mode; this.focus = focus; this.k = 1; this.enter = true; this.speed = b.speed || 0; this.lift = 0; this.free = 1; this.snap = true; this.t0 = this.t; }

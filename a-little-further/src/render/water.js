@@ -58,7 +58,7 @@ export function before(R, scene, camera, b, dt) {
   const there = d < 12; if (there) { stones.length = 0; if (route.solidsNear) for (const [p, q] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) for (const o of route.solidsNear(x + p, z + q, _l)) stones.push(o); for (const w of route.waters) if (w.stones) for (const o of w.stones) if (Math.hypot(o.x - x, o.z - z) < 20) stones.push(o); stir(b, dt, route); }
   ripples.update(R, dt, there ? near : null, route, x, z, V.ox, V.oz, stones);
   // mirror: the nearest water you can see
-  camera.updateMatrixWorld(); _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const ex = camera.position.x + V.ox, ez = camera.position.z + V.oz, sees = o => { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return _f.intersectsSphere(_s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld)); };
+  camera.updateMatrixWorld(); _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const ex = camera.position.x + V.ox, ez = camera.position.z + V.oz, sees = o => { o.updateWorldMatrix(true, false); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return _f.intersectsSphere(_s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld)); };
   seen.level = null; seen.d = nearest(route, ex, ez, 60, seen, w => { const m = V.ground.waters?.get(w); return m && sees(m); }); if (seen.d > 60) seen.level = null;
   if (V.ground.tiles) for (const t of V.ground.tiles.values()) if (t.sea) { const g = t.sea.geometry; if (!sees(t.sea)) continue; if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, q = Math.hypot(Math.max(B.min.x + t.sea.position.x - ex, 0, ex - t.sea.position.x - B.max.x), Math.max(B.min.z + t.sea.position.z - ez, 0, ez - t.sea.position.z - B.max.z)); if (q < 60 && q < seen.d) { seen.d = q; seen.level = 0; } }
   if (seen.level === null && lv === 'high') pool(route, b);
@@ -167,7 +167,7 @@ function water(patch) {
           float inland = vIn.z, rim = mix(smoothstep(0.66, 0.86, s), 0.55 - 0.55 * smoothstep(0.0, 0.10, real), max(known, ro)) * inland, far = (1.0 - known) * smoothstep(0.0, 0.7, dot(vIn.xy, normalize(vRay.xz)) / (length(vIn.xy) + 4.0)) * smoothstep(0.02, 0.62, s + (w1.r - 0.5) * 0.5) * inland;
           vec3 trees = toLin(vec3(0.19, 0.30, 0.27)) * lit;
           #if LEVEL > 0
-            vec4 wm = mirrorAt(vW, n * 1.4, 0.6 + 1.2 * smoothstep(8.0, 50.0, d)); far *= 1.0 - uMirA.y * step(abs(vW.y - uMirA.x), 0.3);
+            vec4 wm = mirrorAt(vW, n * 1.4, 0.6 + 1.2 * smoothstep(8.0, 50.0, d)); far *= 1.0 - uMirA.y * smoothstep(1.6, 0.25, abs(vW.y - uMirA.x));
           #endif
           mirror = mix(mirror, trees, far * 0.85); body = mix(body, trees, max(rim * 0.75, far * 0.70)); murk = max(murk, rim * 0.8);
           #if LEVEL > 0
@@ -180,13 +180,13 @@ function water(patch) {
             float gl = texture(uNoise3, vec3(mat2(0.87, 0.43, -0.52, 0.77) * q + t * vec2(0.05, 0.08), t * 0.55)).a * texture(uNoise3, vec3(mat2(0.57, -1.16, 1.29, 0.50) * q - t * 0.06, t * 0.4)).b + (w2.b - 0.5) * 0.30 + (w1.b - 0.5) * 0.15;   // turned differently, so no pattern repeats
             gl = mix(gl, 0.31, smoothstep(50.0, 160.0, d) * 0.7); float cl = inland * smoothstep(34.0, 7.0, d), th = 0.24 + 0.17 * cl; spec *= (0.12 + 0.88 * smoothstep(th, th + 0.16, gl)) * (1.0 - 0.7 * cl); spec += uSunL * sh * road * smoothstep(th, th + 0.14, gl) * 7.0 * (1.0 - 0.75 * smoothstep(0.55, 0.9, uSunDir.y)) * (1.0 - 0.6 * cl);      // close by, small sparks only: the worked-out waves do the rest
           #else
-            spec *= 0.2 + 0.8 * smoothstep(0.42, 0.62, w1.a); spec += uSunL * sh * road * smoothstep(0.56, 0.72, w1.a) * 1.6;
+            float cl = inland * smoothstep(34.0, 7.0, d), th = 0.56 + 0.12 * cl; spec *= (0.2 + 0.8 * smoothstep(0.42, 0.62, w1.a)) * (1.0 - 0.75 * cl); spec += uSunL * sh * road * smoothstep(th, th + 0.16, w1.a) * 1.6 * (1.0 - 0.7 * cl);
           #endif
           // foam: a line that breathes up and down the shore, and torn patches behind it
           float wave = 0.5 + 0.5 * sin(t * 0.7 + w1.g * 9.0), torn = w1.b * 0.55 + w2.r * 0.55, line = smoothstep(0.82 + 0.05 * wave, 0.88 + 0.05 * wave, s + (torn - 0.5) * 0.12), lace = smoothstep(0.70, 0.84, s) * smoothstep(0.58, 0.66, torn + 0.06 * wave), foam = clamp(line * (0.50 + 0.50 * smoothstep(0.38, 0.55, torn)) + lace * 0.45, 0.0, 1.0) * (1.0 - 0.96 * inland);
           foam += (1.0 - s) * smoothstep(0.86, 0.95, w2.b * 0.6 + w1.b * 0.55) * smoothstep(0.5, 1.4, uWind) * 0.7;      // white caps in the wind
           #if LEVEL > 0
-            foam = clamp(foam + smoothstep(0.10, 0.9, rp.a * (0.15 + 1.5 * smoothstep(0.38, 0.60, texture(uNoise3, vec3(q * 0.9 + n * 0.1, t * 0.08)).g * 0.6 + torn * 0.4))) * 0.8, 0.0, 1.0);
+            float lac = texture(uNoise3, vec3(q * 1.3 + n * 0.1, t * 0.10)).g * 0.55 + texture(uNoise3, vec3(q.yx * 0.45, 0.6)).b * 0.45; foam = clamp(foam + smoothstep(0.0, 0.34, rp.a * 0.62 + lac - 0.80) * smoothstep(0.02, 0.3, rp.a) * 0.75, 0.0, 1.0);        // lace, not paint
           #endif
           float al = max(mix(1.0 - (1.0 - murk) * (1.0 - fr), 1.0, foam), smoothstep(90.0, 260.0, d)); vec3 col = mix(body * murk * (1.0 - fr) + mirror * fr + spec, mix(vec3(0.90, 0.93, 0.93), vec3(0.78, 0.92, 1.02), inland) * (uSkyL * 0.9 + uSunL * sh * 0.8), foam);
           #if LEVEL > 0
@@ -195,7 +195,7 @@ function water(patch) {
               col += uSunL * sh * vec3(0.30, 0.40, 0.40) * (1.0 - murk) * (1.0 - fr) * (net * 0.8 + clamp(rp.z * 9.0, -0.12, 0.5) * ro) * smoothstep(0.02, 0.16, dep) * (1.0 - foam);
             }
           #endif
-          float thin = mix(mix(1.0, smoothstep(0.0, 0.05, vC.g - 2.0), known), smoothstep(0.0, 0.045, bed), ro); col *= thin; al *= thin;      // no hard line where it meets the land
+          float wob = 0.045 * texture(uNoise3, vec3(vW.xz * 0.55, 0.4)).g + 0.02 * w2.g - 0.012, thin = mix(mix(1.0, smoothstep(0.0, 0.05, vC.g - 2.0 - wob), known), smoothstep(0.0, 0.045, bed - wob), ro); col *= thin; al *= thin;      // no hard line where it meets the land
         `}
         float hz = hazeAmount(d);${patch ? '' : ' hz *= 0.80 + 0.20 * hz;'} col = mix(col, hazeAt(vRay) * al, hz); gl_FragColor = vec4(finish(col / max(al, 1e-3)) * al, al);
       }`,

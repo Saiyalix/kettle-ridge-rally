@@ -28,6 +28,7 @@
 //       Ready-made vertices (world x, y, z) for the ribbon of samples i0..i1. Columns from left to right: outer shoulder, mid
 //       shoulder, road edge, centre, road edge, mid shoulder, outer shoulder. The outer column is tucked 6 cm into the ground.
 //       Subtract your own origin before you put them in a Float32Array.
+//       The road leans over in bends (leg.cant, see dips.js): its height at d metres right of the middle is leg.at(s, d).y, not leg.y.
 //   leg.mouth : up to this s (about 50-80 m) the two roads of a fork overlap. There both have the road surface of the leg before
 //               (leg.surfaceAt(s)) and the same height, so give them the same colour there and start painted lines after it.
 //   leg.surfaceAt(s) -> 'tarmac' | 'gravel' | ...  ;  leg.from = region id of the leg before (blend over the first ~200 m)

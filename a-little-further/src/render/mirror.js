@@ -12,7 +12,7 @@ export const MIRROR = /* glsl */`
 uniform sampler2D uMir; uniform mat4 uMirM; uniform vec4 uMirA;
 // w: the place, n: slope of the water (x, z), lod: how blurred. rgb already times a; a = 0 where the sky is mirrored.
 vec4 mirrorAt(vec3 w, vec2 n, float lod) {
-  float on = uMirA.y * smoothstep(0.32, 0.18, abs(w.y - uMirA.x)); if (on < 0.004) return vec4(0.0);
+  float on = uMirA.y * smoothstep(1.6, 0.25, abs(w.y - uMirA.x)); if (on < 0.004) return vec4(0.0);
   vec4 p = uMirM * vec4(w.x + n.x, w.y, w.z + n.y, 1.0); vec2 u = p.xy / p.w, s = vec2(0.0, 0.0035 * (1.0 + lod)); lod += uMirA.z;
   #if LEVEL > 1
     vec4 c = textureLod(uMir, u, lod) * 0.4 + (textureLod(uMir, u + s, lod) + textureLod(uMir, u - s, lod)) * 0.3;      // smeared up and down, as water does

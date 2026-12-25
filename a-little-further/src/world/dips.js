@@ -17,7 +17,7 @@ const CANT = { tarmac: 0.045, gravel: 0.035, dirt: 0.035, sand: 0.025, snow: 0.0
 
 export function makeDips(leg, seed) {
   const rng = new Rng(mixSeed(seed, 909)), R = DIPS[leg.spec.road], { n, step } = leg, v = leg.pace.v, lim = REGIONS[leg.spec.region].grade, was = leg.things.map(t => leg.at(t.s, t.d).y);
-  const S0 = (leg.runUp || 0) + (leg.prev ? 150 : 70), S1 = leg.stop.s - 80, soft = clamp(0.7 + leg.depth * 0.06, 0.7, 1), list = leg.dips = [];
+  const S0 = (leg.runUp || 0) + (leg.prev ? 150 : 70), S1 = leg.stop.s - 80, soft = clamp(0.85 + leg.depth * 0.03, 0.85, 1), list = leg.dips = [];
   const keep = leg.used.concat(leg.crests.map(c => [c - 36, c + 36]), leg.features.filter(f => f.type === 'causeway' || f.type === 'view').map(f => [f.s0, f.s1]));
   for (let s = S0 + rng.range(0, R.every * 0.6), tries = 0; s < S1; s += tries ? 12 : R.every * rng.range(0.55, 1.45)) {
     const deep = rng.range(R.from, R.to) * soft, m = rng.chance(R.row) ? rng.int(2, 3) : 1, H = m > 1 ? deep * 0.8 : deep, half = Math.max(2, Math.ceil(v * Math.sqrt(H * 2 * Math.PI ** 2 / R.lift) / step / 2)), len = half * 2 * step;

@@ -10,7 +10,7 @@ export const SOFT = 1;        // layer for dust, smoke, spray, water: drawn afte
 const v3 = (x, y, z) => ({ value: new THREE.Vector3(x, y, z) }), v4 = (x, y, z, w) => ({ value: new THREE.Vector4(x, y, z, w) }), v2 = (x, y) => ({ value: new THREE.Vector2(x, y) });
 // Shared by every material (same objects, so setting .value once is enough).
 export const U = {
-  uTime: { value: 0 }, uWind: { value: 0.4 }, uNight: { value: 0 }, uFar: { value: 700 }, uDens: { value: 0.002 },
+  uPom: { value: new THREE.Vector4() }, uTime: { value: 0 }, uWind: { value: 0.4 }, uNight: { value: 0 }, uFar: { value: 700 }, uDens: { value: 0.002 },
   uHazeA: v3(0.6, 0.8, 0.9), uHazeB: v3(1, 0.8, 0.5), uGlow: v2(1, 0),
   uWet: { value: 0 }, uSunDir: v3(0, 1, 0), uSkyMid: v3(0.2, 0.45, 0.8), uDay: v3(1, 1, 1),
   uEye: v3(0, 0, 0), uBike: v3(0, 0, 0),                                   // uBike: from the camera to the middle of the bike

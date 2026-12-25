@@ -105,7 +105,7 @@ export class Bike {
     this._t = 0; this._tick = 0; this._stop = 0; this._shift = 0; this._gasS = 0; this._brakeS = 0;
     this.chatter = this.nod = 0; this.roughF = this.roughR = 0; this.shake = 0; this.stand = 0;
     for (const E of [this._F, this._R]) { E.b = -E.sag; E.v = E.w = E.u = E.g = E.rate = 0; E.on = true; }
-    this._gF = this._gR = 0; this._press0 = 0; this._shk = this._shkS = this._standV = 0; this._rode = 0; this._dance = this._danceV = 0; this._firm = 1; this._drip = 0; this._catch = 0; this._px = x; this._pz = z; this._slope = 0; this._climb = 0;
+    this._gF = this._gR = 0; this._press0 = 0; this._shk = this._shkS = this._standV = 0; this._rode = 0; this._dance = this._danceV = 0; this._bank = 0; this._firm = 1; this._drip = 0; this._catch = this._soothe = 0; this._px = x; this._pz = z; this._slope = 0; this._climb = 0;
     this._swing = this._swingV = 0; this._wobT = 0; this._wobA = 0; this._wasWet = false; this._jumpHeld = false;
     this._touch = null; this._touchT = 0; this._slip = 0; this._stuck = 0; this._squeeze = 0; this._squeezing = false; this._ax = this._az = 1e9; this._grace = 0; this._knockT = 0;
     this._brushT = 0; this._brushOf = ''; this._press = 0;
@@ -152,6 +152,8 @@ export class Bike {
     const at = route.locate(this.x, this.z, this.at);
     if (at && at !== this.at) Object.assign(this.at, at);
     this._sx = this.x; this._sz = this.z;
+    // how much the road leans over here, + = low on our right (leg.cant is seen along the road; riding back it is the other way round)
+    const C = this.at.leg && this.at.leg.cant; this._bank = C && Math.abs(this.at.d) < this.at.halfWidth ? num(C[Math.round(this.at.s / this.at.leg.step)], 0) * Math.cos(this.course - this.at.heading) : 0;
     this.solids.length = 0;
     if (route.solidsNear) {
       const got = route.solidsNear.length >= 4 ? route.solidsNear(this.x, this.z, 7, this.solids) : route.solidsNear(this.x, this.z, this.solids);
@@ -264,7 +266,7 @@ export class Bike {
       // weight on the tyres: squashed springs, braking and shutting the gas all make the front bite
       const load = clamp(1 + T.springBite * (0.6 * (this.forkF - this._press0 / (this._F.W2 * this._F.stroke)) + 0.4 * (this.forkR - this._press0 / (this._R.W2 * this._R.stroke))), 0.75, 1.25);
       this._load += (load - this._load) * (1 - Math.exp(-9 * dt));
-      this._latM = this._lat * this._load * (1 + T.brakeBite * this._brakeS + T.liftBite * (1 - this._gasS));
+      this._latM = this._lat * this._load * (1 + T.brakeBite * this._brakeS + T.liftBite * (1 - this._gasS)) + G * Math.max(0, this._bank * this.steer);      // a road that leans into the bend holds a little better
       want = this.steer * v / (T.tightest + v * v / (this._latM * T.dig));
       if (Math.abs(wantSteer) < 0.05) want += this._assist(inp, M, v);
       want += this._gust(M, sp);
@@ -605,6 +607,7 @@ const soft = this.vy > 4.5 ? -5 * (this.vy - 4.5) : this.vy < -4.5 ? 2.2 * (-4.5
       const hug = T.hug * B.hug; dF -= hug * clamp(1 - cF / F.sag, 0, 1) * clamp(1 + (cF + 0.05) / 0.25, 0, 1); dR -= hug * clamp(1 - cR / R.sag, 0, 1) * clamp(1 + (cR + 0.05) / 0.25, 0, 1);
     }
     this._catch = this.grounded ? Math.max(0, this._catch - dt * 4) : clamp(this.airTime * 8 - 0.4, 0, 1);
+    this._soothe = this.grounded ? Math.max(0, this._soothe - dt * 1.2) : this._catch;                      // and it comes back up gently
     const most = Math.max(5.2, this._climb * sp);                         // the ground can't throw us up faster than we were climbing
     this._spring(F, nF, gvF, dF, most, dt); this._spring(R, nR, gvR, dR, most, dt);
     const on = F.on || R.on;
@@ -643,7 +646,7 @@ const soft = this.vy > 4.5 ? -5 * (this.vy - 4.5) : this.vy < -4.5 ? 2.2 * (-4.5
       const g = from + (to - from) * i / 2, c = E.w - E.b, rate = E.u - E.v; let f = 0;
       if (c > 0) {
         const q = Math.max(0, c - E.sag) / E.stroke, a = Math.abs(rate);
-        f = E.W2 * c + ((rate > 0 ? E.cIn : E.cOut) * rate / (1 + a / (rate > 0 ? T.dampKnee : 5 * T.dampKnee)) + (rate > 0 ? (T.deep * q * q + T.landing * this._catch) * rate : 0)) * Math.min(1, c / 0.03);
+        f = E.W2 * c + ((rate > 0 ? E.cIn : E.cOut * (1 + 0.5 * this._soothe)) * rate / (1 + a / (rate > 0 ? T.dampKnee : 5 * T.dampKnee)) + (rate > 0 ? (T.deep * q * q + T.landing * this._catch) * rate : 0)) * Math.min(1, c / 0.03);
         if (q > 0.8) f += T.stopSpring * T.stopSpring * (q - 0.8) * E.stroke;
         f = clamp(f, 0, 260);
       }

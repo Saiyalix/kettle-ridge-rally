@@ -60,3 +60,5 @@
 - **Fords on about a quarter of the roads** in the four regions with streams (was 1 in 8), so most trips ride one early. They have their own random numbers: old saves keep their roads.
 - **Springs:** wheels follow the small shape of the ground; the camera follows the land without it (`chatter`, `nod`). A physics step costs about 2.8 microseconds instead of 1.5: nothing
   next to drawing a picture.
+- **Dips, rollers and banked bends in the road itself** (`src/world/dips.js`): 2 to 3 per km, soft, never a take-off at the road's own speed, clear of trouble, ramps, fords and coins, so the
+  springs have something to do. Bends lean in up to 4.5% on tarmac and 3.5% on gravel and dirt. New expected values: `route.relief`, `route.strays`.

@@ -7,7 +7,7 @@
 export const BIKES = [
   { id: 'transalp', name: 'Transalp', full: 'Honda XL650V Transalp', year: 2006, plate: 'XL 650-V', color: '#d9c39c', accent: '#1c5a40', model: 'transalp', voice: 'vtwin',
     line: 'Calm and planted. Happy all day long.',
-    ride: { wheelbase: 1.505, wheelF: 0.335, wheelR: 0.32, travelF: 0.20, travelR: 0.17, strokeF: 0.115, strokeR: 0.095, dampIn: 0.38, dampOut: 0.72, dive: 1, hug: 1,
+    ride: { wheelbase: 1.505, wheelF: 0.335, wheelR: 0.32, travelF: 0.20, travelR: 0.17, strokeF: 0.108, strokeR: 0.090, dampIn: 0.24, dampOut: 0.48, dive: 1, hug: 1,
       flick: 1, top: 1, pull: 1, gripHard: 1, gripSoft: 1, sink: 1, rough: 1, dance: 1, mass: 1, soak: 1, tank: 1 } },
   { id: 'crf', name: 'CRF', full: 'Honda CRF300L', year: 2024, plate: 'CRF 300L', color: '#8d9192', accent: '#e8641b', model: 'crf', voice: 'single',
     line: 'Light and springy. Loves a bad road.',

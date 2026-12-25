@@ -102,7 +102,7 @@ function checkLine(l, tag, st, note, made) {
   }
   for (const d of l.dips) {
     const push = 2 * Math.PI ** 2 * d.deep / d.len ** 2 * l.pace.v ** 2, a = d.s - d.len / 2, b = a + d.len * d.n; st.dips++; st.push = Math.max(st.push, push); if (push > 7) note('dip', `${tag} at ${d.s | 0} m: ${push.toFixed(1)} m/s²`);
-    for (const t of l.things) if (t.group !== 'mover' && t.s > a && t.s < b) note('dip', `${tag}: ${t.kind} in the dip at ${d.s | 0} m`);
+    for (const t of l.things) if (t.group !== 'mover' && !t.data.detour && t.s > a && t.s < b) note('dip', `${tag}: ${t.kind} in the dip at ${d.s | 0} m`);
   }
   const m = made[l.spec.region] ||= { n: 0, len: 0, things: 0 }; m.n++; m.len += l.length; m.things += l.things.length;
 }

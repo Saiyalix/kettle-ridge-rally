@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SOFT } from './light.js';
 import { Place } from './places.js';
 import { makeForkSign } from './sign.js';
+import { BIKES } from '../core/bikes.js';
 
 const STOP = kind => ({ kind, name: 'Café Halfway', x: 0, y: -900, z: 0, heading: 0 }), ROAD = { region: 'meadow', road: 'gravel', length: 1500, stop: 'cafe', stopName: 'Café Halfway', weather: 'rain' };
 // The relief of all surfaces, a few layers per frame; also after the graphics card lost everything.
@@ -21,6 +22,7 @@ export function warmJobs(view) {
   const W = { jobs, total: 0, step: 0, ok: false, rest: [] };
   jobs.push(() => { for (const k of ['ground', 'road', 'plant', 'grass', 'cover']) { if (!M[k]) continue; put(M[k], true); if (k === 'ground' || k === 'road') continue; const q = keep.children.pop(), i = new THREE.InstancedMesh(g, M[k], 1); i.setColorAt(0, new THREE.Color(1, 1, 1)); i.frustumCulled = false; i.receiveShadow = true; i.castShadow = k === 'plant'; q.parent = null; keep.add(i); } });
   jobs.push(() => { const A = view.actors; if (!A.walk || !A.walkShade) return; const i = new THREE.InstancedMesh(g, A.walk, 1); i.setColorAt(0, new THREE.Color(1, 1, 1)); i.customDepthMaterial = A.walkShade; i.frustumCulled = false; i.castShadow = i.receiveShadow = true; keep.add(i); });      // people and animals that walk, and their shadow
+  for (const b of BIKES) for (let i = 0; i < 4; i++) jobs.push(() => { if (b.id !== view.bikeId && !view.bikeReady(b.id)) view.build_(b.id, view.lv); });      // the other bike, so choosing never waits
   W.total = jobs.length;
   // When the small jobs are done: the graphics card gets all shaders in one go and makes them side by side, while the road is being built. step 0 jobs, 1 shaders, 3 the title can be shown.
   W.compile = () => { W.step = 1; const go = () => { W.ok = true; }; view.precompile_().then(go, go); };
@@ -29,6 +31,9 @@ export function warmJobs(view) {
   W.open = () => { W.step = 3; if (view.lv !== 'high') view.renderer.compile(new THREE.Object3D(), view.camera, view.scene);
     // What the title doesn't show is drawn once behind it, one thing per picture and without size, so no picture takes long and nothing is new later on.
     const all = [...keep.children]; for (const o of all) { o.visible = !!o.castShadow; W.rest.push(() => { keep.visible = o.visible = true; }); } keep.visible = W.first = true;      // the first picture takes the shadow shaders along: there are only a few, and they can't be prepared any other way
+    // The picture in the water (mirror.js) sees no lights, and the shadows drawn right after it are other shaders again: make those here too.
+    if (view.lv !== 'low') W.rest.push(() => { const R = view.renderer, t = new THREE.WebGLRenderTarget(4, 4), c = new THREE.PerspectiveCamera(), sh = R.shadowMap.autoUpdate; c.layers.set(31); keep.visible = true; for (const o of all) o.visible = !!o.castShadow; R.shadowMap.autoUpdate = false; R.setRenderTarget(t); R.render(view.scene, c); R.setRenderTarget(null); R.shadowMap.autoUpdate = sh; t.dispose(); });
+    if (view.lv === 'high') W.rest.push(() => { keep.visible = true; for (const o of all) o.visible = !!o.castShadow; view.renderer.compile(new THREE.Object3D(), view.camera, view.scene); });      // and there now and then the picture before did see the lights
     W.rest.push(() => { view.post.all = true; }); W.hide = () => { W.first = false; for (const o of all) o.visible = false; keep.visible = view.post.all = false; }; };
   return W;
 }

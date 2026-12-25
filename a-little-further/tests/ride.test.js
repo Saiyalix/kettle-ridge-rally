@@ -11,9 +11,10 @@ const KINDS = BIKES.map(q => q.id), ground = (kind, o, ...a) => { const [g, b] =
 const falls = b => b.events.filter(e => e.type === 'crash').length;
 
 // Steers with left / right / nothing towards a point on the road ahead; careful = shuts the gas and brakes for bends.
-function keyRider(top, careful, accel) {
+// roads: 5 were too few at speed, one second beside the road at a fork moved the result by 0.2 points.
+function keyRider(top, careful, accel, roads = 5) {
   let t = 0, off = 0; const mods = { top: top / B.TOP_AT_ONE, accel };
-  for (let q = 1; q <= 5; q++) {
+  for (let q = 1; q <= roads; q++) {
     const r = newRoute(q, false), b = new Bike(), late = new Array(22).fill(0); r.solidsNear = r.linesNear = (x, z, out = []) => { out.length = 0; return out; }; b.reset(r.start, r); let key = 0, slow = 0;
     for (let i = 0; i < 150 / DT; i++) {
       const at = b.at, L = at.leg;
@@ -59,7 +60,7 @@ export default async function ({ expected: E }) {
   // real ground, no trees in the way of the check: flat out across country (more than 600 m from any road the game brings you back, and the land may be made anew there)
   for (const kind of KINDS) { let fell = 0, land = 0, low = 0, n = 0; for (let q = 1; q <= 8; q++) { const r = newRoute(q, false), b = new Bike({ kind }), k = new Rng(q); r.solidsNear = (x, z, out = []) => { out.length = 0; return out; }; b.reset(r.start, r); let st = 0; run(r, b, 60, (_, t) => { if (t % 1.2 < DT) st = k.chance(0.5) ? 0 : k.range(-1, 1); return { gas: 1, steer: st }; }, q => { r.update(q.x, q.z); for (const e of q.events) { if (e.type === 'crash') fell++; if (e.type === 'land') land = Math.max(land, e.v); } q.events.length = 0; if (q.at.dist < 600) low = Math.min(low, q.y - r.height(q.x, q.z)); n++; }); } c.add(`Never falls by itself: 8 minutes flat out over hills, ditches and ramps${kind === KINDS[0] ? '' : ` (${kind})`}`, !fell && low > -0.5, `${fell} falls, hardest landing ${land.toFixed(1)} m/s, never deeper than ${(-low * 100).toFixed(0)} cm in the ground`); }
   // a player with only keys and slow thumbs (reacts after 0.18 s) on real roads: how much of the time is he off the road?
-  { const [start, late, careful] = [keyRider(B.paceAt(0), 0, B.pullAt(0)), keyRider(X.lateKmh, 0, 1.2), keyRider(X.lateKmh, 1, 1.2)], pc = v => `${(v * 100).toFixed(1)}%`;
+  { const [start, late, careful] = [keyRider(B.paceAt(0), 0, B.pullAt(0)), keyRider(X.lateKmh, 0, 1.2, 30), keyRider(X.lateKmh, 1, 1.2, 30)], pc = v => `${(v * 100).toFixed(1)}%`;
     c.add('The trip starts tame: flat out with keys you stay on the road', start < X.startOff, `off the road ${pc(start)} of the time at ${B.paceAt(0)} km/h`);
     c.add('Later on speed asks for care, and braking pays', within(late, X.lateOff) && careful < X.lateBrakeOff && careful < late * 0.6, `at ${X.lateKmh} km/h: ${pc(late)} never braking, ${pc(careful)} when braking for bends`); }
   springs(c, X);

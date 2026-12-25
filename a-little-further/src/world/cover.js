@@ -30,7 +30,7 @@ const ALONG = {
   dirt: [['clods', 0.95, -0.45, 0.15, 1.1], ['grit', 0.50, -0.1, 0.5, 0.9], ['turf', 0.45, -0.05, 0.35, 0.55]],
   sand: [['grit', 0.30, -0.3, 0.8, 0.8], ['dry', 0.14, 0.1, 0.6, 0.5]],
   snow: [['crumbs', 0.80, -0.35, 0.35, 1.15], ['crumbs', 0.30, 0.3, 0.9, 0.9]],
-}, MIDDLE = { gravel: ['grit', 0.42, 0.55], dirt: ['clods', 0.30, 0.45], snow: ['crumbs', 0.25, 0.4], sand: null, tarmac: null }, GRASSY = { meadow: 1, pines: 1, autumn: 1 };
+}, MIDDLE = { gravel: ['grit', 0.42, 0.55], dirt: ['clods', 0.30, 0.45], snow: ['crumbs', 0.25, 0.4], sand: null, tarmac: null }, GRASSY = { meadow: 1, pines: 1, autumn: 1 }, WOODS = { pines: 1, autumn: 1 };
 const rank = (x, z) => { const q = v => ((Math.floor(v * 8) % 512) + 512) % 512, a = q(x), b = q(z); return (a * 167 + b * 239 + (a * b) % 1021 * 37) % 1021; };       // how far a patch is seen (M.cover): 0 to 1020
 
 export function coverJob(ground, cx, cz, items) { const c = ground.chunk(cx, cz); return { ground, c, items, row: 0, k: 0, out: [], solid: items.filter(o => o.r > 1.2) }; }
@@ -84,7 +84,7 @@ function along(job, put) {
     const lay = (kind, s, d, e, size, h, close) => {                  // s, d: along and across from sample i
       let x = x0 + sn * s - cs * d, z = z0 + cs * s + sn * d; const near = nearestRoad(c, x, z); if (Math.abs(near.e - e) > 0.25 || onPad(c, x, z, 0.1)) return;
       if (close) { let b = 9e9, bx = x, bz = z; for (let q = 0; q < 9; q++) { const X = x + (q % 3 - 1) * 0.125, Z = z + ((q / 3 | 0) - 1) * 0.125, r = rank(X, Z) || 1021; if (r < b) { b = r; bx = X; bz = Z; } } x = bx; z = bz; }
-      weightsAt(c, x, z, W); const R = T[W.indexOf(Math.max(...W))]; if (kind === 'turf' && !GRASSY[R.id]) kind = R.id === 'snow' ? 'crumbs' : 'dry'; if (kind === 'dry' && close) return;
+      weightsAt(c, x, z, W); const R = T[W.indexOf(Math.max(...W))]; if (kind === 'turf' && !GRASSY[R.id]) kind = R.id === 'snow' ? 'crumbs' : 'dry'; if (kind === 'dry' && close) return; if (kind === 'grit' && WOODS[R.id] && e > 0.15 && h > 0.72) { kind = 'twigs'; size *= 0.75; }      // under trees some of it is twigs
       const n = job.out.length; put(kind, x, z, e, size * (0.8 + 0.4 * h), h * 97 * TAU, h, R.id); if (job.out.length > n) job.out[n].road = surf;
     };
     for (let q = 0; q < N; q++) {

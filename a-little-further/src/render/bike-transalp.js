@@ -58,7 +58,7 @@ function wheel(k, front) {
   const hi = k.hi, C = front ? WHEEL.front : WHEEL.rear, { r, lip, w, } = tyreShape(front), M = at(C), X = sideways(C, 1), seg = hi ? 46 : 18; k.bone(front ? BONE.wheelF : BONE.wheelR);
   const T = tyreShape(front), prof = []; for (let i = 0, n = hi ? 11 : 6; i <= n; i++) { const a = mix(2.45, -2.45, i / n), p = T.at(0, a); prof.push([p.y, p.x]); } if (hi) { for (const [i, d] of [[2, 0.0015], [9, 0.0015]]) prof[i][0] += d; } { const b = front ? 0.027 : 0.041; prof.unshift([lip - 0.014, prof[0][1] < 0 ? -b : b]); prof.push([lip - 0.014, prof[0][1] < 0 ? b : -b]); } prof.reverse();
   k.add(lathe(prof, seg, 60), 'tyre', { m: X });
-  const c1 = [-0.26, 0.26, 0, 0.86, 0], o = s => [[s * 0.33, s * 0.68, 0.45, 0.8, s * 0.35], [s * 0.76, s * 1.2, 0.1, 0.66, s * 0.3]]; treadBlocks(k, T, hi ? (front ? 32 : 28) : 14, hi ? [c1, ...o(-1), ...o(1)] : [[-0.6, 0.6, 0, 0.7, 0.2], [-1.15, -0.7, 0.5, 0.6, 0], [0.7, 1.15, 0.5, 0.6, 0]], M, 'tread');
+  const c1 = [-0.26, 0.26, 0, 0.86, 0], o = s => [[s * 0.33, s * 0.68, 0.45, 0.8, s * 0.35], [s * 0.76, s * 1.2, 0.1, 0.66, s * 0.3]]; treadBlocks(k, T, hi ? (k.full ? (front ? 32 : 28) : 24) : 14, hi ? [c1, ...o(-1), ...o(1)] : [[-0.6, 0.6, 0, 0.7, 0.2], [-1.15, -0.7, 0.5, 0.6, 0], [0.7, 1.15, 0.5, 0.6, 0]], M, 'tread');
   // rim: two lips, a deep middle, a flat inside
   const b = front ? 0.027 : 0.041, l = lip; k.add(lathe(hi ? [[l - 0.03, -b + 0.006], [l - 0.022, -b], [l + 0.001, -b - 0.004], [l + 0.004, -b + 0.001], [l - 0.012, b - 0.004], [l + 0.004, b - 0.001], [l + 0.001, b + 0.004], [l - 0.022, b], [l - 0.03, b - 0.006], [l - 0.036, b * 0.35], [l - 0.036, -b * 0.35], [l - 0.03, -b + 0.006]] : [[l - 0.034, -b * 0.7], [l + 0.002, -b - 0.003], [l + 0.002, b + 0.003], [l - 0.034, b * 0.7], [l - 0.034, -b * 0.7]], seg, 30), 'rim', { m: X });
   // hub, spokes crossed in pairs, bright nipples
@@ -92,7 +92,7 @@ function bikeShape(hi, full = hi) {
     const L = s > 0, out = v3(s, 0.4, 0);
     k.add(sheet(H(24, 11), H(12, 5), (u, v) => { const q = tankP(u, v, s); return { p: q.p, uv: sideUv(L, Math.min(q.px, 1115), q.py) }; }, { out, lips: 'v0' }), 'paint', { pic: true, skin: true });
     // fairing, open where the headlamp sits
-    const rows = []; for (let py = 712; py < 1050; py += H(py < 800 || py > 862 && py < 950 ? 6.5 : 10, py < 790 ? 9 : 20)) rows.push(py); rows.push(1050); const N = H(19, 8);
+    const rows = []; for (let py = 712; py < 1050; py += H(py < 800 || py > 862 && py < 950 ? (k.full ? 6.5 : 9) : k.full ? 10 : 15, py < 790 ? 9 : 20)) rows.push(py); rows.push(1050); const N = k.full ? 19 : H(13, 8);
     const fp = (py, t, o = 0) => { const b = lampW(py), b0 = b > 0 ? noseX(b, py) : line(NOSE, py), a = line(REAR, py), px = b0 - (b0 - a) * Math.pow(t, mix(1.9, 1.35, clamp(b / 0.1, 0, 1))); return { px, p: v3(s * Math.max(0, (t < 1e-6 && b === 0 && open(py) < 0.02 ? 0 : fairW(px, py)) - o), Y(py), Z(px)) }; };
     k.add(sheet(rows.length - 1, N, (u, v) => { const py = rows[Math.round(u * (rows.length - 1))], q = fp(py, v); return { p: q.p, uv: sideUv(L, q.px, py) }; }, { exact: true, out: v3(s, 0, 0.5), lips: H('u0 u1 v1', 'u1 v1'), t: 0.008 }), 'paint', { pic: true, skin: true });
     if (hi) k.add(sheet(12, 5, (u, v) => ({ p: fp(mix(718, 1046, u), mix(0.03, 0.98, v), 0.009).p }), { out: v3(-s, 0, -0.5) }), 'inner', { skin: true });                      // its black inside
@@ -103,7 +103,7 @@ function bikeShape(hi, full = hi) {
       k.add(tube(VENT.map(([x, y]) => P(x, y, s * (fairW(x, y) - 0.0015))), 0.0032, { closed: true, seg: 32, sides: 4 }), 'paint');
       const pw = px => panelW(px, 0.5); k.add(tube(LEAF.map(([x, y]) => P(x, y, s * (pw(x, y) - 0.001))), 0.0022, { closed: true, seg: 24, sides: 4 }), 'plastic');
       // fan and radiator behind the vent
-      for (const r of [0.02, 0.036, 0.052, 0.068]) k.add(new THREE.TorusGeometry(r, 0.0022, 3, 16), 'blackMetal', { m: at(P(1214, 922, s * 0.185), 0, Math.PI / 2, 0) }); for (let i = 0; i < 4; i++) k.add(box(0.002, 0.14, 0.004), 'blackMetal', { m: at(P(1214, 922, s * 0.184), i * 0.785) }); k.add(cyl(0.016, 0.01, 12), 'blackMetal', { m: side(1214, 922, 0.184, s) });
+      for (const r of k.full ? [0.02, 0.036, 0.052, 0.068] : [0.03, 0.06]) k.add(new THREE.TorusGeometry(r, 0.0022, 3, 16), 'blackMetal', { m: at(P(1214, 922, s * 0.185), 0, Math.PI / 2, 0) }); for (let i = 0; i < 4; i++) k.add(box(0.002, 0.14, 0.004), 'blackMetal', { m: at(P(1214, 922, s * 0.184), i * 0.785) }); k.add(cyl(0.016, 0.01, 12), 'blackMetal', { m: side(1214, 922, 0.184, s) });
       screw(930, 1036, panelW(930, 0.2) + 0.001, s, 0.0075); screw(1151, 1037, fairW(1151, 1037) + 0.001, s, 0.0075); screw(700, 877, panelW(700, 0.8), s, 0.005, 'boltDark');
       k.add(lathe([[0, 0], [0.0035, 0], [0.0035, 0.004], [0.0085, 0.0045], [0.0095, 0]].reverse(), 14), 'gloss', { m: side(827, 975, panelW(827, 0.35) - 0.001, s) });                                     // power socket
       k.add(tube([P(1300, 772, s * fairW(1302, 772)), P(1252, 789, s * fairW(1252, 790)), P(1190, 793, s * fairW(1190, 793)), P(1150, 797, s * fairW(1151, 797))], 0.0045, { seg: 24, sides: 5 }), 'rubber');                       // rubber edge of the cockpit
@@ -202,7 +202,7 @@ function bikeShape(hi, full = hi) {
   const cylinder = (ax, ay, bx, by, r) => {
     const a = P(ax, ay), b = P(bx, by), rot = Math.atan2(a.z - b.z, a.y - b.y), L = a.distanceTo(b), M = (t, x = 0, z = 0) => at(b.clone().lerp(a, t), rot).multiply(at(v3(x, 0, z))), nf = H(9, 4);
     k.add(rbox(r * 1.95, L * 0.7, r * 1.75, 0.022, H(2, 1)), 'cast', { m: M(0.3) }); for (let i = 0; i < nf; i++) k.add(hi ? bbox(r * 2.42, 0.0042, r * 2.2, 0.0018) : box(r * 2.4, 0.006, r * 2.2), 'cast', { m: M(0.06 + i * 0.52 / (nf - 1)) });
-    k.add(rbox(r * 2.3, L * 0.32, r * 2.05, 0.024, H(3, 1)), 'cast', { m: M(0.78) }); k.add(rbox(r * 1.95, L * 0.2, r * 1.5, 0.03, H(3, 1)), 'cover', { m: M(1.0) });
+    k.add(rbox(r * 2.3, L * 0.32, r * 2.05, 0.024, k.full ? 3 : 1), 'cast', { m: M(0.78) }); k.add(rbox(r * 1.95, L * 0.2, r * 1.5, 0.03, k.full ? 3 : 1), 'cover', { m: M(1.0) });
     if (hi) for (const s of [-1, 1]) { const pl = (pts, d, w, mat) => k.add(plate(pts.map(([z, y]) => [z * r, y * L]), 0, w, 0.003), mat, { m: M(0.62, s * (r * 1.15 + d), 0) }); pl([[-0.62, 0.02], [-0.62, 0.34], [-0.4, 0.52], [0, 0.56], [0.4, 0.52], [0.62, 0.34], [0.62, 0.02]], 0.004, 0.012, 'cover'); pl([[-0.98, -0.02], [-0.98, 0.3], [-0.74, 0.36], [-0.7, 0.02]], 0.001, 0.01, 'cast'); pl([[0.98, -0.02], [0.98, 0.3], [0.74, 0.36], [0.7, 0.02]], 0.001, 0.01, 'cast'); for (const z of [-1, 1]) for (const q of [0.66, 0.93]) k.add(cyl(0.006, 0.008, 6), 'bolt', { m: M(q, 0, z * r * 0.8).multiply(sideways(v3(s * r * 1.17, 0, 0), s)) }); }
   };
   cylinder(1026, 950, 1072, 1048, 0.068); cylinder(1142, 948, 1106, 1050, 0.06);
@@ -322,9 +322,9 @@ export const TRANSALP = {
   places: { seat: W(905, 868), grip: W(1179, 709, 0.385), peg: W(957, 1118, 0.17, 0.2), lean: 0.2 },
   gear: {
     topbox: { at: W(545, 688, 0, 0.09) }, panniers: { at: W(582, 925, 0.33) }, tankbag: { at: W(1052, 746), tilt: 0.12 },
-    crashbars_plus: { bar: [W(1140, 1040, 0.25), W(1200, 1000, 0.29), W(1270, 905, 0.295), W(1330, 880, 0.2)], slider: [W(1168, 1010, 0.275), W(1212, 980, 0.3)], clamps: [[W(1145, 1036, 0.252), W(1157, 1028, 0.26)], [W(1324, 882, 0.21), W(1336, 874, 0.19)]] },
-    foglights: { at: W(1338, 962, 0.2) }, handguards: { bar: [W(1205, 716, 0.27), W(1264, 712, 0.3), W(1262, 704, 0.42), W(1178, 704, 0.485)] },
+    crashbars_plus: { bar: [W(1140, 1040, 0.25), W(1200, 1000, 0.29), W(1268, 930, 0.295), W(1336, 926, 0.2)], slider: [W(1168, 1010, 0.275), W(1212, 980, 0.3)], clamps: [[W(1145, 1036, 0.252), W(1157, 1028, 0.26)], [W(1330, 928, 0.21), W(1342, 924, 0.19)]] },
+    foglights: { at: W(1338, 962, 0.2) }, handguards: { bar: [W(1205, 716, 0.27), W(1280, 706, 0.3), W(1277, 700, 0.43), W(1178, 704, 0.488)] },
     flag: { foot: W(560, 770, 0.12), top: W(520, 480, 0.12) }, sidebag: { at: W(590, 925, 0.3) }, basketdog: { at: W(590, 738, 0, 0.09) },
-    windscreen: { at: W(1280, 610), wide: 0.2 }, jerrycan: { at: W(640, 915, 0.31) }, surfboard: { at: W(720, 890, 0.4), tilt: -0.1 }, lantern: { at: W(478, 962, -0.23) }, teddy: { at: W(1300, 711, 0.09) },
+    windscreen: { at: W(1292, 640), wide: 0.13 }, jerrycan: { at: W(640, 915, 0.31) }, surfboard: { at: W(720, 890, 0.4), tilt: -0.1 }, lantern: { at: W(478, 962, -0.23) }, teddy: { at: W(1300, 711, 0.09) },
   },
 };
