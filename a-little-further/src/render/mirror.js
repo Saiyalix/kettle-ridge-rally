@@ -3,24 +3,10 @@
 //   mirror.render(renderer, scene, camera, level, now)      MIRROR: the part for shaders (mirrorAt), U_MIRROR its values
 import * as THREE from 'three';
 import { S, LIB, SHADE } from './soft.js';
+import { empty, U_MIRROR, MIRROR } from './reflect.js';
+export { U_MIRROR, MIRROR };
 
 const PLAIN = 8, INST = 9, SKIN = 10, SET = { high: { size: 0.5, far: 210, every: 1 }, mid: { size: 0.3, far: 75, every: 2 } };
-const empty = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); empty.needsUpdate = true;
-// uMirM: from the drawing space to the picture. uMirA: height of the water it was made for, how much it counts, blur, -
-export const U_MIRROR = { uMir: { value: empty }, uMirM: { value: new THREE.Matrix4() }, uMirA: { value: new THREE.Vector4(-1e4, 0, 0, 0) } };
-export const MIRROR = /* glsl */`
-uniform sampler2D uMir; uniform mat4 uMirM; uniform vec4 uMirA;
-// w: the place, n: slope of the water (x, z), lod: how blurred. rgb already times a; a = 0 where the sky is mirrored.
-vec4 mirrorAt(vec3 w, vec2 n, float lod) {
-  float on = uMirA.y * smoothstep(1.6, 0.25, abs(w.y - uMirA.x)); if (on < 0.004) return vec4(0.0);
-  vec4 p = uMirM * vec4(w.x + n.x, w.y, w.z + n.y, 1.0); vec2 u = p.xy / p.w, s = vec2(0.0, 0.0035 * (1.0 + lod)); lod += uMirA.z;
-  #if LEVEL > 1
-    vec4 c = textureLod(uMir, u, lod) * 0.4 + (textureLod(uMir, u + s, lod) + textureLod(uMir, u - s, lod)) * 0.3;      // smeared up and down, as water does
-  #else
-    vec4 c = textureLod(uMir, u, lod);
-  #endif
-  return c * on;
-}`;
 const VS = kind => /* glsl */`
 #include <common>
 #include <skinning_pars_vertex>

@@ -26,6 +26,12 @@ export const SCENES = [
   { id: 'bike-side', region: 'meadow', road: 'tarmac', hour: 16, at: { straight: 60 }, cam: { on: 'bike', from: [2.7, 0.95, 0.1], aim: [0, 0.78, 0.05], lens: 44 }, see: ['honda'] },
   { id: 'bike-front', region: 'meadow', road: 'tarmac', hour: 16, at: { straight: 60 }, cam: { on: 'bike', from: [1.9, 1.25, 2.4], aim: [0, 0.8, 0.1], lens: 40 }, see: ['bike'] },
   { id: 'bike-behind', region: 'meadow', road: 'tarmac', hour: 16, at: { straight: 60 }, cam: { on: 'bike', from: [-0.9, 1.5, -2.4], aim: [0, 0.95, 0.3], lens: 42 }, see: ['bike'] },
+  { id: 'crf-side', bike: 'crf', region: 'meadow', road: 'tarmac', hour: 16, at: { straight: 60 }, cam: { on: 'bike', from: [2.7, 0.95, 0.1], aim: [0, 0.82, 0.05], lens: 44 }, see: ['bike'] },
+  { id: 'crf-front', bike: 'crf', region: 'meadow', road: 'tarmac', hour: 16, at: { straight: 60 }, cam: { on: 'bike', from: [1.9, 1.25, 2.4], aim: [0, 0.8, 0.1], lens: 40 }, see: ['bike'] },
+  { id: 'crf-behind', bike: 'crf', region: 'canyon', road: 'dirt', hour: 16, at: { straight: 60 }, cam: { on: 'bike', from: [-0.9, 1.5, -2.4], aim: [0, 0.95, 0.3], lens: 42 }, see: ['bike'] },
+  // water across the road: before it, and in the middle
+  { id: 'ford', region: 'meadow', road: 'gravel', hour: 15, trouble: ['ford'], amount: 0.8, at: { thing: 'ford', back: 22 }, see: ['bike'] },
+  { id: 'ford-in', bike: 'crf', region: 'pines', road: 'dirt', hour: 10, trouble: ['ford'], amount: 0.8, at: { thing: 'ford', back: 3 }, ride: 38, see: ['bike'] },
   // who and what you meet
   { id: 'person', region: 'autumn', road: 'gravel', hour: 15, meets: ['granny'], at: { thing: 'meet', back: 14 }, cam: { on: 'thing', from: [1.3, 1.45, 3.3], aim: [0, 0.95, 0], lens: 38 }, see: ['thing'] },
   { id: 'sheep', region: 'meadow', road: 'tarmac', hour: 17.5, trouble: ['sheep'], amount: 0.7, at: { thing: 'sheep', back: 60 }, cam: { on: 'thing', from: [1.7, 0.95, 2.1], aim: [0, 0.45, 0], lens: 40 }, see: ['thing'] },
@@ -81,7 +87,7 @@ export function studio() {
     return null;
   }
   S.make = async (sc, first) => {
-    S.scene = sc; S.cam = null; S.copy = null; rnd = 12345; const T = G.trip, { Route } = await import('/src/world/route.js'); quick = true;
+    S.scene = sc; S.cam = null; S.copy = null; if (G.ride) { G.ride(sc.bike || 'transalp'); while (V.bikeReady && !V.bikeReady(G.bikeId)) V.build_(G.bikeId, V.lv); V.setBike(G.bikeId); } rnd = 12345; const T = G.trip, { Route } = await import('/src/world/route.js'); quick = true;
     const spec = { ...T.spec, region: sc.region, road: sc.road, weather: sc.weather || 'clear', length: 1500, twist: sc.twist ?? 0.5, hills: 0.6, trouble: sc.trouble || [], amount: sc.amount ?? 0, meets: sc.meets || [], treats: { coin: 0, can: 0, tools: 0, parcel: 0, photo: 0, ramp: 0 }, stop: sc.stop || 'cafe', stopName: 'Halfway', depth: sc.depth || 0 };
     Object.assign(T.spec, spec); T.weather = spec.weather; T.weatherHeld = spec.weather; T.time = sc.hour; T.tick = () => []; T.leg = null; T._base = null; G.scene = null; G.mode = 'ride'; G.paused = false; G.autopilot = false; G.save = () => {};
     // the sun of this hour, before we look for a place that faces it
@@ -99,6 +105,8 @@ export function studio() {
   S.grab = (type = 'image/png') => { V.renderer.info.reset(); __meter.zero(); draw(0); const url = cv.toDataURL(type); createCopy(); return { url, cost: __meter.read(), w: cv.width, h: cv.height }; };
   const createCopy = () => { const c = S.copy = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); };
   S.draw = draw;
+  // Ride on from here, n pictures of 1/60 s. inp: null = the robot, else { steer, gas, brake }. real(i): draw this one for real? each(i, state): after every picture.
+  S.go = async (n, inp, each, real) => { G.autopilot = !inp; for (let i = 0; i < n; i++) { for (let k = 0; k < 2; k++) G.step(1 / 120, inp || { steer: 0, gas: 0, brake: 0 }); follow(); quick = !(real && real(i)); draw(1 / 60); if (each && each(i, S.state) === false) break; if (i % 8 === 7) await nap(); } quick = false; };
 }
 
 // Runs in the page after make(): numbers about the light in the picture, and how well things stand out.

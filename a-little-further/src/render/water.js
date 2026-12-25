@@ -62,8 +62,8 @@ export function before(R, scene, camera, b, dt) {
   camera.updateMatrixWorld(); _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const ex = camera.position.x + V.ox, ez = camera.position.z + V.oz, sees = o => { o.updateWorldMatrix(true, false); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return _f.intersectsSphere(_s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld)); };
   seen.level = null; seen.d = nearest(route, ex, ez, 60, seen, w => { const m = V.ground.waters?.get(w); return m && sees(m); }); if (seen.d > 60) seen.level = null;
   if (V.ground.tiles) for (const t of V.ground.tiles.values()) if (t.sea) { const g = t.sea.geometry; if (!sees(t.sea)) continue; if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, q = Math.hypot(Math.max(B.min.x + t.sea.position.x - ex, 0, ex - t.sea.position.x - B.max.x), Math.max(B.min.z + t.sea.position.z - ez, 0, ez - t.sea.position.z - B.max.z)); if (q < 60 && q < seen.d) { seen.d = q; seen.level = 0; } }
-  if (seen.level === null || seen.d > 30) pool(route, b, lv === 'high' ? 26 : 12);
-  mirror.render(R, scene, camera, seen.level, dt);
+  const open = seen.level; if (seen.level === null || seen.d > 30) pool(route, b, lv === 'high' ? 26 : 12);
+  U_MIRROR.uMirA.value.w = seen.level !== null && seen.level === open ? 1 : 0; mirror.render(R, scene, camera, seen.level, dt);
 }
 const _l = [], _a = {};
 const sea = (R, x, z) => { for (let i = 0; i < 8; i++) if (R.height(x + Math.sin(i * 0.785) * 11, z + Math.cos(i * 0.785) * 11) < 0) return true; return R.height(x, z) < 0; };
@@ -106,8 +106,8 @@ function water(patch) {
         float d = length(vRay); vec3 v = vRay / d; float t = uTime, near = 1.0 - smoothstep(20.0, 160.0, d);
         ${patch ? `
           float rill = step(1.5, vC.r), n0 = texture(uNoise3, vec3(vW.xz * 0.21, 0.3)).g, m = vC.a + (n0 - 0.5) * 0.30; vec2 run = normalize(vC.gb + 1e-4), rq = vec2(dot(vW.xz, run) - t * 0.9, dot(vW.xz, vec2(-run.y, run.x)));
-          if (rill > 0.5) m += (texture(uNoise3, vec3(vW.xz * 1.1, 0.5)).b - 0.5) * 0.9 - 0.08;
-          float a = smoothstep(0.36, 0.46, m); if (a < 0.01) discard; float ice = smoothstep(0.86, 0.92, vC.b) * (1.0 - rill), rim = 1.0 - smoothstep(0.42, 0.66, m);
+          if (rill > 0.5) m = vC.a - 0.12 + (n0 - 0.5) * 0.8 + (texture(uNoise3, vec3(vW.xz * 0.9, 0.5)).b - 0.5) * 1.3 + (texture(uNoise3, vec3(vW.zx * 3.1, 0.7)).r - 0.5) * 0.7;
+          float a = smoothstep(0.36, 0.46, m), damp = rill * smoothstep(0.0, 0.30, m) * smoothstep(0.0, 0.25, vC.a); if (max(a, damp) < 0.01) discard; float ice = smoothstep(0.86, 0.92, vC.b) * (1.0 - rill), rim = 1.0 - smoothstep(0.42, 0.66, m);
           vec4 w1 = texture(uNoise3, vec3(mix(vW.xz * 0.55 + t * 0.012, vec2(rq.x * 0.9, rq.y * 2.6), rill), t * 0.05)); vec2 n = (w1.ga - 0.5) * mix(mix(0.030 + 0.05 * min(uWind, 1.2), 0.012, ice), 0.34, rill);
         ` : `
           vec2 q = vW.xz - (abs(vW.y - uBedA.w) < 0.35 ? uFlow.xy : vec2(0.0)); vec4 w1 = texture(uNoise3, vec3(q * vec2(0.10, 0.15) + t * vec2(0.010, 0.017), t * 0.030)); vec2 n = (w1.ga - 0.5) * (0.10 + 0.12 * uWind);
@@ -146,7 +146,7 @@ function water(patch) {
         // what stands along the road: a dark, uneven line above the horizon, wherever the mirror (mirror.js) does not know better
         { float az = atan(r.x, r.z) * 3.0, up = 0.05 + 0.10 * texture(uNoise3, vec3(az * 0.40, 0.2, 0.9)).g + 0.07 * texture(uNoise3, vec3(az * 1.9, 0.6, 0.1)).r; vec3 line = mix(uGndL * vec3(0.20, 0.24, 0.22) + uSkyL * 0.05, hazeAt(r), 0.22); float ln = smoothstep(up + 0.035, up - 0.02, r.y) * 0.85;
           #if LEVEL > 0
-            vec4 wm = mirrorAt(vW, n * 1.2, ice * 1.8); ln *= 1.0 - uMirA.y * smoothstep(1.6, 0.25, abs(vW.y - uMirA.x)); mirror = mix(mirror, line, ln); mirror = mirror * (1.0 - wm.a) + wm.rgb;
+            vec4 wm = rill > 0.5 ? vec4(0.0) : mirrorAt(vW, n * 1.2, ice * 1.8); ln *= 1.0 - (1.0 - rill) * uMirA.y * smoothstep(1.6, 0.25, abs(vW.y - uMirA.x)); mirror = mix(mirror, line, ln); mirror = mirror * (1.0 - wm.a) + wm.rgb;
           #else
             mirror = mix(mirror, line, ln);
           #endif
@@ -165,7 +165,7 @@ function water(patch) {
         ${patch ? `
           vec3 base = toLin(vC.rgb); float crack = smoothstep(0.035, 0.0, abs(texture(uNoise3, vec3(vW.xz * 0.16, 0.7)).r - 0.5)) + 0.5 * smoothstep(0.03, 0.0, abs(texture(uNoise3, vec3(vW.zx * 0.4, 0.2)).g - 0.5));
           base = mix(base, vec3(0.16, 0.20, 0.22), rill); float f2 = mix(clamp(0.14 + 0.98 * pow(1.0 - nv, 2.9), 0.0, 0.90), 0.06 + 0.60 * fr, ice); vec3 body = mix(base * lit * 0.16, base * lit * (0.85 + 0.25 * crack), ice);
-          vec3 col = body * (1.0 - f2) + mirror * f2 + spec * mix(1.0, 0.35, ice); float al = a * mix(0.55 + 0.45 * f2, 0.90, ice); col = mix(col, body, rim * 0.55) * al;
+          vec3 col = body * (1.0 - f2) + mirror * f2 + spec * mix(1.0, 0.35, ice); float al = a * mix(mix(0.55, 0.28, rill) + 0.45 * f2, 0.90, ice); col = mix(col, body, rim * 0.55 * (1.0 - rill)); if (rill > 0.5) { col = mirror * min(f2 * 0.80, 0.62) / max(al / max(a, 0.01), 0.1) + spec * 1.5 + base * lit * 0.10; } col *= al; al += damp * 0.42 * (1.0 - al);      // a rill: clear and thin, wet ground beside it
         ` : `
           float known = step(0.5, vC.g), s = mix(clamp(vC.r, 0.0, 1.0), clamp(1.0 - (vC.g - 2.0) * 0.9, 0.35, 1.0), known), real = max(mix(vC.g - 2.0, bed, ro), 0.0), dep = mix((1.0 - s) * 4.2 * (0.9 + 0.35 * w1.r), real * (1.0 + 1.8 * smoothstep(0.24, 0.6, real)), max(known, ro));      // metres of water
           float path = dep / max(-v.y, 0.22), murk = 1.0 - exp(-path * 0.55);

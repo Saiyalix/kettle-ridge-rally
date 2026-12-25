@@ -68,7 +68,7 @@ void slants(vec3 n, out vec3 go, out vec3 sun) {
 float dig(float layer, vec2 uv, vec2 go, vec2 sun, vec2 dx, vec2 dy, float fade) {
   float lod = max(0.5 * log2(max(dot(dx, dx), dot(dy, dy)) * ${(SIZE * SIZE).toFixed(1)}) - 0.7, 0.0), far = length(go) * ${SIZE}.0 * exp2(-lod), di = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
   #if LEVEL < 2
-    di = 0.25 + 0.5 * di;      // nothing smooths the grain out here, so less of it
+    di = 0.38 + 0.24 * di;      // nothing smooths the grain out here, so less of it
   #endif
   float n = ceil(clamp(far * 0.7, 3.0, mix(uPom.x, uPom.y, clamp(far * 0.035, 0.0, 1.0)) * (0.5 + 0.5 * fade))), st = 1.0 / n, h = 1.0 - st * (0.35 + 0.65 * di), ph = 1.0, pt = 1.0 - st, t = 0.0;
   for (int i = 0; i < 40; i++) { t = hgt(layer, uv + go * (ZERO - h), lod); if (t >= h || h <= 0.0) break; ph = h; pt = t; h -= st; }
@@ -78,7 +78,7 @@ float dig(float layer, vec2 uv, vec2 go, vec2 sun, vec2 dx, vec2 dy, float fade)
   #endif
   hit = clamp(hit, 0.0, 1.0);
   if (uPom.w > 0.5 && dot(sun, sun) > 1e-8) {
-    vec2 q = uv + go * (ZERO - hit); float o = 0.0; for (float i = 0.0; i < uPom.w; i += 1.0) { float f = (i + 0.35 + 0.65 * di) / uPom.w, up = f * f * (1.0 - hit) * 0.9 + 0.03; o = max(o, (hgt(layer, q + sun * up, lod) - hit - up) * (1.0 - 0.6 * f)); } sSelf = 1.0 - fade * smoothstep(0.01, 0.13, o);
+    vec2 q = uv + go * (ZERO - hit); float o = 0.0; for (float i = 0.0; i < uPom.w; i += 1.0) { float f = (i + 0.35 + 0.65 * di) / uPom.w, up = f * f * (1.0 - hit) * 0.9 + 0.03; o = max(o, (hgt(layer, q + sun * up, lod) - hit - up) * (1.0 - 0.6 * f)); } sSelf = 1.0 - 0.88 * fade * smoothstep(0.01, 0.13, o);
   }
   return hit;
 }`;
@@ -261,7 +261,7 @@ ${RELIEF_GLSL}
 const mat2 TURN = mat2(-3.0, -4.0, 4.0, -3.0); vec3 bN, goW, sunW; float deepK = 0.0;      // bN: the normal with the big shape in it. goW, sunW: see slants(). deepK: how much real depth here
 // The big shape of the ground, the same one the wheels feel (world/relief.js): ruts, washboard, bumps. r: its four numbers, road = (along, across), ax / al = which way across and along run in the world. Returns the height.
 float shape(vec4 r, vec2 p, vec2 road, vec2 ax, vec2 al, float gd) {
-  bN = gN; deepK = uDetOn * (1.0 - smoothstep(uPom.z * 0.55, uPom.z, gd)); slants(gN, goW, sunW); float k = 1.0 - smoothstep(32.0, 70.0, gd); if (k <= 0.0) return 0.0;
+  bN = gN; deepK = uDetOn * (1.0 - smoothstep(uPom.z * 0.55, uPom.z, gd)); slants(gN, goW, sunW); float k = 1.0 - smoothstep(LEVEL > 1 ? 32.0 : 16.0, LEVEL > 1 ? 70.0 : 36.0, gd); if (k <= 0.0) return 0.0;
   float e = 0.03 + gd * 0.004, h = reliefAt(r, p, road); vec2 g = (ax * (reliefAt(r, p + ax * e, road + vec2(0.0, e)) - h) + al * (reliefAt(r, p + al * e, road + vec2(e, 0.0)) - h)) * (2.2 * k / e); bN = normalize(gN - vec3(g.x, 0.0, g.y)); return h * k;
 }
 // one layer, read twice (the second time turned and larger) so no pattern shows. n, k: how often it fits into 1024 m, where the drawing space jumps. g = slope in the world.
@@ -401,7 +401,7 @@ export function makeMaterials() {
             float cell = floor(s / 17.0), r1 = hsh(vec2(mod(cell, 512.0), 3.0)), r2 = hsh(vec2(mod(cell, 512.0), 11.0)); vec2 pc = vec2((r2 - 0.5) * hw * 1.1, (cell + 0.3 + 0.4 * r1) * 17.0), pw = vec2(0.5 + 0.9 * r2, 1.0 + 3.4 * fract(r1 * 7.0)), pd = abs(q - pc) - pw;
             float pe = max(pd.x, pd.y), px = max(fwidth(pe), 0.004), patch_ = r1 < 0.30 ? 1.0 - smoothstep(-px, px, pe) : 0.0, seam = r1 < 0.30 ? (1.0 - smoothstep(0.02, 0.03 + px, abs(pe))) * min(1.0, 0.03 / px) : 0.0;
             // cracks: the seams between broken plates, only where the road is tired; and now and then one right across
-            float crack = 0.0, tired = smoothstep(0.74, 0.84, vnoise(q * vec2(0.28, 0.14) + 71.0, 4096.0)) * (1.0 - patch_);
+            float crack = 0.0, tired = smoothstep(0.66, 0.78, vnoise(q * vec2(0.28, 0.14) + 71.0, 4096.0)) * (1.0 - patch_);
             if (gd < 45.0) {
               float w = 0.006, fade = 1.0 - smoothstep(14.0, 42.0, gd), pw2 = max(length(qx), length(qy) * 0.5);
               if (tired > 0.01) { vec2 g2 = q * vec2(1.15, 0.85) + (vec2(vnoise(q * 3.1, 4096.0), vnoise(q * 3.1 + 50.0, 4096.0)) - 0.5) * 0.34, ic = floor(g2); float d1 = 9.0, d2 = 9.0; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { vec2 o = ic + vec2(i, j), h2 = vec2(hsh(mod(o, 4096.0)), hsh(mod(o, 4096.0) + 37.0)), v = o + 0.15 + 0.7 * h2 - g2; float dd = dot(v, v); if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd; } float e = (sqrt(d2) - sqrt(d1)) * 0.5; crack = (1.0 - smoothstep(w * 0.4, w + pw2, e)) * min(0.85, w * 2.6 / pw2) * tired * step(0.3, nF + tired * 0.25); }
@@ -426,7 +426,7 @@ export function makeMaterials() {
             sl = t.xy * amp * (1.0 - press); ao = 1.0 - (grd > 0.5 ? 0.50 : 0.42) * smoothstep(0.38, 0.05, t.z) * amp * (1.0 - press); rgh = 0.94;
             col *= 1.0 + (nS - 0.5) * 0.18 * blur; float wet = uWet * (1.0 - sa); if (wet > 0.01) { float pud = smoothstep(0.52, 0.66, nB * 0.5 + rut * 0.34 + (0.5 - h) * 0.35) * wet; vWetRoad = max(wet * 0.3, pud); col *= 1.0 - 0.36 * wet - 0.12 * pud; rgh = mix(mix(rgh, 0.55, wet), 0.05, pud); sl *= 1.0 - pud; hit = mix(hit, 0.6, pud); sSelf = mix(sSelf, 1.0, pud); }
           }
-          ao *= 1.0 - 0.5 * smoothstep(0.5, 0.0, hit);
+          ao *= 1.0 - 0.40 * smoothstep(0.5, 0.0, hit);
           vec3 landN = N; N = bumpBy(bN, rdx, rdy, dot(sl, qx) + clamp(dFdx(eh) / length(rdx), -0.9, 0.9) * length(rdx), dot(sl, qy) + clamp(dFdy(eh) / length(rdy), -0.9, 0.9) * length(rdy));      // eh: edges of patches, the thickness of the paint
           float e2 = clamp(on + (h - 0.5) * 0.9 * loose * (1.0 - abs(on * 2.0 - 1.0)), 0.0, 1.0); N = normalize(mix(landN, N, e2)); diffuseColor.rgb = mix(diffuseColor.rgb, col, e2); sRough = mix(sRough, rgh, e2); sSoft = mix(sSoft, sft, e2); sAO = mix(sAO, ao, e2); vWetRoad *= e2;
         } }`,

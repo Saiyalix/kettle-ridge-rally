@@ -50,7 +50,7 @@ export class Road {
   build(leg, i0, i1) {
     const route = this.route, S = route.strip(leg, i0, i1), R = S.rows, C = S.cols, nv = R * C, ox = leg.x[i0], oy = leg.y[i0], oz = leg.z[i0];
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 4), road = new Float32Array(nv * 4), kind = new Float32Array(nv * 4), top = new Float32Array(nv * 4), mat = new Uint8Array(nv * 4), ver = new Float32Array(nv * 3), way = new Float32Array(nv * 3);
-    const w = new Float32Array(NR), pd = [0, 0, 0, 0, 0, 0], g = [0, 0, 0, 0, 0, 0], v = [0, 0, 0], own = [0, 0, 0], mouth = leg.mouth || 0;
+    const w = new Float32Array(NR), pd = [0, 0, 0, 0, 0, 0], g = [0, 0, 0, 0, 0, 0], v = [0, 0, 0], own = [0, 0, 0], mouth = leg.mouth || 0, fords = leg.things.filter(t => t.kind === 'ford' && t.data?.level !== undefined);
     for (let r = 0; r < R; r++) {
       const i = i0 + r, s = i * leg.step, hw = leg.w[i], surf = leg.surfaceAt ? leg.surfaceAt(s) : leg.spec.road;
       const o = r * C, cx = S.pos[(o + 3) * 3], cz = S.pos[(o + 3) * 3 + 2];
@@ -62,6 +62,8 @@ export class Road {
         pos[p * 3] = x - ox; pos[p * 3 + 1] = y - oy; pos[p * 3 + 2] = z - oz;
         groundColor(w, 0, x, y, z, 1, 0, g); vergeColor(w, 0, v);
         for (const P of leg.pads || []) { const dx = x - P.x, dz = z - P.z, al = Math.abs(dx * P.sin + dz * P.cos), ac = Math.abs(dz * P.sin - dx * P.cos); if (al < P.hl + 3 && ac < P.hw + 5) { groundColor(w, 0, x, y, z, 1, 3, pd); const f = smoothstep(P.hl + 3, P.hl - 1, al) * smoothstep(P.hw + 5, P.hw + 2.5, ac); for (let j = 0; j < 6; j++) g[j] = lerp(g[j], pd[j], f); } }
+        // beside and under a ford no grass: pebbles, then sand, then grass, with a ragged rim
+        for (const t of fords) if (Math.abs(s - t.s) < t.data.len + 14) { const e = y - t.data.level, n = (hash2(Math.round(x * 0.7), Math.round(z * 0.7), 9) - 0.5) * 0.36; for (const [k, f] of [[1, smoothstep(0.62, 0.22, e + n)], [2, smoothstep(0.02, -0.14, e + n * 0.3)]]) if (f > 0) { groundColor(w, 0, x, y, z, 1, k, pd); for (let j = 0; j < 6; j++) g[j] = lerp(g[j], pd[j], f); for (let j = 0; j < 3; j++) v[j] = lerp(v[j], pd[j] * 0.9, f); } }
         for (let j = 0; j < 3; j++) { col[p * 4 + j] = g[j]; ver[p * 3 + j] = v[j]; top[p * 4 + j] = own[j]; mat[p * 4 + j] = g[3 + j] * 255; } top[p * 4 + 3] = surf === 'sand' ? 1 : 0;
         road[p * 4] = S.d[p]; road[p * 4 + 1] = s; road[p * 4 + 2] = hw; road[p * 4 + 3] = (leg.prev || leg.from ? smoothstep(mouth, mouth + 14, s) : 1);
         kind[p * 4 + KIND[surf]] = 1; way[p * 3] = leg.cos[i]; way[p * 3 + 1] = leg.sin[i]; way[p * 3 + 2] = (leg.startDist || 0) % 1024;

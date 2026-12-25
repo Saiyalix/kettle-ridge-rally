@@ -223,7 +223,9 @@ export class View {
     for (let i = 0; i < 4; i++) { const l = L[i], P = U.uLampP.value[i], C = U.uLampC.value[i]; if (!l) { P.set(0, 0, 0, 0); continue; } P.set(l.x - this.ox, l.y, l.z - this.oz, l.r); C.set(l.c[0], l.c[1], l.c[2]).multiplyScalar(l.k * N * smoothstep(130, 90, l.d)); }
   }
   bike_(b, dt, o) {
-    const G = this.bikeGroup; G.position.set(b.x, b.y, b.z); G.rotation.set(-(b.pitch || 0), b.heading, (b.lean || 0), 'YXZ'); this.bike.update(b, dt); const rough = (b.surface && b.surface !== 'tarmac' && (b.speed || 0) > 9 ? 0.35 : 0); this.poseR = this.poseR || {}; Object.assign(this.poseR, b); this.poseR.rough = b.rough ?? rough; const body = this.bike.body, q = this.rider.group; if (body) { q.position.y = body.position.y; q.rotation.x = body.rotation.x; this.poseR.sink = -body.position.y; } this.rider.update(this.poseR, dt); void o;   // the rider moves with the springs
+    const G = this.bikeGroup; G.position.set(b.x, b.y, b.z); G.rotation.set(-(b.pitch || 0), b.heading, (b.lean || 0), 'YXZ'); this.bike.update(b, dt); const rough = (b.surface && b.surface !== 'tarmac' && (b.speed || 0) > 9 ? 0.35 : 0); this.poseR = this.poseR || {}; Object.assign(this.poseR, b); this.poseR.rough = b.rough ?? rough; const body = this.bike.body, q = this.rider.group; if (body) { q.position.y = body.position.y; q.rotation.x = body.rotation.x; this.poseR.sink = -body.position.y; }
+    { const X = b.x + Math.cos(b.heading) * 0.35, Z = b.z - Math.sin(b.heading) * 0.35, R = this.route; this.poseR.side = Math.abs(b.speed || 0) < 2 && R ? clamp((R.height(X, Z) + (R.relief?.(X, Z) || 0) - b.y) / 0.35, -0.6, 0.6) : 0; }      // how much higher the ground is on the left, where the foot goes down
+    this.rider.update(this.poseR, dt); void o;   // the rider moves with the springs
   }
   dust(b, dt, o) {
     this.lastHead = b.heading;

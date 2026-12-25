@@ -77,12 +77,15 @@ export class Ground {
     const side = (a, b) => (route.groundReady && route.groundReady(cx + a, cz + b) ? route.groundChunk(cx + a, cz + b, 4).heights : null), HW = side(-1, 0), HE = side(1, 0), HN = side(0, -1), HS = side(0, 1), rim = this.rim; if (rim.size > 60000) rim.clear();
     const hAt = (ix, iz) => (ix < 0 ? (HW ? HW[iz * N + 16 + ix] : NaN) : ix > 16 ? (HE ? HE[iz * N + ix - 16] : NaN) : iz < 0 ? (HN ? HN[(16 + iz) * N + ix] : NaN) : iz > 16 ? (HS ? HS[(iz - 16) * N + ix] : NaN) : H[iz * N + ix]);
     let sea = false;
+    // Where a stream crosses the road the land under and beside it is bed and bank too, not grass.
+    const cross = (route.waters || []).filter(w => { const m = w.type === 'stream' && w.pts[w.mid]; return m && Math.abs(m.x - c.x0 - 32) < 32 + w.half + 16 && Math.abs(m.z - c.z0 - 32) < 32 + w.half + 16; });
+    const bank = (x, y, z, k) => { if (!k) for (const w of cross) { const m = w.pts[w.mid], e = y - w.level; if (e < 0.4 && Math.hypot(x - m.x, z - m.z) < w.half + 16) return e < 0.05 ? 2 : 1; } return k; };
     for (let iz = 0; iz <= n; iz++) for (let ix = 0; ix <= n; ix++) {
       const q = iz * (n + 1) + ix, gx = ix * st, gz = iz * st, s = gz * N + gx, y = H[s], x = c.x0 + gx * 4, z = c.z0 + gz * 4;
       const slope = (a, b) => (a !== a ? (b !== b ? 0 : b - y) : b !== b ? y - a : (b - a) / 2) / (st * 4), sx = slope(hAt(gx - st, gz), hAt(gx + st, gz)), sz = slope(hAt(gx, gz - st), hAt(gx, gz + st)), ny = 1 / Math.sqrt(1 + sx * sx + sz * sz);
       let nx = -sx * ny, n1 = ny, nz = -sz * ny; if (!ix || !iz || ix === n || iz === n) { const k = (x / 4) * 1048576 + z / 4, o = rim.get(k); if (o) { nx = o[0]; n1 = o[1]; nz = o[2]; } else rim.set(k, [nx, n1, nz]); } nor[q * 3] = nx; nor[q * 3 + 1] = n1; nor[q * 3 + 2] = nz;
       pos[q * 3] = ox + gx * 4; pos[q * 3 + 1] = y; pos[q * 3 + 2] = oz + gz * 4; if (y < 0) sea = true;
-      groundColor(W, s * NR, x, y, z, ny, K ? K[s] : 0, out);
+      groundColor(W, s * NR, x, y, z, ny, bank(x, y, z, K ? K[s] : 0), out);
       col[q * 4] = out[0]; col[q * 4 + 1] = out[1]; col[q * 4 + 2] = out[2]; mat[q * 4] = out[3] * 255; mat[q * 4 + 1] = out[4] * 255; mat[q * 4 + 2] = out[5] * 255;
     }
     const idx = [], w = n + 1;

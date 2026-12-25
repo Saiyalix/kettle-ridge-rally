@@ -322,8 +322,8 @@ export class Screens {
     this.padWas = now; if (!was) return;
     const o = this.app.orbit; if (o && !(this.held && this.held.size)) { const ax = i => (Math.abs(p.axes[i] || 0) > 0.18 ? p.axes[i] : 0), tr = i => (p.buttons[i] ? p.buttons[i].value : 0), look = this.name === 'look'; o.turn.x = -ax(2) - (look ? ax(0) : 0); o.turn.y = -ax(3); o.turn.z = tr(6) - tr(7); if (o.turn.x || o.turn.y || o.turn.z) usedInput('pad'); }
     if (Object.values(now).some(Boolean)) usedInput('pad');
-    if (this.name === 'bike') { if (now.left && !was.left) return this.other(-1); if (now.right && !was.right) return this.other(1); now.left = now.right = false; }
-    for (const d of ['left', 'right', 'up', 'down']) if (now[d] && (!was[d] || t > this.padAt)) { this.padAt = t + (was[d] ? 130 : 380); this.move(d, was[d]); return; }
+    if (this.name === 'bike') { if (now.left && !was.left) return this.other(-1); if (now.right && !was.right) return this.other(1); }
+    for (const d of this.name === 'bike' ? ['up', 'down'] : ['left', 'right', 'up', 'down']) if (now[d] && (!was[d] || t > this.padAt)) { this.padAt = t + (was[d] ? 130 : 380); this.move(d, was[d]); return; }
     if (t - this.shownAt < 280) return;
     if (now.ok && !was.ok) this.press(); else if (now.out && !was.out) this.out(); else if (now.start && !was.start && this.name === 'pause') this.app.resume();
   }
