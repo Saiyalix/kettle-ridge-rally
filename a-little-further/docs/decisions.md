@@ -46,3 +46,12 @@
 - **2026-12-25, rides in the tests are timed in game seconds**, not on the clock, because this machine draws without a graphics chip. The speeds and
   distances asked for are the same. The stop button is tapped with the world standing still, so that test no longer proves it is easy to hit at speed.
 - The green of HONDA is a little deeper than the paint in the owner's photo, with a thin light edge, so it stays "really clearly visible".
+
+## 2026-12-25: round 3: deep surfaces, living springs, a second bike, real water
+- Owner, after riding: "It stays smooth. Improve the graphics and physics even more", with parallax occlusion mapping, bike and suspension answering the terrain
+  (driving stays arcade), a second bike (their 2024 Honda CRF300L, three photos), the Transalp recreated again from its photo, ripples and reflections in fords.
+- **Two bikes, chosen when packing, both free from the start**, because the owner asked for the bike, not for something to earn. Different, not better.
+- **No photo or number plate in the repository**, because it is public. The game's plates say XL 650-V and CRF 300L.
+- **What you see is what the wheels feel:** ruts and washboard are one function (`src/world/relief.js`) used by springs and shaders. The camera ignores it, for comfort.
+- **Budgets raised** (high 320 / 1.5 million, mid 190 / 560k; low unchanged) for real depth, a second look at the world in the water, and stones; mid may take at most a
+  quarter more drawing time, because the owner's phone runs smoothly now and must keep doing so.

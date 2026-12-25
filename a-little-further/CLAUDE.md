@@ -24,7 +24,8 @@ Why things are as they are: `docs/decisions.md`. What's next: `docs/roadmap.md`.
 4. Trouble is fair: seen in time to avoid at the speed the road invites, always with a way past.
 5. The two roads of a fork are a real choice, and the signpost tells the truth about both.
 6. Fuel is honest: riding normally, a petrol station or enough cans are always within reach of a full tank on at least one of the two roads.
-7. The bike is the owner's Transalp, exactly: sand paint, green stripes, HONDA, wing, XL 650V. Luggage and parts found on the trip may be added.
+7. Two bikes, both the owner's reference, exactly: the Transalp (sand paint, green stripes, HONDA, wing, XL 650V) and since 2026-12-25 the 2024 CRF300L
+   with its aftermarket parts. You choose when packing. Different, not better: both get equally far. Luggage and parts found on the trip fit on both.
 8. Each trip is different, and the same seed gives the same trip.
 
 ## Riding rules
@@ -39,14 +40,16 @@ Changed 2026-12-24 at the owner's request ("super arcadey ... not very realistic
 4. The trip starts slow: on the first road every bend can be ridden flat out. The bike gets faster with every fork (`paceAt` in
    `src/game/balance.js`), and later on bends ask for shutting the gas, braking or a slide. The game shows that it happens.
 5. Falls come only from hitting something solid hard. Rider down about 2 s, then ready to go, facing the road.
-6. Lean, pitch and the rider's moves are drawn from the real motion and never change it.
+6. Lean, pitch and the rider's moves are drawn from the real motion and never change it. Springs, bike and rider visibly answer every bump
+   (owner, 2026-12-25), but bumps never throw you off, turn the bars or shake the camera.
 7. The camera rides straight behind, sees over the rider, and swings, looks and leans into bends, the same to both sides.
 
 ## Technical rules
 
 - Plain ES modules, no build step, three.js from `lib/`. Only `src/render/` imports three. Physics 120 Hz.
-- Three graphics levels: high (computers) at most 260 draw calls and 1.2 million triangles, mid (phones) 170 and 500k, low 110 and 220k.
-  No hitch over 30 ms from making new road or ground (spread the work over frames). Graphics contract: `docs/graphics-plan.md`.
+- Three graphics levels: high (computers) at most 320 draw calls and 1.5 million triangles, mid (phones) 190 and 560k, low 110 and 220k.
+  No hitch over 30 ms from making new road or ground (spread the work over frames). Graphics contract: `docs/graphics-plan.md`, then `docs/round3-plan.md`.
+- **This repository is public:** never put the owner's photos, parts of them or number plates from them in it.
 - The play page is a sandboxed claude.ai page: no `alert/confirm/prompt`, no downloads, no remote images, storage may be missing.
 - Test hooks: `window.GAME` is the app; `GAME.autopilot = true` lets the robot ride; `GAME.timeScale = 8` runs faster.
 
