@@ -26,7 +26,11 @@ Only `src/render/` may import three; everything in `core`, `world`, `physics`, `
 | | tracks | `models.js plants.js stones.js buildings.js scenery.js` |
 | | gameplay | `actors.js actor-models.js craft.js` (shapes, detail levels) `people.js figure.js animals.js vehicles.js props.js furniture.js places.js sign.js` |
 | | sound | `effects.js soft.js` (dust), `sky.js clouds.js weather.js life.js water.js` |
+| | sound | round 3: `ripples.js` (waves), `mirror.js` + `reflect.js` (reflections), `curtain.js` (splashes), `audio/springs.js` |
+| | physics | round 3: `bike-transalp.js bike-crf.js decals-crf.js` (the two bikes; how a kind plugs in: top of `bike-model.js`) |
 | `core/math.js` | shared | clamp, lerp, damp, Rng, noise |
+| `core/bikes.js` | shared | the two bikes: name, plate, voice and `ride` numbers |
+| `world/relief.js dips.js fords.js` | tracks | small bumps (same formula in the shaders), dips and banked bends, stream crossings |
 | `tests/` | qa | the test kit |
 
 Each department keeps its own table keyed by region id (`world/regions.js`: name, relief, roads, scenery mix;
@@ -83,9 +87,10 @@ A `meet` thing has `data.id` (encounter id) and stands on a small lay-by.
 ## Bike (`physics/bike.js`)
 
 ```js
-const bike = new Bike(); bike.reset({x, z, heading}, route)
+const bike = new Bike({ kind:'transalp'|'crf' }); bike.setKind(id); bike.reset({x, z, heading}, route)
 bike.step(dt, input, route, mods)    // input {steer -1..1, gas 0..1, brake 0..1, jump?}
 fields: x y z heading speed vx vy vz slide steer lean pitch grounded airTime wheelF wheelR forkF forkR surface rpm gear gas brake
+        roughF roughR (m, small bump under each wheel) shake stand (0..1) chatter nod (m, rad: the quick part of y and pitch; camera and lamp leave it out)
         down (0 = riding, else seconds until back up) events[]
 events: {type:'land', v} {type:'bump', v} {type:'knock', v, solid} {type:'crash', v, solid} {type:'splash', v} {type:'up'}
 mods: { top, accel, brake, grip:{tarmac:1.1,...}, bump, limp, noFuel, wind }     // 1 = normal; missing = 1
@@ -95,7 +100,9 @@ new Robot().read(bike, route, dt) -> input   // rides sensibly; tests and the ti
 ## Trip (`game/trip.js`)
 
 ```js
-const trip = new Trip({ seed, pack, meta }) ; Trip.load(json) ; trip.save() -> json
+const trip = new Trip({ seed, pack, meta, bike })   // bike = id from core/bikes.js; missing = the one you rode last
+// texts may use {bike} or {words for the Transalp|words for the CRF}
+Trip.load(json) ; trip.save() -> json
 trip.fuel trip.tank trip.health trip.coins trip.friends trip.parts[] trip.jobs[] trip.time (hour 0..24) trip.day trip.dist
 trip.weather trip.stats trip.photos[] trip.over (null | 'fuel' | 'bike' | 'home')
 trip.firstSpec() ; trip.makeFork(leg) -> [spec, spec] ; trip.mods -> for the bike ; trip.gear -> ids of parts seen on the bike
@@ -111,6 +118,7 @@ toast: { icon, text, tone:'good'|'bad'|'info' }
 
 ```js
 const view = new View(canvas, { quality:'high'|'mid'|'low' }) ; view.resize() ; view.setQuality(q) ; view.setScale(k)   // k = resolution, 1 = full
+view.setBike(id) ; view.setDepth(k) ; view.setWater(k)   // 0..1: how deep surfaces are worked out (first thing turned down); mirror and waves
 // while starting: view.loading, view.info().progress (0..1). camera 'pack' = the standing bike on the packing screen. Graphics contract: docs/graphics-plan.md
 view.setRoute(route) ; view.addLeg(leg) ; view.removeLeg(leg)       // from route events
 view.setGear(ids) ; view.setRider({ jacket })

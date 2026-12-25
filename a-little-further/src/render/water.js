@@ -62,8 +62,8 @@ export function before(R, scene, camera, b, dt) {
   camera.updateMatrixWorld(); _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const ex = camera.position.x + V.ox, ez = camera.position.z + V.oz, sees = o => { o.updateWorldMatrix(true, false); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return _f.intersectsSphere(_s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld)); };
   seen.level = null; seen.d = nearest(route, ex, ez, 60, seen, w => { const m = V.ground.waters?.get(w); return m && sees(m); }); if (seen.d > 60) seen.level = null;
   if (V.ground.tiles) for (const t of V.ground.tiles.values()) if (t.sea) { const g = t.sea.geometry; if (!sees(t.sea)) continue; if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, q = Math.hypot(Math.max(B.min.x + t.sea.position.x - ex, 0, ex - t.sea.position.x - B.max.x), Math.max(B.min.z + t.sea.position.z - ez, 0, ez - t.sea.position.z - B.max.z)); if (q < 60 && q < seen.d) { seen.d = q; seen.level = 0; } }
-  const open = seen.level; if (seen.level === null || seen.d > 30) pool(route, b, lv === 'high' ? 26 : 12);
-  U_MIRROR.uMirA.value.w = seen.level !== null && seen.level === open ? 1 : 0; mirror.render(R, scene, camera, seen.level, dt);
+  if (seen.level === null || seen.d > 30) pool(route, b, lv === 'high' ? 26 : 12);
+  mirror.render(R, scene, camera, seen.level, dt);
 }
 const _l = [], _a = {};
 const sea = (R, x, z) => { for (let i = 0; i < 8; i++) if (R.height(x + Math.sin(i * 0.785) * 11, z + Math.cos(i * 0.785) * 11) < 0) return true; return R.height(x, z) < 0; };

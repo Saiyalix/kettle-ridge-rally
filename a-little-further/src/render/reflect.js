@@ -1,10 +1,10 @@
-// Reading the mirror (mirror.js) in any shader, and the shine of a wet road and of wet stones: sky, trees and lamps, pulled long as on real wet ground. Owner: sound (water).
+// Reading the mirror (mirror.js) in any shader, and the shine of a wet road: sky, trees and lamps, pulled long as on real wet ground. Owner: sound (water).
 // No import from materials.js or soft.js, so materials.js may use it. The values are in U (light.js), so every material that calls share() has them.
 import * as THREE from 'three';
 import { U } from './light.js';
 
 export const empty = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); empty.needsUpdate = true;
-// uMirM: from the drawing space to the picture. uMirA: height of the water it was made for, how much it counts, blur, 1 = a stream or lake (0 = only a puddle)
+// uMirM: from the drawing space to the picture. uMirA: height of the water it was made for, how much it counts, blur, -
 export const U_MIRROR = { uMir: { value: empty }, uMirM: { value: new THREE.Matrix4() }, uMirA: { value: new THREE.Vector4(-1e4, 0, 0, 0) } };
 export const MIRROR = /* glsl */`
 uniform sampler2D uMir; uniform mat4 uMirM; uniform vec4 uMirA;
@@ -32,8 +32,3 @@ vec3 wetShine(vec3 c, vec3 w, vec3 ray, vec3 n, float wet) {
   for (int i = 0; i < 4; i++) { float R = uLampP[i].w; if (R < 1.5) break; vec3 l = uLampP[i].xyz - w; float a = length(l.xz), side = dot(vec2(-h.y, h.x), l.xz) / max(a, 0.3) - dot(vec2(-h.y, h.x), up.xz) * 0.5, el = l.y / max(a, 0.3) + v.y / max(length(v.xz), 0.05); if (dot(h, l.xz) < 0.0) continue; s += uLampC[i] * exp(-side * side * 260.0 - el * el * (el > 0.0 ? 5.0 : 9.0)) * smoothstep(R * 3.0, R * 0.8, a); }
   return c * (1.0 - f * 0.75) + m * f + s * wet * (0.10 + 0.5 * f);
 }`;
-
-// Stones and walls in and beside a stream or lake: dark and shiny up to a hand above the water. 0..1.
-export const WET_STONE = /* glsl */`
-uniform vec4 uMirA;
-float wetBy(vec3 w) { return uMirA.y * uMirA.w * smoothstep(0.24, 0.05, w.y - uMirA.x + 0.05 * sin(w.x * 7.0) * sin(w.z * 6.0)) * smoothstep(-1.5, -0.5, w.y - uMirA.x); }`;

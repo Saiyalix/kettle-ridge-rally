@@ -1,4 +1,5 @@
 // The few materials of the whole world, with shared air: everything far away melts into the colour of the sky behind it.
+import { WET_SHINE } from './reflect.js';
 import * as THREE from 'three';
 import { U, HAZE, NOISE, SUNLIGHT, ENV, FINISH, SOFT, setSrgb, share, level, teachThree } from './light.js';
 import { SUNSOFT } from './shadows.js';
@@ -66,7 +67,7 @@ void slants(vec3 n, out vec3 go, out vec3 sun) {
   vec3 v = normalize(vRay); float c = max(-dot(v, n), 0.03); go = v / c + n; go /= 1.0 + 0.10 * length(go); c = dot(uSunDir, n); sun = uSunDir / max(c, 0.05) - n; sun *= min(1.0, 2.6 / max(length(sun), 1e-3)) * step(0.02, c);
 }
 float dig(float layer, vec2 uv, vec2 go, vec2 sun, vec2 dx, vec2 dy, float fade) {
-  float lod = max(0.5 * log2(max(dot(dx, dx), dot(dy, dy)) * ${(SIZE * SIZE).toFixed(1)}) - 0.7, 0.0), far = length(go) * ${SIZE}.0 * exp2(-lod), di = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+  float lod = max(0.5 * log2(max(dot(dx, dx), dot(dy, dy)) * ${(SIZE * SIZE).toFixed(1)}) - 0.7, 0.0), far = length(go) * ${SIZE}.0 * exp2(-lod), di = fract(dot(floor(gl_FragCoord.xy), vec2(0.75487766, 0.56984029)));      // starts every pixel's march a little differently, spread evenly over the picture
   #if LEVEL < 2
     di = 0.38 + 0.24 * di;      // nothing smooths the grain out here, so less of it
   #endif
@@ -369,6 +370,7 @@ export function makeMaterials() {
     vEnd: 'vRoad = aRoad; vKind = aKind; vTop = aTop; vVerge = aVerge; vMat = aMat; vWay = aWay; vG = (modelMatrix * vec4(position, 1.0)).xz;',
     fPars: LAND + /* glsl */`
       varying vec4 vRoad; varying vec4 vKind; varying vec4 vTop; varying vec3 vVerge; varying vec3 vWay; float vWetRoad = 0.0;
+        ${WET_SHINE}
       float stripe(float x, float w) { float fw = max(fwidth(x), 1e-4); return clamp((w - abs(x)) / fw + 0.5, 0.0, 1.0) * min(1.0, 2.4 * w / fw); }
       vec4 rdet(float layer, float n, vec2 q, vec2 dx, vec2 dy) { return det(layer, q * n, dx * n, dy * n); }`,
     fColor: /* glsl */`
@@ -431,6 +433,7 @@ export function makeMaterials() {
           float e2 = clamp(on + (h - 0.5) * 0.9 * loose * (1.0 - abs(on * 2.0 - 1.0)), 0.0, 1.0); N = normalize(mix(landN, N, e2)); diffuseColor.rgb = mix(diffuseColor.rgb, col, e2); sRough = mix(sRough, rgh, e2); sSoft = mix(sSoft, sft, e2); sAO = mix(sAO, ao, e2); vWetRoad *= e2;
         } }`,
     fEnd: /* glsl */`
+      gl_FragColor.rgb = wetShine(gl_FragColor.rgb, vRay + cameraPosition, vRay, N, vWetRoad);
       { float ex = abs(vRoad.x) - vRoad.z, gn = uNight * (0.55 + 0.45 * (1.0 - vKind.x)); // moonlight along the edge of the road, so you see where it goes
         gl_FragColor.rgb += vec3(0.030, 0.043, 0.070) * gn * mix(0.30, 1.15, smoothstep(6.0, 40.0, length(vRay))) * smoothstep(-0.42, -0.04, ex) * smoothstep(0.42, 0.02, ex); }`,
     params: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 },

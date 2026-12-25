@@ -19,7 +19,8 @@ const wrong = (p, id, trip = true) => p.evaluate(async ([id, trip]) => {
   if (trip) { is('the trip', G.trip.bike, id); is('the tank', G.trip.tank, Math.round(100 * B.ride.tank)); is('the choice kept', G.meta.bike, id); } return out;
 }, [id, trip]);
 const mounted = (p, id) => until(p, id => GAME.view.bikeId === id, id, 15000);
-const warmed = p => until(p, () => { const V = GAME.view; return V.warm.step === 3 && !V.warm.jobs.length && !V.warm.rest.length && V.bikeReady('transalp') && V.bikeReady('crf') && V.ready; }, null, 90000);
+// Everything prepared? The bike you don't ride is only built behind the title and the packing, so on the road both = false.
+const warmed = (p, both = true) => until(p, both => { const V = GAME.view; return V.warm.step === 3 && !V.warm.jobs.length && !V.warm.rest.length && V.bikeReady(V.bikeId) && (!both || V.bikeReady('transalp') && V.bikeReady('crf')) && V.ready; }, both, 90000);
 
 // Runs before the game: a gamepad of our own, and a list of every word that is written into a picture.
 function pretend() {
@@ -55,7 +56,7 @@ export async function choose(c, X, { browser, base, shot }) {
 }
 
 export async function look3d(c, X, { browser, base, shot }) {
-  const see = [], saves = [], T = (l, n, ok) => { if (!ok) l.push(n); }, g = await openGame(browser, base, { width: 640, height: 360, settings: { quality: 'mid' }, init: meter }), p = g.page;
+  const see = [], saves = [], T = (l, n, ok) => { if (!ok) l.push(n); }, g = await openGame(browser, base, { width: 480, height: 270, settings: { quality: 'mid' }, init: meter }), p = g.page;
   await warmed(p); await p.evaluate(() => { GAME.nextSeed = 7; GAME.newTrip(); GAME.ride('crf'); GAME.startTrip('wallet'); }); await p.keyboard.down('KeyW'); await played(p, 3); await p.keyboard.up('KeyW');
   // the pause: walk round it
   const still = () => p.evaluate(() => [GAME.bike.x, GAME.bike.z, GAME.bike.heading, GAME.bike.speed, GAME.trip.dist, GAME.trip.time, GAME.trip.fuel].join()), eye = () => p.evaluate(() => { const c = GAME.view.camera.position, V = GAME.view, b = GAME.bike, dx = c.x + V.ox - b.x, dz = c.z + V.oz - b.z; return { yaw: Math.atan2(dx, dz), far: Math.hypot(dx, dz, c.y - b.y), rider: GAME.view.rider.group.visible }; }), apart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -71,12 +72,14 @@ export async function look3d(c, X, { browser, base, shot }) {
   c.none('A trip goes on with its own bike, one from before there were two with the Transalp', saves, 'closed and opened again; old save made from a new one by taking the bike out');
   // back and forth, at the place where people do that
   await p.evaluate(() => GAME.toTitle()); await warmed(p); await p.evaluate(() => GAME.newTrip()); await screenIs(p, 'bike', 5000); const swap = async n => { for (let i = 0; i < n; i++) { const id = i % 2 ? 'transalp' : 'crf'; await p.click(`.pick[data-v=${id}]`); await mounted(p, id); await wait(p, 250); } }, count = () => p.evaluate(async () => { await new Promise(r => setTimeout(r, 1500)); const i = GAME.view.renderer.info, m = __meter.memory(); return { geometries: i.memory.geometries, textures: m.textures, shaders: i.programs.length, 'shaders made': __meter.programs, MB: +(m.textureMB + m.bufferMB).toFixed(1) }; });
-  await swap(4); await until(p, () => !GAME.view.busy, null, 15000); const A = await count(); await swap(16); const B = await count(), grow = Object.keys(A).filter(k => B[k] > A[k] + (k === 'MB' ? 0.5 : 0)).map(k => `${k} ${A[k]} to ${B[k]}`); c.none('Changing bikes again and again leaves nothing behind', grow, `16 changes: ${Object.keys(B).map(k => `${k} ${B[k]}`).join(', ')}`); c.none('No errors in the console with the bike and its saves', e4.concat(g.errors.slice(e4.length)));
+  // Counted twice: a leak grows with every change, so in both halves. A piece of ground behind the bike that is seen for the first time comes once.
+  await swap(6); await until(p, () => !GAME.view.busy, null, 15000); const A = await count(); await swap(10); const B = await count(); await swap(10); const C = await count(), keys = Object.keys(A), grow = keys.filter(k => k === 'shaders made' ? C[k] > A[k] : B[k] > A[k] + (k === 'MB' ? 0.3 : 0) && C[k] > B[k] + (k === 'MB' ? 0.3 : 0)).map(k => `${k} ${A[k]}, ${B[k]}, ${C[k]}`);
+  c.none('Changing bikes again and again leaves nothing behind', grow, `20 changes, counted before, halfway and after: ${keys.map(k => `${k} ${[A, B, C].map(o => o[k]).join(' ')}`).join(', ')}`); c.none('No errors in the console with the bike and its saves', e4.concat(g.errors.slice(e4.length)));
 }
 
 // ---- water ---------------------------------------------------------------------------------------------------------------
 export async function ford(c, X, { browser, base, shot, nr }) {
-  const q = LEVELS[nr - 1], B = X.budget[q], W = X.water, bad = [], over = [], late = [], g = await openGame(browser, base, { width: 480, height: 270, settings: { quality: q }, init: meter }), p = g.page; await startTrip(p, { seed: 7 }); if (!await warmed(p)) bad.push('not everything was prepared within 90 s'); const S = id => SCENES.find(s => s.id === id);
+  const q = LEVELS[nr - 1], B = X.budget[q], W = X.water, bad = [], over = [], late = [], g = await openGame(browser, base, { width: 480, height: 270, settings: { quality: q }, init: meter }), p = g.page; await startTrip(p, { seed: 7 }); if (!await warmed(p, false)) bad.push('not everything was prepared within 90 s'); const S = id => SCENES.find(s => s.id === id);
   await p.evaluate(studio); await p.evaluate(async () => {
     const { ripples, mirror } = await import('/src/render/water.js'), V = GAME.view, R = V.renderer; let shown = 0; const mr = mirror.render; mirror.render = function (...a) { const n = R.info.render.calls; mr.apply(this, a); if (R.info.render.calls > n) shown++; };
     // the highest wave, read back from the graphics card
@@ -110,7 +113,7 @@ function ladder(c) {
 
 // ---- springs -------------------------------------------------------------------------------------------------------------
 export async function springs(c, X, { browser, base }) {
-  const S = X.springs, bad = [], say = [], calm = [], how = [], g = await openGame(browser, base, { width: 320, height: 180, settings: { quality: 'low' }, init: meter }), p = g.page; await startTrip(p, { seed: 7 }); await warmed(p); await p.evaluate(studio);
+  const S = X.springs, bad = [], say = [], calm = [], how = [], g = await openGame(browser, base, { width: 320, height: 180, settings: { quality: 'low' }, init: meter }), p = g.page; await startTrip(p, { seed: 7 }); await warmed(p, false); await p.evaluate(studio);
   for (const b of BIKES) {
     const r = await p.evaluate(async ([s, id]) => {
       await __studio.make({ ...s, bike: id }); const V = GAME.view, B = V.bike, rows = [], bone = n => B.bones?.[n], b = GAME.bike; let sk = null; B.group.traverse(o => { if (o.isSkinnedMesh) sk ??= o.skeleton; });

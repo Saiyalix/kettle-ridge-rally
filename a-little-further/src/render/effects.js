@@ -36,7 +36,7 @@ const VERT = /* glsl */`
     vec3 p;
     if (kind > 1.5 && kind < 3.5) {                                     // grains and drops: drawn out along the way they fly
       vec3 v = aV.xyz; float sp = length(v); vec3 a = sp > 0.3 ? v / sp : vec3(0.0, 1.0, 0.0), s = normalize(cross(a, to) + vec3(1e-4, 0.0, 0.0));
-      float len = kind > 2.5 ? min(sp * 0.042, 0.34) : min(sp * 0.012, 0.22); p = c + s * position.x * max(aP.w, d * (kind > 2.5 ? 0.0016 : 0.0011)) + a * position.y * (aP.w + len);
+      float len = kind > 2.5 ? min(sp * 0.032, 0.20) : min(sp * 0.012, 0.22); p = c + s * position.x * max(aP.w, d * (kind > 2.5 ? 0.0016 : 0.0011)) + a * position.y * (aP.w + len);
       vC.a *= smoothstep(0.5, 1.6, d);
     } else if (kind > 5.5) { p = c + vec3(position.x, 0.0, position.y) * aP.w; vC.a *= 1.0 - smoothstep(10.0, 26.0, d); }
     else if (kind > 3.5 && kind < 4.5) p = c + X * position.x * aP.w * 0.62 + vec3(0.0, 1.0, 0.0) * position.y * aP.w * 1.5;
@@ -174,8 +174,8 @@ export class Effects {
   wade(b, L, front, back, sp, s, c, bx, bz, few, often, wide = 1.2) {
     const f = clamp(sp / 13, 0, 1.3), go = smoothstep(0.8, 7, sp) * clamp(Math.max(front, back) / 0.2, 0.3, 1.2), hit = 1 + 0.7 * this.boost;
     if (go > 0.02) {
-      for (const [i, q, d] of [[0, 0.74, front], [1, -0.70, back]]) if (d > 0.015) { const k = clamp(d / 0.2, 0.35, 1.15) * smoothstep(0.8, 5, sp) * (i ? 0.72 : 1) * hit; for (const e of [-1, 1]) this.curtain.feed(i, e, b.x + s * q, L, b.z + c * q, bx, bz, -c * e, s * e, (0.8 + 3.0 * f) * k, (1.4 + 3.5 * f) * k, Math.min(1, 0.45 + 0.6 * k)); }
-      often('drop', few * (36 + 200 * f) * go * hit, () => { const e = R() < 0.5 ? 1 : -1, q = R() < 0.6 ? 0.76 : -0.70, z = R(), o = (0.7 + 3.1 * f) * (0.35 + 0.8 * z), up = (1.2 + 3.5 * f) * (0.35 + 0.85 * z); this.drop(b.x + s * q - c * e * 0.14, L + 0.05, b.z + c * q + s * e * 0.14, bx * 0.50 - c * e * o, up, bz * 0.50 + s * e * o, 0.006 + R() * R() * 0.012, L, 1.3); });
+      for (const [i, q, d] of [[0, 0.74, front], [1, -0.70, back]]) if (d > 0.015) { const k = clamp(d / 0.2, 0.35, 1.15) * smoothstep(0.8, 5, sp) * (i ? 0.72 : 1) * hit; for (const e of [-1, 1]) this.curtain.feed(i, e, b.x + s * q, L, b.z + c * q, bx, bz, -c * e, s * e, (0.8 + 3.2 * f) * k, Math.min((1.4 + 2.7 * f) * k, 4.6), Math.min(1, 0.45 + 0.6 * k)); }
+      often('drop', few * (36 + 200 * f) * go * hit, () => { const e = R() < 0.5 ? 1 : -1, q = R() < 0.6 ? 0.76 : -0.70, z = R(), o = (0.7 + 3.1 * f) * (0.35 + 0.8 * z), up = (1.2 + 2.7 * f) * (0.35 + 0.85 * z); this.drop(b.x + s * q - c * e * 0.14, L + 0.05, b.z + c * q + s * e * 0.14, bx * 0.50 - c * e * o, up, bz * 0.50 + s * e * o, 0.006 + R() * R() * 0.012, L, 1.3); });
       often('spray', few * (5 + 16 * f) * f * go * hit, () => { const e = R() < 0.5 ? 1 : -1, q = R() < 0.5 ? 0.5 : -0.8; this.cloud(b.x + s * q - c * e * 0.3, L + 0.16, b.z + c * q + s * e * 0.3, bx * 0.40 - c * e * (0.6 + 1.6 * f * R()), 0.6 + 1.0 * R(), bz * 0.40 + s * e * (0.6 + 1.6 * f * R()), MIST, 0.25, 1.1 + 1.0 * R(), 0.6 + 0.6 * R(), 0.20 * go, { drag: 1.6, floor: L, in: 9, wet: 1 }); });      // fine mist that stays behind
     }
     if (!ripples.on) often('ring', few * (4 + sp * 0.5), () => this.ring(b.x + s * R1() * 0.8 + R1() * wide, L + 0.03, b.z + c * R1() * 0.8 + R1() * wide, (0.9 + R() * 1.2) * Math.min(1, 0.3 + wide * 0.6)));

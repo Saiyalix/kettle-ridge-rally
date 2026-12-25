@@ -15,16 +15,16 @@ ${LIB}
 void main() {
   float d = length(vR), age = vS.z, h = vS.y; vec3 dir = vR / d, n = normalize(vN);
   // streaks along the way the water flies: long in h, narrow along the ribbon
-  float a1 = texture(uNoise3, vec3(vS.x * 1.15, h * 0.16 - age * 0.22, 0.2)).g, a2 = texture(uNoise3, vec3(vS.x * 3.6 + h * 0.25, h * 0.30 - age * 0.45, 0.6)).r;
+  float a1 = texture(uNoise3, vec3(vS.x * 0.62 + h * 0.10, h * 0.34 - age * 0.25, 0.2)).g, a2 = texture(uNoise3, vec3(vS.x * 2.1 + h * 0.35, h * 0.62 - age * 0.5, 0.6)).r;
   #if LEVEL > 0
-    float a3 = texture(uNoise3, vec3(vS.x * 0.9 + 4.0, h * 0.9 - age * 0.6, 0.85)).b;
+    float a3 = texture(uNoise3, vec3(vS.x * 3.4 + 4.0, h * 2.4 - age * 1.1, 0.85)).b;
   #else
     float a3 = 0.5;
   #endif
-  float body = (a1 * 0.38 + a2 * 0.44 + a3 * 0.18 - 0.5) * 2.4 + 0.5, tear = 0.20 + 0.46 * age + 0.26 * h * h, k = body - tear, sheet = smoothstep(0.0, 0.07, k), edge = sheet * (1.0 - smoothstep(0.05, 0.24, k));
+  float body = (a1 * 0.46 + a2 * 0.30 + a3 * 0.24 - 0.5) * 2.2 + 0.5, tear = 0.12 + 0.48 * age + 0.34 * h * h, k = body - tear, sheet = smoothstep(0.0, 0.07, k), edge = sheet * (1.0 - smoothstep(0.05, 0.24, k));
   float crest = smoothstep(0.55, 0.95, h + (a2 - 0.5) * 0.5) * sheet, thin = 1.0 - abs(dot(n, dir)); thin = thin * thin;
-  float a = sheet * (0.26 + 0.24 * thin) + edge * 0.50 + crest * 0.22; a *= vS.w * smoothstep(1.0, 0.7, age) * smoothstep(0.0, 0.05, h) * smoothstep(0.35, 1.1, d); if (a < 0.006) discard;
-  float back = pow(max(dot(dir, uSunDir), 0.0), 4.0), white = clamp(edge * 0.8 + crest, 0.0, 1.0); vec3 sun = mix(uSunL, vec3(dot(uSunL, vec3(0.2126, 0.7152, 0.0722))), 0.55);
+  float a = sheet * (0.20 + 0.22 * thin) + edge * 0.30 + crest * 0.16; a *= vS.w * smoothstep(1.0, 0.7, age) * smoothstep(0.0, 0.05, h) * smoothstep(0.35, 1.1, d); if (a < 0.006) discard;
+  float back = pow(max(dot(dir, uSunDir), 0.0), 4.0), white = clamp(edge * 0.65 + crest * 0.7 + 0.12, 0.0, 1.0); vec3 sun = mix(uSunL, vec3(dot(uSunL, vec3(0.2126, 0.7152, 0.0722))), 0.55);
   vec3 r = reflect(dir, dot(n, dir) > 0.0 ? -n : n); r.y = abs(r.y); vec3 col = mix(hazeAt(r) * 0.55 + uSkyL * vec3(0.30, 0.42, 0.46), uSkyL * vec3(1.05, 1.15, 1.22) + sun * vSh * 0.85, white);
   col += sun * vSh * back * (0.9 + 1.6 * edge + 0.8 * crest); float hz = hazeAmount(d); gl_FragColor = vec4(finish(mix(col, hazeAt(vR), hz)) * a, a);
 }`;
