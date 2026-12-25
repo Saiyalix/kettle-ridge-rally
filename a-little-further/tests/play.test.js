@@ -28,7 +28,7 @@ async function ride(p, fn, { speed = 10, timeout = 30000, arg = null, keep = tru
 async function leaveScene(p) { for (let i = 0; i < 12 && await p.evaluate(() => GAME.screens.name === 'scene'); i++) { await wait(p, 330); await p.keyboard.press('Escape'); await wait(p, 80); if (await p.evaluate(() => GAME.screens.name === 'scene')) { await wait(p, 300); await p.keyboard.press('Enter'); } } return p.evaluate(() => !GAME.screens.name && GAME.mode === 'ride'); }
 
 async function trip(c, X, { browser, base, shot }) {
-  const g = await openGame(browser, base, { width: 960, height: 540 }), p = g.page, steps = []; const step = (n, ok) => { if (!ok) steps.push(n); return ok; };
+  const g = await openGame(browser, base, { width: 480, height: 270 }), p = g.page, steps = []; const step = (n, ok) => { if (!ok) steps.push(n); return ok; };
   c.add('Starts quickly', g.bootMs < X.bootMs, `${(g.bootMs / 1000).toFixed(1)} s to the title here`); await shot(p, 'title');
   await wait(p, 400); step('title is shown', await name(p) === 'title'); await p.evaluate(() => { GAME.nextSeed = 7; }); await p.keyboard.press('Enter'); step('Enter opens packing', await screenIs(p, 'pack', 5000)); await wait(p, 500); await shot(p, 'pack');
   await p.keyboard.press('Enter'); step('Enter starts the trip', await until(p, () => GAME.mode === 'ride', null, 8000)); await wait(p, 300);

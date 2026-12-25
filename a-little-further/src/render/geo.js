@@ -190,7 +190,7 @@ export class Geo {
 // Baked shade: how much of the sky each corner sees past the rest of the model and the ground under it. The model is thrown into a coarse grid
 // of small boxes; from every corner seven looks go out through that grid. A few milliseconds even for a house.
 const LOOKS = (() => { const a = [[0, 0, 1, 1.3]]; for (let i = 0; i < 6; i++) { const u = i / 6 * Math.PI * 2, s = i % 2 ? 0.80 : 0.93; a.push([Math.cos(u) * s, Math.sin(u) * s, Math.sqrt(1 - s * s), i % 2 ? 0.75 : 0.45]); } const t = a.reduce((q, l) => q + l[3], 0); for (const l of a) l[3] /= t; return a; })();
-const NX = 26, GRID = new Float32Array(NX * NX * NX), HALF = new Float32Array(13 * 13 * 13);
+const NX = 26, GRID = new Float32Array(NX * NX * NX), HALF = new Float32Array(13 * 13 * 13), KNOWN = new Int32Array(4096), SEEN = new Float32Array(4096);
 export function bakeShade(p, n, s, stand = true) {
   const nv = p.length / 3; if (nv < 36) return; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
   for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
@@ -200,8 +200,11 @@ export function bakeShade(p, n, s, stand = true) {
     const m = Math.max(1, Math.min(24, Math.ceil(Math.sqrt(area * 2)))), w = area / (m * m);
     for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) { let u = (a + 0.5) / m, v = (b + 0.5) / m; if (u + v > 1) { u = 1 - u; v = 1 - v; } const X = (ax + ux * u + vx * v - ox) * k | 0, Y = (ay + uy * u + vy * v - oy) * k | 0, Z = (az + uz * u + vz * v - oz) * k | 0; GRID[(Z * NX + Y) * NX + X] += w; HALF[((Z >> 1) * 13 + (Y >> 1)) * 13 + (X >> 1)] += w * 0.25; }
   }
+  KNOWN.fill(-1);                                              // corners that several triangles share are worked out once
   for (let i = 0; i < nv; i++) {
-    const a = i * 3, nx = n[a], ny = n[a + 1], nz = n[a + 2], px = (p[a] - ox) * k + nx * 0.9, py = (p[a + 1] - oy) * k + ny * 0.9, pz = (p[a + 2] - oz) * k + nz * 0.9;
+    const a = i * 3, nx = n[a], ny = n[a + 1], nz = n[a + 2], key = (Math.imul(p[a] * 4096 | 0, 73856093) ^ Math.imul(p[a + 1] * 4096 | 0, 19349663) ^ Math.imul(p[a + 2] * 4096 | 0, 83492791) ^ Math.imul(nx * 512 + ny * 7919 + nz * 104729 | 0, 2654435)) >>> 9 & 4095, was = KNOWN[key];
+    if (was >= 0 && p[was] === p[a] && p[was + 1] === p[a + 1] && p[was + 2] === p[a + 2] && n[was] === nx && n[was + 1] === ny && n[was + 2] === nz) { s[i * 2 + 1] *= SEEN[key]; continue; }
+    const px = (p[a] - ox) * k + nx * 0.9, py = (p[a + 1] - oy) * k + ny * 0.9, pz = (p[a + 2] - oz) * k + nz * 0.9;
     let tx, ty, tz; if (Math.abs(ny) < 0.9) { const l = 1 / Math.hypot(nx, nz); tx = nz * l; ty = 0; tz = -nx * l; } else { tx = 1; ty = 0; tz = 0; const d = nx; tx -= nx * d; ty -= ny * d; tz -= nz * d; const l = 1 / Math.hypot(tx, ty, tz); tx *= l; ty *= l; tz *= l; }
     const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx; let see = 0;
     for (const L of LOOKS) {
@@ -213,7 +216,7 @@ export function bakeShade(p, n, s, stand = true) {
       see += t * L[3];
     }
     if (stand) { const h = (p[a + 1] - y0) / foot; if (h < 1) see *= 1 - 0.42 * (1 - h) * (1 - h) * (1 - Math.max(ny, 0) * 0.6); }
-    s[i * 2 + 1] *= Math.max(0.12, Math.min(1, see * 1.08));
+    KNOWN[key] = a; s[i * 2 + 1] *= SEEN[key] = Math.max(0.12, Math.min(1, see * 1.08));
   }
 }
 export const make = (fn, shade = true) => { const g = new Geo(); fn(g); if (shade) bakeShade(g.p, g.n, g.s); return g.build(); };
