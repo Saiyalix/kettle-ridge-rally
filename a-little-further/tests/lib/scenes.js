@@ -17,6 +17,8 @@ export const SCENES = [
   { id: 'night', region: 'pines', road: 'tarmac', hour: 23, at: { s: 560 }, ride: 30 },
   // weather
   { id: 'rain', region: 'meadow', road: 'tarmac', hour: 15, weather: 'rain', at: { s: 620 }, ride: 45 },
+  { id: 'rain-gravel', region: 'pines', road: 'gravel', hour: 11, weather: 'rain', at: { s: 520 }, ride: 45 },
+  { id: 'rain-night', region: 'autumn', road: 'tarmac', hour: 22.5, weather: 'rain', at: { s: 560 }, ride: 45 },
   { id: 'fog', region: 'pines', road: 'gravel', hour: 8, weather: 'fog', at: { s: 300 }, ride: 45 },
   { id: 'snowfall', region: 'snow', road: 'tarmac', hour: 15.5, weather: 'snow', at: { s: 640 }, ride: 45 },
   // sliding on dirt, from the saddle and from beside the road
