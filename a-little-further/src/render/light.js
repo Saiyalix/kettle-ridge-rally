@@ -26,6 +26,7 @@ export const U = {
   uLampP: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uLampC: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },   // up to four lamps and lit windows near by: place and reach, colour
   uThrough: v3(1, 1, 1),                                                  // colour of the light that comes through leaves and the like
   uDet: { value: null }, uDetOn: { value: 0 },                            // the relief of all surfaces (textures.js)
+  uFoot: v4(0, 0, 0, 1), uFootY: v2(0, 0),                                 // the shade right under the bike: place, direction (sin, cos); height of the wheels, how strong
   uCoverFar: { value: 60 },                                               // how far the ground cover beside the road goes
   ...CU,
 };
@@ -158,6 +159,7 @@ export function teachThree(SUNSOFT) {
       RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     #endif
     reflectedLight.directDiffuse += material.diffuseColor * lampsIn(alfP, alfN, 0.2);
+    { float f = max(dot(alfN, alfV), 0.0), rim = pow(1.0 - f, 3.0); reflectedLight.directDiffuse += material.diffuseColor * (uSkyCol * (0.22 * f + 0.25 * rim) + uSunCol * 0.045 * f) + (uSkyCol * 0.10 + uSunCol * 0.035) * rim * (0.6 + 0.4 * alfN.y); }   // a little light from where we stand and along the rim, so the bike stands out from the road
   ` + C.lights_fragment_begin.slice(b);
   C.lights_fragment_maps += /* glsl */`
     #if defined(RE_IndirectSpecular) && defined(STANDARD)

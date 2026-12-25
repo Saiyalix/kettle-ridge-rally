@@ -6,7 +6,7 @@ import { bicycle, camper, motorbike, tractor, van } from './vehicles.js';
 import { make } from './geo.js';
 import { at, LV } from './craft.js';
 
-export { make, van, camper, tractor, bicycle, motorbike, motorbike as smallBike };  // smallBike: until places.js is rebuilt
+export { make, van, camper, tractor, bicycle, motorbike };
 export { EXTRAS, stall, awning, crate, fruit, stone } from './props.js';
 export { JOINTS } from './animals.js';
 export { person, body, head, armUp, armFore, dressed, NECK, SHOULDER, ELBOW } from './people.js';

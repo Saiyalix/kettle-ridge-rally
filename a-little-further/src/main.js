@@ -31,7 +31,7 @@ class App {
     this.touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1 && innerWidth < 1200;
     this.mode = 'title'; this.paused = false; this.t = 0; this.acc = 0; this.timeScale = 1; this.autopilot = false;
     this.picture = new Picture({ touch: this.touch, chosen: this.settings.quality, memo: this.settings.picture, scales: typeof View.prototype.setScale === 'function' });
-    this.view = new View($('view'), { quality: this.quality() }); this.view.setScale?.(this.picture.scale);
+    this.view = new View($('view'), { quality: this.quality() }); this.view.setScale?.(this.picture.scale); this.view.loading = true;
     this.sound = new Sound(); this.applyVolumes();
     this.input = new Input(this.settings); this.input.bindTouch(document.body);
     this.hud = new Hud(document.body); this.screens = new Screens(document.body, this);
@@ -114,6 +114,7 @@ class App {
   // No choice made in the settings? Then the real time per picture decides, see ui/picture.js.
   watchSpeed(gap) {
     const p = this.picture, riding = this.mode === 'ride' && !this.paused, calm = this.mode === 'scene' || this.mode === 'title' || this.paused;
+    if (this.view.lv && this.view.lv !== this.view.quality) p.clear();                       // the new level is still being prepared
     if (!p.tick(gap, this.shown && !document.hidden && (riding || this.mode === 'title'), calm)) return;
     if (p.dropped && !p.told && this.trip) { p.told = true; this.toast({ icon: 'camera', text: 'Made the picture a little simpler, so it runs smoothly.', tone: 'info' }); }
     this.repaint(); this.keepPicture();
@@ -254,7 +255,7 @@ class App {
     const a = this.mode === 'end' || this.paused ? 1 : clamp(this.acc / STEP, 0, 1), p = this.pose, b = this.bike; for (const k of POSE) p[k] = ANGLES.has(k) ? lerpAngle(this.was[k], this.now[k], a) : lerp(this.was[k], this.now[k], a);
     p.grounded = b.grounded; p.down = b.down; p.gas = b.gas; p.brake = b.brake; p.surface = b.surface; p.rpm = b.rpm; p.engine = !this.trip || this.trip.fuel > 0;
     const trip = this.trip || this.demo, frozen = this.paused || this.mode === 'end'; if (this.mode === 'title' && !this.trip) trip.time = Math.min(this.showEnd, trip.time + dt * 0.006);
-    let mode = 'ride', focus = null; if (this.mode === 'title') mode = this.packing && this.view.modes?.includes('pack') ? 'pack' : 'title'; else if (this.mode === 'photo') mode = 'photo'; else if (b.down > 0) mode = 'crash'; else if (this.mode === 'end') mode = 'photo';
+    let mode = 'ride', focus = null; if (this.mode === 'title') mode = this.packing && this.view.chase?.pack ? 'pack' : 'title'; else if (this.mode === 'photo') mode = 'photo'; else if (b.down > 0) mode = 'crash'; else if (this.mode === 'end') mode = 'photo';
     else if (this.place?.type === 'stop' || this.mode === 'roll' && this.roll.place.type === 'stop') { mode = 'stop'; focus = (this.place || this.roll.place).leg.stop; } else if (this.place?.type === 'meet' || this.mode === 'roll') { mode = 'meet'; focus = (this.place?.thing || this.roll?.place.thing); }
     this.view.render({ bike: p, route: this.route, time: trip.time, weather: trip.weather || 'clear', camera: { mode, focus, beauty: this.mode === 'title', near: this.settings.camera !== 'far', panel: this.mode === 'scene' }, dt: frozen ? 0 : dt, t: this.t });
     const e = this.ears, m = this.route.regionMix(b.x, b.z, this.mix); e.mode = this.mode; e.paused = this.paused; e.speed = Math.abs(b.speed); e.rpm = b.rpm; e.gear = b.gear; e.gas = b.gas; e.surface = b.surface; e.slide = Math.min(1, Math.abs(b.slide) * 2); e.over = b._over; e.shoot = b._shoot; e.wake = clamp((trip.spec?.depth || 0) / 14, 0, 1); e.grounded = b.grounded; e.region = m.t > 0.5 ? m.b : m.a; e.weather = trip.weather || 'clear'; e.time = trip.time; e.down = b.down; e.noFuel = !p.engine; e.limp = !!trip.mods?.limp; e.stop = this.place?.leg?.stop?.kind || null; this.sound.update(e, dt);
@@ -265,6 +266,6 @@ class App {
 const loading = new Loading();
 requestAnimationFrame(() => setTimeout(() => {
   const app = window.GAME = new App();
-  const wait = () => { if (loading.tick(app.view.info())) { app.shown = true; loading.done(); } else requestAnimationFrame(wait); };
+  const wait = () => { if (loading.tick(app.view.info())) { app.shown = true; app.view.loading = false; loading.done(); } else requestAnimationFrame(wait); };
   requestAnimationFrame(ms => { app.frame(ms); wait(); });
 }));

@@ -13,7 +13,7 @@ export class Loading {
   tick(info = {}) {
     const n = ++this.n, t = performance.now() - this.t0, told = typeof info.progress === 'number';
     this.set(told ? 0.1 + 0.9 * info.progress : 0.1 + 0.85 * (1 - Math.exp(-n / 9)));
-    return n > 12 && (told ? info.progress >= 1 : !info.busy) || t > (told ? 12000 : 3500) || !told && n > 40;
+    return n > 12 && (told ? info.progress >= 1 : !info.busy) || t > (told ? 20000 : 3500) || !told && n > 40;
   }
   done() {
     const h = document.documentElement; this.set(1); h.classList.remove('loading'); document.body.classList.add('ready'); if (!this.el || this.el.classList.contains('failed')) return;

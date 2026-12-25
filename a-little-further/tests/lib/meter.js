@@ -5,7 +5,7 @@
 export function meter() {
   const P = WebGL2RenderingContext.prototype, M = window.__meter = {
     calls: 0, triangles: 0, passes: 0, pixels: 0, programs: 0, programMs: 0, programLog: [], uploads: 0, uploadMs: 0, 
-    zero() { this.calls = this.triangles = this.passes = this.pixels = 0; },
+    zero() { this.calls = this.triangles = this.passes = this.pixels = 0; fresh = true; },
     read() { return { calls: this.calls, triangles: Math.round(this.triangles), passes: this.passes, pixels: this.pixels }; },
     memory() {                                                                  // megabytes, and how many
       let t = 0, b = 0, r = 0, n = 0; const list = []; for (const q of tex.values()) { const v = q.bytes * (q.mips ? 4 / 3 : 1); t += v; n++; list.push([Math.round(v / 1e4) / 100, q.what]); } for (const v of buf.values()) b += v; for (const v of rb.values()) r += v;

@@ -34,7 +34,7 @@ const VERT = /* glsl */`
     vec3 p;
     if (kind > 1.5 && kind < 3.5) {                                     // grains and drops: drawn out along the way they fly
       vec3 v = aV.xyz; float sp = length(v); vec3 a = sp > 0.3 ? v / sp : vec3(0.0, 1.0, 0.0), s = normalize(cross(a, to) + vec3(1e-4, 0.0, 0.0));
-      float len = min(sp * 0.016, 0.22); p = c + s * position.x * max(aP.w, d * 0.0011) + a * position.y * (aP.w + len);
+      float len = min(sp * (kind > 2.5 ? 0.024 : 0.012), 0.22); p = c + s * position.x * max(aP.w, d * 0.0011) + a * position.y * (aP.w + len);
       vC.a *= smoothstep(0.5, 1.6, d);
     } else if (kind > 5.5) { p = c + vec3(position.x, 0.0, position.y) * aP.w; vC.a *= 1.0 - smoothstep(10.0, 26.0, d); }
     else if (kind > 3.5 && kind < 4.5) p = c + X * position.x * aP.w * 0.62 + vec3(0.0, 1.0, 0.0) * position.y * aP.w * 1.5;
@@ -61,6 +61,7 @@ const FRAG = /* glsl */`
       vec3 N = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * vQ.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * vQ.y + vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) * h;
       vec3 pn = vK.z < 0.0 ? (cameraPosition + vR + N * vSz * 0.5) * vec3(0.30, 0.36, 0.30) - vec3(uWind * 0.30, 0.10, uWind * 0.18) * uTime * 0.5      // hanging dust: neighbours share their billows, so they grow into one cloud
                                : N * (0.17 + 0.045 * vSz) + vec3(vK.z, vK.z * 7.3 - age * 0.30, vK.z * 3.1 + age * 0.12);
+      bool wet = vK.z > 1.5; if (wet) pn = pn * 2.7 + vec3(0.0, age * 0.5, 0.0);                                    // water: torn into sheets and threads, not billows
       float n = texture(uNoise3, pn).r;
       #if LEVEL > 0
         n = n * 0.66 + texture(uNoise3, pn * 2.6 + 0.37).b * 0.34;
@@ -68,22 +69,23 @@ const FRAG = /* glsl */`
       #else
         float self = (n - 0.45) * 0.4;
       #endif
-      float x = h * 1.35 + n * 1.3 - 0.98 - age * 0.40; a = clamp(x, 0.0, 1.0); a = a * a * (3.0 - 2.0 * a); if (a * vC.a < 0.004) discard;
+      float x = wet ? h * 0.95 + (n - 0.5) * 3.4 - 0.42 - age * 0.55 : h * 1.35 + n * 1.3 - 0.98 - age * 0.40; a = clamp(x, 0.0, 1.0); a = a * a * (3.0 - 2.0 * a); if (wet) { self *= 0.25; a *= 0.85; } if (a * vC.a < 0.004) discard;
       a *= smoothstep(-0.04, 0.10 + 0.16 * vSz, vUp) * clamp(gap / (0.15 + 0.3 * vSz), 0.0, 1.0);
       // never in front of the bike: thin in the tunnel between the camera and the bike
       float bl = length(uBike), lat = length(dir * bl - uBike); a *= 1.0 - 0.80 * (1.0 - smoothstep(0.35, 1.25, lat)) * (1.0 - smoothstep(bl - 1.0, bl + 0.3, d));
       float thick = a * (0.35 + 0.65 * h), wrap = dot(N, L) * 0.5 + 0.5, through = pow(max(dot(dir, L), 0.0), 5.0);
-      float sun = mix(exp(-2.4 * thick * (1.0 - wrap)), 1.0, 0.10) * (0.42 + 0.58 * wrap) * clamp(1.0 + self * 2.6, 0.45, 1.6);
+      float low = mix(1.0, 0.42 + 0.58 * smoothstep(0.0, 0.9, vUp), clamp(vC.a * 1.4, 0.0, 1.0));                         // the bottom of a thick cloud lies in the shade of the top
+      float sun = mix(exp(-2.8 * thick * (1.0 - wrap)), 1.0, 0.06) * (0.16 + 1.04 * wrap * wrap) * clamp(1.0 + self * 3.4, 0.35, 1.7) * low; if (wet) sun = 0.55 + 0.35 * wrap;
       sun += through * 1.5 * (1.0 - thick * 0.75);                                                                      // riding into the sun: it glows, most where it is thin
-      vec3 amb = mix(uGndL * 0.8, uSkyL, clamp(N.y * 0.5 + 0.55, 0.0, 1.0)) * (1.0 - 0.30 * thick + self * 0.5);
-      col = vC.rgb * (uSunL * sun * vSh * 1.25 + amb * vec3(1.06, 1.0, 0.94)); a *= vC.a;
+      vec3 amb = mix(uGndL * 0.8, uSkyL, clamp(N.y * 0.5 + 0.55, 0.0, 1.0)) * (1.0 - 0.34 * thick + self * 0.6) * (0.55 + 0.45 * low);
+      col = vC.rgb * (uSunL * sun * vSh * 1.42 + amb * vec3(1.06, 1.0, 0.94)); a *= vC.a;
     } else if (kind < 1.5) {
       float q = length(vQ); a = smoothstep(0.30, 0.16, abs(vQ.x * vQ.y) * 3.6 + q * 0.28) * vC.a; col = vC.rgb; add = 1.0;
     } else if (kind < 2.5) {
       float q = dot(vQ, vQ); a = smoothstep(1.0, 0.7, q) * vC.a; float up = vQ.y * 0.3 + 0.7; col = vC.rgb * (uSunL * up * vSh * 0.75 + uSkyL * 0.8);
     } else if (kind < 3.5) {                                                                                             // a drop: a little lens, dark at the rim, bright where the light comes through
-      float q = dot(vQ, vQ); if (q > 1.0) discard; float th = pow(max(dot(dir, uSunDir), 0.0), 6.0); a = (0.35 + 0.5 * q) * vC.a * smoothstep(1.0, 0.8, q);
-      col = uSkyL * (0.75 + 0.7 * (1.0 - q)) + uSunL * vSh * (smoothstep(0.35, 0.0, length(vQ - vec2(-0.3, 0.35))) * 2.2 + th * 2.0 + 0.25);
+      float q = dot(vQ, vQ); if (q > 1.0) discard; float th = pow(max(dot(dir, uSunDir), 0.0), 6.0); a = (0.72 + 0.2 * q) * vC.a * smoothstep(1.0, 0.75, q);
+      col = uSkyL * (0.95 + 0.6 * (1.0 - q)) + uGndL * 0.3 + uSunL * vSh * (smoothstep(0.45, 0.0, length(vQ - vec2(-0.3, 0.35))) * 2.0 + th * 2.0 + 0.42);
     } else if (kind < 4.5) {
       vec2 q = vec2(vQ.x, vQ.y * 0.5 + 0.5); float n = texture(uNoise3, vec3(q.x * 0.22 + vK.z, q.y * 0.34 - uTime * 0.55, vK.z * 5.0)).r;
       float w = (1.0 - q.y) * (0.25 + 0.75 * smoothstep(0.0, 0.22, q.y)), f = smoothstep(0.0, 0.5, w - abs(q.x) * 0.95 + (n - 0.5) * 0.75 * (0.3 + q.y)) * smoothstep(0.0, 0.08, q.y);
@@ -96,7 +98,7 @@ const FRAG = /* glsl */`
 
 export class Effects {
   constructor(root, M) {
-    this.free = []; this.live = []; this.room = ROOM.high; this.quality = 'high'; this.light = [1, 1, 1]; this.E = { kick: 0, hang: 0, grit: 0, stone: 0, glint: 0, spray: 0, drop: 0, leaf: 0, smoke: 0, ex: 0, breath: 0, rain: 0, drift: 0, ring: 0 };
+    this.free = []; this.live = []; this.room = ROOM.high; this.quality = 'high'; this.light = [1, 1, 1]; this.E = { kick: 0, tyre: 0, hang: 0, grit: 0, stone: 0, glint: 0, spray: 0, drop: 0, leaf: 0, smoke: 0, ex: 0, breath: 0, rain: 0, drift: 0, ring: 0 };
     for (let i = 0; i < MAX; i++) this.free.push({ i });
     const A = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
     this.at = [A(), A(), A(), A()]; const g = quads(0, { aP: this.at[0], aC: this.at[1], aK: this.at[2], aV: this.at[3] });
@@ -113,7 +115,7 @@ export class Effects {
   add(o) {
     let p = this.live.length < this.room ? this.free.pop() : null;
     if (!p) { const L = this.live; let b = 0, s = 9e9; for (let k = 0; k < 12; k++) { const j = R() * L.length | 0, q = L[j].life / L[j].max * L[j].s1; if (q < s) { s = q; b = j; } } p = L[b]; L.splice(b, 1); }       // full: the one that matters least goes
-    p.vx = p.vy = p.vz = p.drag = p.grav = p.star = p.glow = p.wind = p.delay = p.linear = p.roll = 0; p.kind = undefined; p.a = 0.6; p.floor = -1e4; p.in = 8; p.r = p.g = p.b = 1; Object.assign(p, o); p.max = p.life; p.rot = R() * TAU; p.seed = R();
+    p.vx = p.vy = p.vz = p.drag = p.grav = p.star = p.glow = p.wind = p.delay = p.linear = p.roll = p.wet = 0; p.kind = undefined; p.a = 0.6; p.floor = -1e4; p.in = 8; p.r = p.g = p.b = 1; Object.assign(p, o); p.max = p.life; p.rot = R() * TAU; p.seed = R();
     if (p.kind === undefined) p.kind = p.star ? STAR : p.glow ? GRAIN : p.grav > 4 ? GRAIN : CLOUD;
     if (!p.linear) { p.r = lin1(p.r); p.g = lin1(p.g); p.b = lin1(p.b); } p.key = 0; this.live.push(p); return p;
   }
@@ -124,7 +126,7 @@ export class Effects {
   // Called once per frame. V = the view: takes route, weather (w), wetness, mix (region), hillsW, air, quality from it.
   ride(b, dt, V) {
     S.uRain.value = V.w.rain || 0; if (dt <= 0) return; const e = this.E, sp = Math.abs(b.speed || 0), s = Math.sin(b.heading), c = Math.cos(b.heading), crs = b.course ?? b.heading, v = b.speed || 0, bx = Math.sin(crs) * v, bz = Math.cos(crs) * v, surf = b.surface, down = b.down > 0;
-    const few = this.quality === 'low' ? 0.42 : this.quality === 'mid' ? 0.7 : 1, wet = V.wetness > 0.5, id = V.mix.t > 0.5 ? V.mix.b : V.mix.a, rx = b.x - s * 0.8, rz = b.z - c * 0.8, y = b.y, T = THROW[surf], tar = !T && surf !== 'puddle' && surf !== 'ford' && surf !== 'ice';
+    const few = this.quality === 'low' ? 0.36 : this.quality === 'mid' ? 0.55 : 1, wet = V.wetness > 0.5, id = V.mix.t > 0.5 ? V.mix.b : V.mix.a, rx = b.x - s * 0.8, rz = b.z - c * 0.8, y = b.y, T = THROW[surf], tar = !T && surf !== 'puddle' && surf !== 'ford' && surf !== 'ice';
     const slide = b.slide || 0, turn = Math.abs(b.turn || 0), over = b._over ?? clamp(sp * turn / 15 - 1, 0, 0.4), gas = b.gas || 0, brk = b.brake || 0, side = clamp(slide * 3, -1, 1);
     const slip = clamp(Math.max(over * 2.6, (Math.abs(slide) - 0.05) * 2.3), 0, 1) * smoothstep(2, 7, sp), pull = gas * (1 - smoothstep(8, 26, sp)) * smoothstep(0.5, 3, sp), go = clamp(slip * (0.55 + 0.45 * gas) + (tar ? 0 : pull * 0.45 + gas * 0.13) + (b._shoot || 0) * 0.35 * gas, 0, 1), fast = smoothstep(3, 24, sp);
     const often = (k, rate, f) => { e[k] += dt * rate; if (e[k] > 24) e[k] = 24; while (e[k] >= 1) { e[k] -= 1; f(); } };
@@ -134,8 +136,9 @@ export class Effects {
         const K = T.cloud * dry * clamp(0.16 + 0.62 * fast + 0.8 * go, 0, 1.35) * smoothstep(0.8, 5, sp);
         if (K > 0.02) {
           // 1. what boils up at the tyre and comes along with the bike for a moment: this is what you see from the saddle
-          often('kick', few * (6 + 20 * fast + 34 * go) * Math.min(1, K * 1.6), () => { const front = R() < 0.30 * (1 - go), px = front ? b.x + s * 0.72 : rx, pz = front ? b.z + c * 0.72 : rz, q = (R() < 0.5 ? 1 : -1) * (0.25 + 0.75 * R()) * (1 - 0.6 * Math.abs(side)) + side * 0.8, k = front ? 0.7 : 1, thr = 0.6 + R() * (1 + 2.6 * go), in_ = 0.62 + 0.14 * R();
-            this.cloud(px - c * R1() * 0.18, y + 0.10, pz + s * R1() * 0.18, bx * in_ - s * thr - c * q * (1.5 + 0.8 * fast + 1.6 * go), 0.40 + R() * (0.6 + 0.9 * go), bz * in_ - c * thr + s * q * (1.5 + 0.8 * fast + 1.6 * go), P, 0.20 + 0.16 * R(), k * (1.2 + 1.1 * K + 0.8 * R()), 0.9 + 1.0 * R(), (0.62 + 0.42 * K) * k, { drag: 1.5, floor: y, in: 14 }); });
+          often('kick', few * (9 + 28 * fast + 40 * go) * Math.min(1, K * 1.6), () => { const front = R() < 0.30 * (1 - go), px = front ? b.x + s * 0.72 : rx, pz = front ? b.z + c * 0.72 : rz, q = (R() < 0.5 ? 1 : -1) * (0.25 + 0.75 * R()) * (1 - 0.6 * Math.abs(side)) + side * 0.8, k = front ? 0.7 : 1, thr = 0.6 + R() * (1 + 2.6 * go), in_ = 0.62 + 0.14 * R();
+            this.cloud(px - c * R1() * 0.18, y + 0.10, pz + s * R1() * 0.18, bx * in_ - s * thr - c * q * (1.5 + 0.8 * fast + 1.6 * go), 0.40 + R() * (0.6 + 0.9 * go), bz * in_ - c * thr + s * q * (1.5 + 0.8 * fast + 1.6 * go), P, 0.20 + 0.16 * R(), k * (1.2 + 1.1 * K + 0.8 * R()), 0.9 + 1.0 * R(), (0.50 + 0.38 * K) * k, { drag: 1.5, floor: y, in: 30 }); });
+          often('tyre', few * (5 + 16 * fast + 26 * go) * Math.min(1, K * 1.6), () => { const in_ = 0.80 + 0.16 * R(), q = R1() * 0.5 + side * 0.5; this.cloud(rx + s * 0.06 - c * R1() * 0.10, y + 0.06, rz + c * 0.06 + s * R1() * 0.10, bx * in_ - c * q * (1 + go), 0.35 + R() * (0.5 + 0.9 * go), bz * in_ + s * q * (1 + go), P, 0.14, 0.62 + 0.45 * R() + 0.3 * K, 0.30 + 0.25 * R(), 0.80, { drag: 2.2, floor: y, in: 60 }); });      // the root of the cloud, right at the tyre
           // 2. what stays hanging over the road: big, slow, thin; one every so many metres
           often('hang', few * (sp / (1.5 - 0.5 * go)) * Math.min(1, K * 1.4 + 0.15), () => { const back = R() * sp * dt, q = R1() * 1.6 + side * 1.3, g2 = 1 + 1.1 * K;
             this.cloud(rx - s * back - c * q * 0.5, y + 0.25, rz - c * back + s * q * 0.5, bx * 0.16 - c * q * 1.3, 0.35 + 0.6 * R() + 0.35 * go, bz * 0.16 + s * q * 1.3, P, 1.0 + 0.4 * R(), (2.8 + 1.8 * R()) * g2, T.hang * (0.6 + 0.6 * R()), 0.42 + 0.45 * K, { drag: 0.75, wind: 1, floor: y, in: 9, roll: 1 }); });
@@ -143,9 +146,9 @@ export class Effects {
         }
         // 3. grains, clods and little stones
         const turf = surf === 'grass' ? lin(REGIONS[id].ground[2]) : C;
-        often('grit', few * T.grit * (go * 90 + pull * 26 + fast * 5), () => { const q = R1() * 0.9 + side * 0.75, thr = 0.6 + R() * (1.8 + 4.4 * go), f = surf === 'snow' ? 0.95 : 0.55 + R() * 0.55, big = R(), k = surf === 'sand' ? 0.6 : 1; const C2 = R() < 0.6 ? turf : C;
-          this.add({ kind: GRAIN, x: rx + R1() * 0.14, y: y + 0.05, z: rz + R1() * 0.14, vx: bx * 0.80 - s * thr - c * q * 3.4, vy: 1.0 + R() * (1.3 + 3.2 * go), vz: bz * 0.80 - c * thr + s * q * 3.4, r: C2[0] * f, g: C2[1] * f, b: C2[2] * f, linear: 1, life: 0.45 + R() * 0.5, s0: (0.025 + big * big * (0.05 + 0.08 * go)) * k, s1: 0.02, a: 1, grav: 9.8, floor: y, in: 60 }); });
-        if (T.stone) often('stone', few * T.stone * (go * 9 + fast * 1.2), () => { const q = 0.025 + R() * 0.035, g3 = C.map(v => v * 0.75); this.bit(rx, y + 0.08, rz, bx * 0.6 - s * (1 + 3 * R()) - c * (R1() * 3 + side * 3), 1.4 + R() * 2.4, bz * 0.6 - c * (1 + 3 * R()) + s * (R1() * 3 + side * 3), [q * 1.3, q, q * 1.2], g3, y, 0, 1.6); });
+        often('grit', few * T.grit * (go * 130 + pull * 34 + fast * 9), () => { const q = R1() * 0.9 + side * 0.75, thr = 0.6 + R() * (1.8 + 4.4 * go), f = surf === 'snow' ? 0.95 : 0.55 + R() * 0.55, big = R(), k = surf === 'sand' ? 0.6 : 1; const C2 = R() < 0.6 ? turf : C;
+          this.add({ kind: GRAIN, x: rx + R1() * 0.14, y: y + 0.05, z: rz + R1() * 0.14, vx: bx * 0.80 - s * thr - c * q * 3.4, vy: 1.0 + R() * (1.3 + 3.2 * go), vz: bz * 0.80 - c * thr + s * q * 3.4, r: C2[0] * f, g: C2[1] * f, b: C2[2] * f, linear: 1, life: 0.45 + R() * 0.5, s0: (0.018 + big * big * big * (0.03 + 0.05 * go)) * k, s1: 0.015, a: 1, grav: 9.8, floor: y, in: 60 }); });
+        if (T.stone) often('stone', few * T.stone * (go * 9 + fast * 1.2), () => { const q = 0.016 + R() * 0.022, g3 = C.map(v => v * 0.75); this.bit(rx, y + 0.08, rz, bx * 0.6 - s * (1 + 3 * R()) - c * (R1() * 3 + side * 3), 1.4 + R() * 2.4, bz * 0.6 - c * (1 + 3 * R()) + s * (R1() * 3 + side * 3), [q * 1.3, q, q * 1.2], g3, y, 0, 1.6); });
         if (T.wet || wet && surf !== 'snow') often('drop', few * (fast * 22 + go * 46), () => this.drop(rx, y + 0.08, rz, bx * 0.62 - s * R() * 2.4 + R1() * 1.8, 1 + R() * 2.4, bz * 0.62 - c * R() * 2.4 + R1() * 1.8, 0.02 + R() * 0.03, y));
       } else if (tar && wet) {
         // a wet road: a fan of drops and a long low veil of mist
@@ -156,8 +159,8 @@ export class Effects {
         often('smoke', few * (7 + 26 * k), () => { const q = R1() * 0.7 + side; this.cloud(rx + R1() * 0.15, y + 0.10, rz + R1() * 0.15, bx * 0.60 - c * q * 1.3, 0.25 + R() * 0.55, bz * 0.60 + s * q * 1.3, [0.80, 0.81, 0.84], 0.20, 1.2 + 1.6 * k + R(), 1.2 + 2.2 * R(), 0.20 + 0.42 * k, { drag: 1.5, wind: 1, floor: y, in: 12 }); });
       }
       if (surf === 'puddle' || surf === 'ford') {
-        const deep = surf === 'ford' ? 1 : 0.6; often('drop', few * (14 + sp * 6) * deep, () => { const e2 = R() < 0.5 ? 1 : -1, k = R() < 0.5 ? 0.7 : -0.7, o = 0.7 + R() * (1 + 0.14 * sp); this.drop(b.x + s * k - c * e2 * 0.12, y + 0.08, b.z + c * k + s * e2 * 0.12, bx * 0.6 - c * e2 * o, 1.0 + R() * (1.4 + 0.12 * sp), bz * 0.6 + s * e2 * o, 0.02 + R() * 0.045, y); });
-        often('spray', few * (3 + sp * 1.1) * deep, () => { const e2 = R() < 0.5 ? 1 : -1; this.cloud(b.x + s * 0.4, y + 0.15, b.z + c * 0.4, bx * 0.55 - c * e2 * 1.4, 0.7 + R(), bz * 0.55 + s * e2 * 1.4, [0.88, 0.92, 0.95], 0.25, 1.1 + R(), 0.7 + R() * 0.7, 0.26, { floor: y, in: 14 }); });
+        const deep = surf === 'ford' ? 1 : 0.6; often('drop', few * (24 + sp * 10) * deep, () => { const e2 = R() < 0.5 ? 1 : -1, k = R() < 0.5 ? 0.7 : -0.7, o = 0.7 + R() * (1 + 0.14 * sp); this.drop(b.x + s * k - c * e2 * 0.12, y + 0.08, b.z + c * k + s * e2 * 0.12, bx * 0.6 - c * e2 * o, 1.0 + R() * (1.4 + 0.12 * sp), bz * 0.6 + s * e2 * o, 0.010 + R() * R() * R() * 0.045, y); });
+        often('spray', few * (5 + sp * 2.4) * deep, () => { const e2 = R() < 0.5 ? 1 : -1; this.cloud(b.x + s * 0.4, y + 0.15, b.z + c * 0.4, bx * 0.55 - c * e2 * 1.4, 0.7 + R(), bz * 0.55 + s * e2 * 1.4, [0.93, 0.97, 1.0], 0.16, 0.8 + 0.05 * sp + 0.6 * R(), 0.45 + R() * 0.5, 0.62, { floor: y, in: 40, grav: 3.2, wet: 1 }); });
         often('ring', few * (4 + sp * 0.5), () => this.ring(b.x + R1() * 1.2, y + 0.03, b.z + R1() * 1.2, 0.9 + R() * 1.2));
       }
       if ((V.hillsW.autumn || 0) > 0.4 && !wet && surf !== 'ford' && surf !== 'puddle') often('leaf', few * V.hillsW.autumn * smoothstep(4, 16, sp) * (2.2 + 5 * slip), () => { const e2 = R() < 0.5 ? 1 : -1, o = 0.5 + R() * 1.6; this.bit(b.x - s * (0.6 + R()) - c * e2 * o, y + 0.12, b.z - c * (0.6 + R()) + s * e2 * o, bx * 0.55 - c * e2 * (0.6 + R()), 1.5 + R() * 2.2, bz * 0.55 + s * e2 * (0.6 + R()), [0.07 + R() * 0.05, 0.008, 0.08 + R() * 0.05], pick(LEAF), y, 1, 2.8); });
@@ -190,8 +193,8 @@ export class Effects {
   drops(x, y, z, vx, vz, n) { for (let i = 0; i < n; i++) { const a = R() * TAU, q = 0.6 + R() * 2.2; this.drop(x, y + 0.1, z, vx + Math.cos(a) * q, 1.4 + R() * 2.6, vz + Math.sin(a) * q, 0.02 + R() * 0.035, y); } }
   // Water thrown up to both sides, with mist and rings.
   splash(x, y, z, h, v, n) {
-    const s = Math.sin(h), q = Math.cos(h); for (let i = 0; i < n * 2; i++) { const e = i % 2 ? 1 : -1, o = 0.8 + R() * (1.6 + 2.8 * v), f = R() * 4 * v; this.drop(x - q * e * 0.15 + s * (R() - 0.3), y + 0.08, z + s * e * 0.15 + q * (R() - 0.3), -q * e * o + s * f, 1.6 + R() * (1.8 + 3.0 * v), s * e * o + q * f, 0.02 + R() * R() * 0.09, y, 0.9); }
-    for (let i = 0; i < 10; i++) { const e = i % 2 ? 1 : -1, o = 0.6 + R() * (1 + 1.4 * v); this.cloud(x + s * R1() * 1.2, y + 0.12, z + q * R1() * 1.2, -q * e * o + s * 2 * v, 1.0 + R() * (0.8 + 1.4 * v), s * e * o + q * 2 * v, [0.90, 0.94, 0.96], 0.25, 1.0 + v * 1.0 + R() * 0.6, 0.8 + R() * 0.9, 0.40, { drag: 1.7, floor: y, in: 14 }); }
+    const s = Math.sin(h), q = Math.cos(h); for (let i = 0; i < n * 4; i++) { const e = i % 2 ? 1 : -1, o = 0.8 + R() * (1.6 + 2.8 * v), f = R() * 4 * v; this.drop(x - q * e * 0.15 + s * (R() - 0.3), y + 0.08, z + s * e * 0.15 + q * (R() - 0.3), -q * e * o + s * f, 1.6 + R() * (1.8 + 3.0 * v), s * e * o + q * f, 0.011 + R() * R() * R() * 0.055, y, 0.9); }
+    for (let i = 0; i < 18; i++) { const e = i % 2 ? 1 : -1, o = 0.9 + R() * (1.4 + 2.4 * v); this.cloud(x + s * R1() * 1.2, y + 0.12, z + q * R1() * 1.2, -q * e * o + s * 2 * v, 1.3 + R() * (1.0 + 2.2 * v), s * e * o + q * 2 * v, [0.94, 0.98, 1.0], 0.20, 0.8 + v * 0.7 + R() * 0.5, 0.5 + R() * 0.5, 0.80, { drag: 1.3, floor: y, in: 40, grav: 3.4, wet: 1 }); }
     for (let i = 0; i < 4; i++) this.ring(x + R1() * 0.8, y + 0.03, z + R1() * 0.8, 1.6 + R() * 2, 1.2 + R() * 0.5);
   }
   sparkle(x, y, z, c = [1, 0.86, 0.35], n = 12) { this.add({ kind: GLOW, x, y, z, r: c[0], g: c[1], b: c[2], life: 0.45, s0: 0.6, s1: 2.6, a: 0.5 }); for (let i = 0; i < n; i++) { const a = i / n * TAU, q = 1.2 + R() * 1.8; this.add({ kind: STAR, x, y, z, vx: Math.cos(a) * q, vy: 0.8 + R() * 2.4, vz: Math.sin(a) * q, r: c[0], g: c[1], b: c[2], life: 0.5 + R() * 0.5, s0: 0.40, s1: 0.03, a: 1, drag: 2.4 }); } }
@@ -249,7 +252,7 @@ export class Effects {
     const [A, C, K, V] = this.at.map(a => a.array); let m = 0;
     for (const p of L) {
       if (p.delay > 0) continue; const t = 1 - p.life / p.max, i = m * 4; m++; A[i] = p.x - ox; A[i + 1] = p.y; A[i + 2] = p.z - oz; A[i + 3] = p.kind === RING ? lerp(p.s0, p.s1, t) : lerp(p.s0, p.s1, 1 - (1 - t) * (1 - t));
-      C[i] = p.r; C[i + 1] = p.g; C[i + 2] = p.b; C[i + 3] = p.a * Math.min(1, t * p.in) * (1 - t * t) * (p.twinkle ? 0.5 + 0.5 * Math.sin(t0 * 30 + p.seed * 90) : 1); K[i] = p.glow && p.kind === GRAIN ? GLOW : p.kind; K[i + 1] = p.rot; K[i + 2] = p.roll ? -1 : p.seed; K[i + 3] = t; V[i] = p.vx; V[i + 1] = p.vy; V[i + 2] = p.vz; V[i + 3] = p.floor;
+      C[i] = p.r; C[i + 1] = p.g; C[i + 2] = p.b; C[i + 3] = p.a * Math.min(1, t * p.in) * (1 - t * t) * (p.twinkle ? 0.5 + 0.5 * Math.sin(t0 * 30 + p.seed * 90) : 1); K[i] = p.glow && p.kind === GRAIN ? GLOW : p.kind; K[i + 1] = p.rot; K[i + 2] = p.roll ? -1 : p.wet ? p.seed + 2 : p.seed; K[i + 3] = t; V[i] = p.vx; V[i + 1] = p.vy; V[i + 2] = p.vz; V[i + 3] = p.floor;
     }
     this.count = m; this.mesh.position.set(ox, 0, oz); this.mesh.geometry.instanceCount = m; this.mesh.visible = m > 0; if (!m) return;
     for (const a of this.at) { a.clearUpdateRanges(); a.addUpdateRange(0, m * 4); a.needsUpdate = true; }

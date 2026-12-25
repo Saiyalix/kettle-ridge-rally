@@ -4,16 +4,16 @@
 import * as THREE from 'three';
 import { U, SOFT, TONE } from './light.js';
 
-const VS = 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const VS = 'varying vec2 u; varying vec2 uv0; void main() { u = uv0 = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const DEPTH = /* glsl */`
 uniform highp sampler2D tD; uniform vec2 uNF; uniform vec2 uTan;
 float lin(float d) { return 2.0 * uNF.x * uNF.y / (uNF.y + uNF.x - (d * 2.0 - 1.0) * (uNF.y - uNF.x)); }`;
 // How much of the sky each spot sees, from the depth of the picture. r = 0..1, g = distance (for the blur).
 const GTAO = DEPTH + /* glsl */`
-varying vec2 u; uniform vec2 uPx; uniform vec4 uAo;     // uPx: one pixel of the big picture. uAo: radius (m), strength, fade from, fade to
-vec3 at(vec2 p) { float z = lin(texture2D(tD, p).r); return vec3((p * 2.0 - 1.0) * uTan * z, -z); }
+varying vec2 uv0; uniform vec2 uPx; uniform vec4 uAo;     // uPx: one pixel of the big picture. uAo: radius (m), strength, fade from, fade to
+vec3 at(vec2 p) { p = (floor(p / uPx) + 0.5) * uPx; float z = lin(texture2D(tD, p).r); return vec3((p * 2.0 - 1.0) * uTan * z, -z); }
 void main() {
-  float d = texture2D(tD, u).r, z = lin(d); if (d > 0.99999 || z > uAo.w) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
+  vec2 u = (floor(uv0 / uPx - 0.25) + 0.5) * uPx; float d = texture2D(tD, u).r, z = lin(d); if (d > 0.99999 || z > uAo.w) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
   vec3 P = vec3((u * 2.0 - 1.0) * uTan * z, -z), l = P - at(u - vec2(uPx.x, 0.0)), r = at(u + vec2(uPx.x, 0.0)) - P, b = P - at(u - vec2(0.0, uPx.y)), t = at(u + vec2(0.0, uPx.y)) - P;
   vec3 N = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(b.z) < abs(t.z) ? b : t)), V = normalize(-P); P += N * z * 0.0012;
   ivec2 q = ivec2(gl_FragCoord.xy) & 3; float n1 = float(((q.x ^ q.y) & 1) * 8 + (q.y & 1) * 4 + ((q.x ^ q.y) >> 1) * 2 + (q.y >> 1)) / 16.0, n2 = fract(n1 * 5.0 + 0.3), R = uAo.x * (1.0 + z * 0.035), rad = clamp(R / (z * uTan.y * 2.0), uPx.y * 6.0, 0.22), see = 0.0;
@@ -70,7 +70,7 @@ void main() {
   c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uMix.w, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; gl_FragColor = vec4(c, 1.0);
 }`;
 
-const _v = new THREE.Vector3(), _w = new THREE.Vector4();
+const _v = new THREE.Vector3();
 export class Post {
   constructor(renderer) {
     this.R = renderer; const m = (name, f, uni, o = {}) => new THREE.ShaderMaterial({ name, vertexShader: VS, fragmentShader: f, uniforms: uni, depthTest: false, depthWrite: false, toneMapped: false, ...o }), n = v => ({ value: v }), v2 = () => n(new THREE.Vector2()), D = this.D = { tD: n(null), uNF: U.uNearFar, uTan: v2() };
@@ -83,19 +83,22 @@ export class Post {
       final: m('final', FINAL, { t: n(null), tB: n(null), tR: n(null), uMix: n(new THREE.Vector4(1, 0, 0.2, 0)), uRayC: n(new THREE.Vector3()), uStep: this.px, uGrade: U.uGrade }),
     };
     this.q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.m.final); this.q.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.q); this.cam = new THREE.Camera(); this.glow = 0.55; this.rim = 0.16; this.rayK = 0; this.rayC = new THREE.Vector3(1, 0.85, 0.6);
-    const R = renderer; this.type = R.extensions.has('EXT_color_buffer_float') || R.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType; this.w = this.h = 0;
+    const R = renderer; this.type = R.extensions.has('EXT_color_buffer_float') || R.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType; this.sets = {};
   }
-  size(w, h) {
-    if (w === this.w && h === this.h) return; this.drop(); this.w = w; this.h = h; const o = (a, b, x = {}) => new THREE.WebGLRenderTarget(Math.max(1, a), Math.max(1, b), { type: this.type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, ...x });
-    const A = this.A = o(w, h, { samples: 4, depthBuffer: true }), dt = A.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter; A.texture.name = 'solid';
-    this.B = o(w, h, { depthBuffer: true }); const hw = w >> 1, hh = h >> 1; this.a1 = o(hw, hh, { format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.a2 = this.a1.clone();
-    this.g = []; for (let i = 1; i <= 6; i++) this.g.push([o(w >> i, h >> i), i < 6 ? o(w >> i, h >> i) : null]); this.r1 = o(w >> 2, h >> 2, { format: THREE.RedFormat }); this.r2 = this.r1.clone(); this.px.value.set(1 / w, 1 / h); this.half.value.set(1 / hw, 1 / hh);
+  // The targets for one picture size. 'main' is the screen, 'small' the photo.
+  size(name, w, h) {
+    let T = this.sets[name]; if (!T || T.w !== w || T.h !== h) {
+      this.drop(name); const o = (a, b, x = {}) => new THREE.WebGLRenderTarget(Math.max(1, a), Math.max(1, b), { type: this.type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, ...x }), hw = w >> 1, hh = h >> 1, near = { format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+      T = this.sets[name] = { w, h, A: o(w, h, { samples: 4, depthBuffer: true }), B: o(w, h, { depthBuffer: true }), a1: o(hw, hh, near), a2: o(hw, hh, near), g: [], r1: o(w >> 2, h >> 2, { format: THREE.RedFormat }), r2: o(w >> 2, h >> 2, { format: THREE.RedFormat }) };
+      const dt = T.A.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter; for (let i = 1; i <= 6; i++) T.g.push([o(w >> i, h >> i), i < 6 ? o(w >> i, h >> i) : null]);
+    }
+    this.A = T.A; this.B = T.B; this.a1 = T.a1; this.a2 = T.a2; this.g = T.g; this.r1 = T.r1; this.r2 = T.r2; this.px.value.set(1 / w, 1 / h); this.half.value.set(1 / T.a1.width, 1 / T.a1.height);
   }
-  drop() { if (!this.A) return; this.A.depthTexture.dispose(); for (const t of [this.A, this.B, this.a1, this.a2, this.r1, this.r2, ...this.g.flat()]) t?.dispose(); this.A = null; this.w = 0; }
+  drop(name) { const T = this.sets[name]; if (!T) return; T.A.depthTexture.dispose(); for (const t of [T.A, T.B, T.a1, T.a2, T.r1, T.r2, ...T.g.flat()]) t?.dispose(); delete this.sets[name]; }
   pass(m, to) { this.q.material = m; this.R.setRenderTarget(to); this.R.render(this.sc, this.cam); }
   // Draws the scene and all of the above onto the screen (or into the part of it that the viewport of the renderer shows).
-  render(scene, cam, w, h) {
-    const R = this.R, M = this.m, S = R.shadowMap, layers = cam.layers.mask, sh = S.autoUpdate, clear = R.autoClear; this.size(w, h);
+  render(scene, cam, w, h, name = 'main') {
+    const R = this.R, M = this.m, S = R.shadowMap, layers = cam.layers.mask, sh = S.autoUpdate, clear = R.autoClear; this.size(name, w, h);
     this.D.uTan.value.set(1 / cam.projectionMatrix.elements[0], 1 / cam.projectionMatrix.elements[5]); this.D.tD.value = this.A.depthTexture; U.uDepth.value = null; U.uRes.value.set(w, h);
     try {
       cam.layers.set(0); R.setRenderTarget(this.A); R.render(scene, cam); S.autoUpdate = false;
@@ -115,4 +118,3 @@ export class Post {
     } finally { cam.layers.mask = layers; S.autoUpdate = sh; R.autoClear = clear; R.setRenderTarget(null); }
   }
 }
-void _w;

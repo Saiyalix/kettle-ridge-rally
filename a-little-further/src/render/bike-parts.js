@@ -187,12 +187,12 @@ export function spl(list, t) {
 // Dirt on bike and rider: builds up on loose ground with distance, sheds slowly on tarmac, washes off in rain, puddles and fords.
 const GRIME = { gravel: [0.6, 0.012, '#a89472'], dirt: [0.75, 0.02, '#8f7048'], sand: [0.7, 0.016, '#c9ab78'], scree: [0.55, 0.01, '#9a948a'], grass: [0.45, 0.006, '#7d7146'], mud: [1, 0.06, '#5a432b'], snow: [0.3, 0.012, '#e6ebef'] };
 export class Dirt {
-  constructor(low, high) { this.low = low; this.high = high; this.a = 0.06; this.to = new THREE.Color(); }
+  constructor(low, high) { this.low = low; this.high = high; this.a = 0.03; this.to = new THREE.Color(); }
   step(pose, dt, wet, u) {
     const g = GRIME[pose.surface], sp = Math.abs(pose.speed || 0), way = sp * dt;
     if (pose.surface === 'ford' || pose.surface === 'puddle') this.a += (0.02 - this.a) * (1 - Math.exp(-(pose.surface === 'ford' ? 1.6 : 0.8) * dt * Math.min(1, sp / 3)));
     else if (g && this.a < g[0]) { this.a = Math.min(g[0], this.a + way * g[1] * 0.09 * (1 - 0.5 * wet)); u.uDustCol.value.lerp(this.to.set(g[2]), Math.min(1, way * g[1] * 0.25)); }
-    else this.a += (0.06 - this.a) * (1 - Math.exp(-way * 0.0004));
-    if (wet > 0.2 && pose.surface !== 'mud') this.a += (0.03 - this.a) * (1 - Math.exp(-0.05 * wet * dt)); u.uDust.value.set(this.a, 0, this.low + 0.18 * this.a, this.high * (0.55 + 0.6 * this.a));
+    else this.a += (0.03 - this.a) * (1 - Math.exp(-way * 0.0004));
+    if (wet > 0.2 && pose.surface !== 'mud') this.a += (0.02 - this.a) * (1 - Math.exp(-0.05 * wet * dt)); u.uDust.value.set(this.a, 0, this.low + 0.18 * this.a, this.high * (0.55 + 0.6 * this.a));
   }
 }

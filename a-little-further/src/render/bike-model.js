@@ -289,8 +289,9 @@ export function bikeShape(hi) {
 // ---- the model ------------------------------------------------------------------------------------------------------------------------------
 const SHAPES = {}, shapeOf = hi => SHAPES[hi] || (SHAPES[hi] = bikeShape(hi));
 // One mesh that draws the detailed shape and throws the shadow of the light one: both sit in the same buffers.
+// The light copy that throws the shadow lies a little inside the detailed one: otherwise big smooth panels get speckled by their own shadow.
 export function twoInOne(big, small, material, skeleton, cast = true) {
-  const n = big.i.length; let k = big; if (small && small !== big) { const o = big.p.length / 3; k = Object.create(Kit.prototype); for (const a of ['p', 'n', 'c', 'm', 'uv', 'si', 'sw']) k[a] = big[a].concat(small[a]); k.i = big.i.concat(small.i.map(i => i + o)); }
+  const n = big.i.length; let k = big; if (small && small !== big) { const o = big.p.length / 3; k = Object.create(Kit.prototype); for (const a of ['p', 'n', 'c', 'm', 'uv', 'si', 'sw']) k[a] = big[a].concat(small[a]); for (let q = 0, V = small.p.length / 3; q < V; q++) { const t = small.m[q * 4 + 3], d = t === 1 || t === 6 || t === 7 || small.m[q * 4 + 2] >> 4 === 2 ? 0.014 : small.m[q * 4 + 2] >> 4 === 6 ? 0.01 : 0.003; for (let e = 0; e < 3; e++) k.p[(o + q) * 3 + e] -= small.n[q * 3 + e] * d; } k.i = big.i.concat(small.i.map(i => i + o)); }
   const m = k.mesh(material, skeleton), g = m.geometry, N = k.i.length; g.setDrawRange(0, n); m.castShadow = cast; m.receiveShadow = true; if (N > n) { m.onBeforeShadow = () => g.setDrawRange(n, N - n); m.onAfterShadow = () => g.setDrawRange(0, n); } return m;
 }
 export function makeBike({ quality = null } = {}) {

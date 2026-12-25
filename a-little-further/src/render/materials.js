@@ -52,11 +52,21 @@ float ggx(vec3 n, vec3 v, vec3 l, float r) {
   return a2 / (d * d) * 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));       // without pi: our sun is already divided by it
 }
 vec2 envAB(float r, float nv) { vec4 q = r * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; return vec2(-1.04, 1.04) * a + q.zw; }
+#ifdef OWN_SURF
+uniform vec4 uFoot; uniform vec2 uFootY;
+float footShade(vec3 w) {                                                 // where the wheels stand and under the belly of the bike the sky is hidden
+  if (uFootY.y < 0.01) return 1.0; vec2 p = w.xz - uFoot.xy, q = vec2(dot(p, vec2(uFoot.w, -uFoot.z)), dot(p, uFoot.zw)); if (dot(p, p) > 6.0 || abs(w.y - uFootY.x) > 1.5) return 1.0;
+  float a = q.x * q.x, b = max(abs(q.y) - 0.62, 0.0), c = abs(q.y) - 0.74; return 1.0 - uFootY.y * (0.52 * exp(-a * 7.0 - b * b * 9.0) + 0.42 * exp(-a * 90.0 - c * c * 16.0));
+}
+#endif
 vec3 lightUp(vec3 alb, vec3 emi, out float ambShare) {
   vec3 V = -normalize(vRay), W = vRay + cameraPosition, L = uSunDir; float nl = dot(N, L), thick, sh = 0.0, gl = dot(gN, L);
   if (gl > -0.12 || sSoft > 0.01) sh = sunSoft(W, gN * (gl < 0.0 ? 0.0 : 1.0), thick); else thick = 1.0;
   float sun = sh * max(nl, 0.0), w = sSoft * 0.55; if (sSoft > 0.01) sun = sh * max((nl + w) / (1.0 + w), 0.0) / (1.0 + w * 0.6);
   sun *= mix(1.0, sAO, 0.35);
+  #ifdef OWN_SURF
+    { float f = footShade(W); sAO *= f; sun *= mix(1.0, f, 0.55); }
+  #endif
   float ndv = max(dot(N, V), 0.0); vec3 dif = alb * (1.0 - sMetal), dir = dif * uSunCol * sun;
   if (sSoft > 0.01) {                                                     // light from behind through leaves, grass, wool, snow, ears
     float to = max(dot(-V, L), 0.0), t = to * to; t = 0.16 * max(0.25 - nl, 0.0) + t * t * (0.55 + 0.65 * (1.0 - ndv));
@@ -168,19 +178,18 @@ varying vec2 vG; varying vec4 vMat; uniform float uFast; uniform vec4 uGo; unifo
 void ply(float layer, float n, float k, vec3 p, vec3 dx, vec3 dy, float mixer, out vec3 g, out vec2 ht) {
   vec2 u = p.xz * n; vec4 t = det(layer, u, dx.xz * n, dy.xz * n); g = vec3(t.x, 0.0, t.y); ht = t.zw;
   #if LEVEL > 1
-    mat2 R = mat2(4.0, -3.0, 3.0, 4.0) * k; vec4 q = det(layer, R * p.xz, R * dx.xz, R * dy.xz); vec2 b = vec2(4.0 * q.x - 3.0 * q.y, 3.0 * q.x + 4.0 * q.y) * 0.2; g = mix(g, vec3(b.x, 0.0, b.y), mixer); ht = mix(ht, q.zw, mixer);
+    mat2 R = mat2(-3.0, -4.0, 4.0, -3.0) * k; vec4 q = det(layer, R * p.xz, R * dx.xz, R * dy.xz); vec2 b = vec2(-3.0 * q.x - 4.0 * q.y, 4.0 * q.x - 3.0 * q.y) * 0.2; g = mix(g, vec3(b.x, 0.0, b.y), mixer); ht = mix(ht, q.zw, mixer);
   #endif
 }
 void land(inout vec3 col, vec3 w, vec3 dx, vec3 dy, float verge) {
   float gd = length(vRay), k = uDetOn * (1.0 - smoothstep(55.0, 120.0, gd)); float gr = max(1.0 - w.x - w.y - w.z, 0.0);
   float n1 = vnoise(vG / 4.0, 256.0), n2 = vnoise(vG / 16.0 + 3.0, 64.0);
-  col *= 1.0 + (n1 - 0.5) * 0.10 + (n2 - 0.5) * 0.12;
+  col *= 1.0 + (n1 - 0.5) * 0.12 + (n2 - 0.5) * 0.14; col *= mix(vec3(1.0), mix(vec3(0.84, 0.97, 0.86), vec3(1.08, 1.0, 0.86), smoothstep(0.25, 0.75, vnoise(vG / 32.0 + 17.0, 32.0) * 0.6 + n1 * 0.4)), gr * 0.8);      // lush here, dry there
   sRough = 0.93; sSoft = 0.0; float hh = 0.5; vec3 g = vec3(0.0), G; vec2 t;
   if (k > 0.004) {
-    vec3 P = vec3(vG.x, vRay.y + cameraPosition.y, vG.y); float mixer = smoothstep(0.35, 0.65, vnoise(vG / 2.0 + 9.0, 512.0)), best = -1.0, ao = 1.0, lum = 1.0;
-    vec4 W = vec4(gr, w.x, w.y, w.z); W.xy += vec2(0.0, verge * 0.0);
-    if (gr > 0.02) { ply(${LAYER.grass}, ${(850 / 1024).toFixed(9)}, ${(105 / 1024).toFixed(9)}, P, dx, dy, mixer, G, t); best = gr + t.x * 0.35; g = G * 0.75; hh = t.x; lum = 0.70 + 0.62 * t.y; ao = 0.72 + 0.28 * smoothstep(0.05, 0.5, t.x); }
-    if (verge > 0.02) { ply(${LAYER.gravel}, ${(731 / 1024).toFixed(9)}, ${(76 / 1024).toFixed(9)}, P, dx, dy, mixer, G, t); float b = verge * 1.1 + (t.x - 0.5) * 0.9, m = smoothstep(-0.12, 0.12, b - best * 0.75); g = mix(g, G * 0.8, m); lum = mix(lum, 0.80 + 0.42 * t.y, m); ao = mix(ao, 0.72 + 0.28 * smoothstep(0.05, 0.35, t.x), m); hh = mix(hh, t.x, m); best = mix(best, b, m); }
+    vec3 P = vec3(vG.x, vRay.y + cameraPosition.y, vG.y); float mixer = smoothstep(0.30, 0.70, vnoise(vG / 4.0 + 9.0, 256.0) * 0.6 + vnoise(vG + 31.0, 1024.0) * 0.4), best = -1.0, ao = 1.0, lum = 1.0;
+    if (gr > 0.02) { ply(${LAYER.grass}, ${(850 / 1024).toFixed(9)}, ${(105 / 1024).toFixed(9)}, P, dx, dy, mixer, G, t); best = gr + t.x * 0.35; g = G * 0.55; hh = t.x; lum = 0.76 + 0.50 * t.y; ao = 0.78 + 0.22 * smoothstep(0.05, 0.5, t.x); }
+    if (verge > 0.02) { ply(${LAYER.gravel}, 1.125, ${(131 / 1024).toFixed(9)}, P, dx, dy, mixer, G, t); float b = verge * 1.1 + (t.x - 0.5) * 0.9, m = smoothstep(-0.12, 0.12, b - best * 0.75); g = mix(g, G * 0.8, m); lum = mix(lum, 0.80 + 0.42 * t.y, m); ao = mix(ao, 0.72 + 0.28 * smoothstep(0.05, 0.35, t.x), m); hh = mix(hh, t.x, m); best = mix(best, b, m); }
     if (w.y > 0.02) { ply(${LAYER.sand}, ${(427 / 1024).toFixed(9)}, ${(22 / 1024).toFixed(9)}, P, dx, dy, mixer * 0.6, G, t); float b = w.y + t.x * 0.35, m = smoothstep(-0.08, 0.08, b - best); g = mix(g, G * 0.8, m); lum = mix(lum, 0.82 + 0.36 * t.y, m); ao = mix(ao, 1.0, m); hh = mix(hh, t.x, m); best = max(best, b); }
     if (w.z > 0.02) { ply(${LAYER.snow}, 0.5, ${(26 / 1024).toFixed(9)}, P, dx, dy, mixer, G, t); float b = w.z + t.x * 0.35, m = smoothstep(-0.10, 0.10, b - best); g = mix(g, G * 0.7, m); lum = mix(lum, 0.93 + 0.14 * t.x, m); ao = mix(ao, 1.0, m); hh = mix(hh, t.x, m); sRough = mix(sRough, 0.68, m); best = max(best, b); }
     if (w.x > 0.02) {
@@ -197,6 +206,16 @@ void land(inout vec3 col, vec3 w, vec3 dx, vec3 dy, float verge) {
   // fast: the ground close by runs into long strokes
   if (uFast > 0.01 && gd < 26.0) { vec2 p = vG - uGo.xy; float st = vnoise(vec2(dot(p, vec2(uDir.y, -uDir.x)) * 3.2 + 300.0, dot(p, uDir) * 0.16 + uGo.z * 0.16), 640.0); col *= 1.0 + (st - 0.5) * 0.30 * uFast * (1.0 - smoothstep(7.0, 26.0, gd)); }
 }`;
+
+// Gets the shaders of another level ready in the background with copies of everything that is lit. Resolves when the graphics card has them.
+export function precompile(view, q) {
+  const n = LEVELS[q], old = level.n, R = view.renderer, tmp = new THREE.Scene(), seen = new Map(), sh = q === 'high' ? 3 : q === 'mid' ? 1 : 0, t0 = R.getRenderTarget(); tmp.fog = view.scene.fog; tmp.add(view.hemi.clone());
+  for (let i = 0; i < Math.max(sh, 1); i++) { const l = new THREE.DirectionalLight(); l.castShadow = i < sh; tmp.add(l); }
+  view.scene.traverse(o => { const m = o.material; if (!m?.isMaterial || !o.geometry) return; const k = m.uuid + !!o.isInstancedMesh + !!o.receiveShadow + !!o.instanceColor; if (seen.has(k)) return; const c = new m.constructor(); for (const p of Object.keys(m)) if (p !== 'uuid' && p !== 'version' && p !== '_listeners') c[p] = p === 'userData' ? { ...m[p] } : m[p]; if (m.defines) { c.defines = { ...m.defines }; if ('LEVEL' in c.defines) c.defines.LEVEL = n; }
+    const w = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, c, 1) : new THREE.Mesh(o.geometry, c); if (o.instanceColor) w.instanceColor = o.instanceColor; w.receiveShadow = o.receiveShadow; seen.set(k, w); tmp.add(w); });
+  let done; level.n = n; try { R.setRenderTarget(q === 'high' ? view.warmTarget || (view.warmTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })) : null); done = R.compileAsync(tmp, view.camera); } catch (e) { done = Promise.reject(e); } finally { level.n = old; R.setRenderTarget(t0); }
+  view.twins = tmp; return Promise.race([done, new Promise(r => setTimeout(r, 6000))]).then(() => { setTimeout(() => { for (const w of seen.values()) w.material.dispose(); if (view.twins === tmp) view.twins = null; }, 1500); });
+}
 
 export function makeMaterials() {
   const M = {};
@@ -249,7 +268,14 @@ export function makeMaterials() {
             float lane = min(abs(ad - hw * 0.5 - 0.75), abs(ad - hw * 0.5 + 0.75)), pol = 1.0 - smoothstep(0.15, 0.65, lane);
             float cell = floor(s / 17.0), r1 = hsh(vec2(mod(cell, 512.0), 3.0)), r2 = hsh(vec2(mod(cell, 512.0), 11.0)); vec2 pc = vec2((r2 - 0.5) * hw * 1.1, (cell + 0.3 + 0.4 * r1) * 17.0), pw = vec2(0.5 + 0.9 * r2, 1.0 + 3.4 * fract(r1 * 7.0)), pd = abs(q - pc) - pw;
             float pe = max(pd.x, pd.y), px = max(fwidth(pe), 0.004), patch_ = r1 < 0.30 ? 1.0 - smoothstep(-px, px, pe) : 0.0, seam = r1 < 0.30 ? (1.0 - smoothstep(0.02, 0.03 + px, abs(pe))) * min(1.0, 0.03 / px) : 0.0;
-            float cn = vnoise(q * vec2(0.55, 0.30) + 71.0, 4096.0) + (vnoise(q * 2.3 + 13.0, 4096.0) - 0.5) * 0.20, cw = max(fwidth(cn), 0.002), crack = (1.0 - smoothstep(0.004, 0.006 + cw * 1.2, abs(cn - 0.5))) * smoothstep(0.52, 0.66, nF) * (1.0 - patch_) * min(1.0, 0.010 / cw) * near;
+            // cracks: the seams between broken plates, only where the road is tired; and now and then one right across
+            float crack = 0.0, tired = smoothstep(0.68, 0.80, vnoise(q * vec2(0.28, 0.14) + 71.0, 4096.0)) * (1.0 - patch_);
+            if (gd < 45.0) {
+              float w = 0.0035, fade = 1.0 - smoothstep(14.0, 42.0, gd), pw2 = max(length(qx), length(qy) * 0.5);
+              if (tired > 0.01) { vec2 g2 = q * vec2(1.15, 0.85) + (vec2(vnoise(q * 3.1, 4096.0), vnoise(q * 3.1 + 50.0, 4096.0)) - 0.5) * 0.34, ic = floor(g2); float d1 = 9.0, d2 = 9.0; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { vec2 o = ic + vec2(i, j), h2 = vec2(hsh(mod(o, 4096.0)), hsh(mod(o, 4096.0) + 37.0)), v = o + 0.15 + 0.7 * h2 - g2; float dd = dot(v, v); if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd; } float e = (sqrt(d2) - sqrt(d1)) * 0.5; crack = (1.0 - smoothstep(w * 0.4, w + pw2, e)) * min(0.85, w * 2.6 / pw2) * tired * step(0.3, nF + tired * 0.25); }
+              float ca = floor(s / 41.0), cy = (ca + 0.2 + 0.6 * hsh(vec2(mod(ca, 512.0), 5.0))) * 41.0, across = abs(s - cy + (vnoise(vec2(d * 1.7 + 80.0, ca), 4096.0) - 0.5) * 0.9 + (vnoise(vec2(d * 6.0 + 20.0, ca), 4096.0) - 0.5) * 0.16); if (hsh(vec2(mod(ca, 512.0), 8.0)) < 0.45) crack = max(crack, (1.0 - smoothstep(w * 0.4, w + pw2, across)) * min(0.85, w * 2.6 / pw2) * smoothstep(-1.0, 1.0, d * (hsh(vec2(ca, 2.0)) - 0.5) * 4.0 + 1.0));
+              crack *= fade;
+            }
             vec4 t = rdet(${LAYER.asphalt}, 0.8333, q, qx, qy); float amp = k * (1.0 - 0.75 * blur);
             col = top * (1.0 - 0.07 * pol + (nF - 0.5) * 0.10 * near) * (1.0 - 0.17 * patch_) * (1.0 + ((t.w - 0.42) * 0.62 + (t.z - 0.55) * 0.25) * amp * (1.0 - 0.45 * pol));
             col *= 1.0 - 0.55 * seam - 0.62 * crack; sl = t.xy * amp * (0.8 - 0.45 * pol); h = t.z; rgh = mix(0.86, 0.60, pol) - 0.12 * seam; ao = 1.0 - 0.18 * smoothstep(0.4, 0.1, t.z) * amp;
@@ -263,7 +289,7 @@ export function makeMaterials() {
             col = top * mix(vec3(1.05), vec3(0.84, 0.90, 0.97), tr) * (1.0 + (t.z - 0.5) * 0.16 * amp + print * 0.05); sl = t.xy * amp * (1.0 - 0.6 * tr); sl.x += -sign(d) * sign(ad - 1.05) * 0.28 * smoothstep(0.75, 0.5, abs(ad - 1.05)) * smoothstep(0.2, 0.45, abs(ad - 1.05)) * near; rgh = mix(0.72, 0.42, tr); sft = 0.35 * (1.0 - tr); ao = 1.0 - 0.1 * tr; h = t.z;
           } else {
             // gravel: stones, two pale tracks where they are pressed in. dirt: clods and dark ruts, puddles after rain. sand: ripples.
-            float gr = vKind.y, sa = vTop.w; vec4 t = gr > 0.5 ? rdet(${LAYER.gravel}, 0.7143, q, qx, qy) : sa > 0.5 ? rdet(${LAYER.sand}, 0.4167, q, qx, qy) : rdet(${LAYER.soil}, 0.5556, q, qx, qy), t2 = rdet(gr > 0.5 ? ${LAYER.gravel} : ${LAYER.soil}, 0.2817, q.yx + 3.3, qx.yx, qy.yx);
+            float gr = vKind.y, sa = vTop.w; vec4 t = gr > 0.5 ? rdet(${LAYER.gravel}, 1.125, q, qx, qy) : sa > 0.5 ? rdet(${LAYER.sand}, 0.4167, q, qx, qy) : rdet(${LAYER.soil}, 0.5556, q, qx, qy), t2 = rdet(gr > 0.5 ? ${LAYER.gravel} : ${LAYER.soil}, 0.2817, q.yx + 3.3, qx.yx, qy.yx);
             float amp = k * (1.0 - 0.7 * blur), press = rut * (gr > 0.5 ? 0.62 : 0.5); h = mix(t.z, 0.5 + (t2.z - 0.5) * 0.5, 0.25);
             col = top * (gr > 0.5 ? 0.95 + 0.11 * rut : 1.05 - 0.13 * rut) * (1.0 + (nB - 0.5) * 0.10) * (1.0 + ((t.w - 0.45) * 0.62 + (t.z - 0.42) * 0.50 + (t2.w - 0.45) * 0.30) * amp * (1.0 - press));
             sl = t.xy * amp * (1.0 - press) * (gr > 0.5 ? 1.0 : 0.85); sl.x += -sign(d) * sign(ad - 1.05) * 0.20 * smoothstep(0.75, 0.5, abs(ad - 1.05)) * smoothstep(0.2, 0.45, abs(ad - 1.05)) * near; ao = 1.0 - 0.34 * smoothstep(0.35, 0.05, t.z) * amp * (1.0 - press); rgh = 0.94;

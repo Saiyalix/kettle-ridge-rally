@@ -27,7 +27,7 @@ export const SURF = {
   snow:    { m: 2.0, bump: 0.6,  rough: 0.7,  metal: 0, soft: 0.3 },
   sand:    { m: 2.4, bump: 0.7,  rough: 0.95, metal: 0, soft: 0 },
   soil:    { m: 1.8, bump: 0.9,  rough: 0.95, metal: 0, soft: 0 },
-  gravel:  { m: 1.4, bump: 1.0,  rough: 0.92, metal: 0, soft: 0 },
+  gravel:  { m: 0.9, bump: 1.0,  rough: 0.92, metal: 0, soft: 0 },
   asphalt: { m: 1.2, bump: 0.7,  rough: 0.88, metal: 0, soft: 0 },
 };
 export const SURF_NAMES = Object.keys(SURF);

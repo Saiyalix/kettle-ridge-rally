@@ -59,6 +59,11 @@ function water(patch) {
         vec3 r = reflect(v, N); r.y = abs(r.y) + 0.012; r = normalize(r);
         #if LEVEL > 0
           vec3 mirror = skyAt(r);
+          #if LEVEL == 1
+            { vec3 r2 = reflect(v, normalize(vec3(n.x * 0.3, N.y, n.y * 0.3 + 0.02))); r2.y = abs(r2.y) + 0.012; mirror = mix(mirror, skyAt(normalize(r2)), 0.5); }
+          #elif LEVEL > 1
+            { vec3 r2 = reflect(v, normalize(vec3(n.x * 0.35, N.y, n.y * 0.35 + 0.02))), r3 = reflect(v, normalize(vec3(n.x * 1.7, N.y, n.y * 1.7))); r2.y = abs(r2.y) + 0.012; r3.y = abs(r3.y) + 0.012; mirror = mirror * 0.4 + skyAt(normalize(r2)) * 0.3 + skyAt(normalize(r3)) * 0.3; }       // rough water smears what it mirrors
+          #endif
         #else
           vec3 mirror = clearSky(r);
         #endif
@@ -75,9 +80,9 @@ function water(patch) {
           // glitter: tiny facets that catch the sun for a moment, a road of light towards it
           float road = pow(max(normalize(vec3(H.x, H.y * 2.6, H.z)).y, 0.0), 40.0);
           #if LEVEL > 0
-            float gl = texture(uNoise3, vec3(vW.xz * vec2(1.7, 2.6) + t * vec2(0.09, 0.14), t * 0.55)).a * texture(uNoise3, vec3(vW.zx * vec2(3.1, 2.2) - t * 0.11, t * 0.4)).b; spec += uSunL * sh * road * smoothstep(0.34, 0.47, gl) * 6.0;
+            float gl = texture(uNoise3, vec3(vW.xz * vec2(1.7, 2.6) + t * vec2(0.09, 0.14), t * 0.55)).a * texture(uNoise3, vec3(vW.zx * vec2(3.1, 2.2) - t * 0.11, t * 0.4)).b; spec *= 0.12 + 0.88 * smoothstep(0.24, 0.40, gl); spec += uSunL * sh * road * smoothstep(0.34, 0.47, gl) * 6.0;
           #else
-            spec += uSunL * sh * road * smoothstep(0.58, 0.72, w1.a) * 2.0;
+            spec += uSunL * sh * road * smoothstep(0.70, 0.82, w1.a) * 1.2;
           #endif
           // foam: a line that breathes up and down the shore, and torn patches behind it
           float wave = 0.5 + 0.5 * sin(t * 0.7 + w1.g * 9.0), torn = w1.b * 0.55 + w2.r * 0.55, line = smoothstep(0.82 + 0.05 * wave, 0.88 + 0.05 * wave, s + (torn - 0.5) * 0.12), lace = smoothstep(0.70, 0.84, s) * smoothstep(0.58, 0.66, torn + 0.06 * wave), foam = clamp(line * (0.50 + 0.50 * smoothstep(0.38, 0.55, torn)) + lace * 0.45, 0.0, 1.0);

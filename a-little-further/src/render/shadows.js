@@ -9,6 +9,7 @@ const SETS = {
   high: [{ half: 12, ahead: 8.5, size: 2048, reach: 60 }, { half: 42, ahead: 32, size: 2048, reach: 120 }, { half: 150, ahead: 120, size: 2048, reach: 220 }],
   mid: [{ half: 44, ahead: 30, size: 2048, reach: 120 }], low: [],
 };
+const NONE = new THREE.DepthTexture(1, 1); NONE.compareFunction = THREE.LessEqualCompare; NONE.needsUpdate = true; for (const k of ['uSh0', 'uSh1', 'uSh2']) U[k].value = NONE;      // an empty slot must hold a texture of the right kind, or nothing is drawn
 const _d = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3();
 
 export class Shadows {
@@ -21,7 +22,7 @@ export class Shadows {
   setQuality(q) {
     this.set = SETS[q] || []; const n = this.set.length;
     this.lights.forEach((l, i) => {
-      const S = this.set[i], on = !!S; l.castShadow = on; if (i) l.visible = on; U['uSh' + i].value = null; U['uSd' + i].value = null; if (l.shadow.map) { l.shadow.map.depthTexture?.dispose(); l.shadow.map.dispose(); l.shadow.map = null; } if (!on) return;
+      const S = this.set[i], on = !!S; l.castShadow = on; if (i) l.visible = on; U['uSh' + i].value = NONE; U['uSd' + i].value = null; if (l.shadow.map) { l.shadow.map.depthTexture?.dispose(); l.shadow.map.dispose(); l.shadow.map = null; } if (!on) return;
       const m = l.shadow.map = new THREE.WebGLRenderTarget(S.size, S.size, this.raw ? { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false } : {}), d = m.depthTexture = new THREE.DepthTexture(S.size, S.size, THREE.UnsignedIntType);
       d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; l.shadow.mapSize.set(S.size, S.size);
       const c = l.shadow.camera; c.left = c.bottom = -S.half; c.right = c.top = S.half; c.far = S.reach + S.half * 2 + 40; c.updateProjectionMatrix(); U['uSh' + i].value = d; if (i < 2 && this.raw) U['uSd' + i].value = m.texture;

@@ -40,7 +40,7 @@ export function arch(g, lod) {
   const n = lod ? 7 : 12, m = lod ? 9 : 18, bands = [[1, 1, 1], [0.93, 0.76, 0.62], [1, 1, 1], [0.88, 0.68, 0.52]];
   const at = t => { const a = Math.PI * t; return [-Math.cos(a) * 6.2 - 0.3 * Math.sin(a * 3), -0.6 + Math.pow(Math.sin(a), 0.6) * 10.0, Math.sin(a * 2 + 0.5) * 0.7]; }, rad = t => 1.35 + 1.45 * Math.pow(Math.abs(t - 0.5) * 2, 2.2);
   const ring = j => { const t = j / m, o = at(t), a = at(Math.max(0, t - 0.01)), b = at(Math.min(1, t + 0.01)), T = nrm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), U = nrm([-T[1], T[0], 0]), q = rad(t); return Array.from({ length: n }, (_, k) => { const w = k / n * TAU, r = q * (1 + 0.22 * (rnd(k * 7 + j, 3) - 0.5)); return [o[0] + U[0] * Math.cos(w) * r, o[1] + U[1] * Math.cos(w) * r, o[2] + Math.sin(w) * r * 0.95]; }); };
-  g.surf('rock'); let A = ring(0); for (let j = 0; j < m; j++) { const B = ring(j + 1); for (let k = 0; k < n; k++) { const l = (k + 1) % n, c = bands[Math.max(0, Math.floor(A[k][1] / 1.1)) % 4], v = 0.94 + 0.1 * rnd(k, j); g.col([c[0] * v, c[1] * v, c[2] * v], 1); g.quad(A[k], B[k], B[l], A[l]); } A = B; }
+  g.surf('rock'); let A = ring(0); for (let j = 0; j < m; j++) { const B = ring(j + 1); for (let k = 0; k < n; k++) { const l = (k + 1) % n, c = bands[Math.max(0, Math.floor(A[k][1] / 1.1)) % 4], v = 0.94 + 0.1 * rnd(k, j); g.col([c[0] * v, c[1] * v, c[2] * v], 1); g.quad(A[k], A[l], B[l], B[k]); } A = B; }
   for (let i = 0; i < (lod ? 2 : 7); i++) { const s = rr(i, 2, 0.5, 1.3); rock(g, (i % 2 ? 1 : -1) * rr(i, 3, 4, 8.6), 0.3, rr(i, 4, -3.2, 3.2), s * 1.2, s, s, lod ? 0 : 1, i + 20, { cuts: 8 }); }
 }
 // One dressed stone that you see from the front, the back and the top. e = how much its edges are worn.

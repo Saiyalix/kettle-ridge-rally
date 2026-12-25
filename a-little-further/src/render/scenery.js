@@ -62,16 +62,16 @@ export class Scenery {
   ask(p) { if (p && !p.asked) { p.asked = true; this.wanted.push(p); } return p; }
   mesh(geo, mat) { const m = new THREE.InstancedMesh(geo, this.M[mat] || this.M.grass, 32); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(32 * 3), 3); m.frustumCulled = false; m.count = 0; m.userData.cap = 32; m.visible = false; m.castShadow = m.receiveShadow = false; this.root.add(m); return m; }
   build1(p) {
-    const geo = geometryOf(p.fn), m = p.mesh = this.mesh(geo, p.mat); m.receiveShadow = true; m.castShadow = p.cast; p.asked = true; if (!p.cast) return p;
+    const geo = geometryOf(p.fn, p.mat !== 'cover'), m = p.mesh = this.mesh(geo, p.mat); m.receiveShadow = true; m.castShadow = p.cast; p.asked = true; if (!p.cast) return p;
     // which = how many of the list throw a shadow into this shadow map; right = half the width of what it covers (metres)
     const drawn = (o, which) => { o.onBeforeShadow = (r, s, c, sc) => { o.userData.n = o.count; o.count = which(Math.max(sc.right || 1e3, 1) * 2.1 + 9); }; o.onAfterShadow = () => { o.count = o.userData.n; }; };
-    drawn(m, reach => (reach < p.from ? 0 : p.n + p.t)); const s = p.shade = this.mesh(geo, p.mat); s.castShadow = true;
+    drawn(m, reach => (reach < p.lo ? 0 : p.n + p.t)); const s = p.shade = this.mesh(geo, p.mat); s.castShadow = true;
     drawn(s, reach => { if (reach >= p.from) return 0; let a = 0, b = s.userData.d ? Math.min(s.userData.n0 || 0, s.userData.d.length) : 0; while (a < b) { const q = (a + b) >> 1; if (s.userData.d[q] < reach) a = q + 1; else b = q; } return a; });
     return p;
   }
   pool(kind) {
     let p = this.pools.get(kind); if (p) return p; const K = KINDS[kind] || KINDS.bush, cast = K.cast !== false && !K.small && !K.sign, f = (fn, c) => (fn ? this.part(fn, K.mat, c) : null);
-    p = { K, near: f(K.near, cast && !K.mid), mid: f(K.mid, cast), far: f(K.far, cast) }; this.pools.set(kind, p); return p;
+    p = { K, near: f(K.near, cast && !K.mid), mid: f(K.mid, cast), far: f(K.far, cast) }; if (p.far) p.far.far = true; this.pools.set(kind, p); return p;
   }
   need(kind) { const p = this.pool(kind); if (!this.low || !p.mid) this.ask(p.near); this.ask(p.mid); this.ask(p.far); }
   room(m, n) {                                      // make place for n instances
@@ -184,9 +184,9 @@ export class Scenery {
     return true;
   }
   coverTint(o, ny, g, out) {
-    const R = REGIONS[o.region], v = 0.92 + 0.16 * o.tint; let c, k = 0;                       // k = how much of its own colour, the rest is the ground it stands on
+    const R = REGIONS[o.region], v = 0.96 + 0.08 * o.tint; let c, k = 0;                       // k = how much of its own colour, the rest is the ground it stands on
     groundColor(o.w, 0, o.x, o.y, o.z, ny, 0, g);
-    if (o.kind === 'turf') { c = lin(R.leaf.grass); k = 0.38; } else if (o.kind === 'tall') { c = lin(R.leaf.grass); k = 0.6; } else if (o.kind === 'clover') { c = lin(R.leaf.fern); k = 0.75; } else if (o.kind === 'dry') { c = lin(o.region === 'snow' ? '#b9ab84' : o.region === 'canyon' ? '#d2ae6a' : R.leaf.grass); k = 0.85; }
+    if (o.kind === 'turf') { c = lin(R.leaf.grass); k = 0.10; } else if (o.kind === 'lush') { c = lin(R.leaf.grass); k = 0.18; } else if (o.kind === 'tall') { c = lin(R.leaf.grass); k = 0.32; } else if (o.kind === 'clover') { c = lin(R.leaf.fern); k = 0.45; } else if (o.kind === 'dry') { c = lin(o.region === 'snow' ? '#b9ab84' : o.region === 'canyon' ? '#d2ae6a' : R.leaf.grass); k = 0.85; }
     else if (o.kind === 'leaves') { c = lin([R.leaf.oak, R.leaf.birch, R.leaf.maple][Math.floor(o.tint * 2.99)]); k = 1; } else if (o.kind === 'pebbles') { c = mixc(lin(R.rock), lin(R.verge), 0.35); k = 0.9; } else { out[0] = out[1] = out[2] = 1; return; }
     for (let j = 0; j < 3; j++) out[j] = lerp(g[j], c[j], k) * v;
   }
@@ -227,7 +227,7 @@ export class Scenery {
     for (const p of this.parts.values()) if (p.mesh) { this.fill(p); }
   }
   fill(p) {
-    const m = p.mesh, all = p.n + p.t; p.from = this.L.near; m.count = p.n; m.visible = all > 0; if (p.shade) p.shade.visible = false; if (!all) return; this.room(m, all); this.copy(m, p.list, 0); if (p.t) this.copy(m, p.tail, p.n); this.send(m, all);
+    const m = p.mesh, all = p.n + p.t; p.from = this.L.near; p.lo = p.far ? this.L.mid : p.from; m.count = p.n; m.visible = all > 0; if (p.shade) p.shade.visible = false; if (!all) return; this.room(m, all); this.copy(m, p.list, 0); if (p.t) this.copy(m, p.tail, p.n); this.send(m, all);
     if (!p.shade || !this.L.around) return;
     // the crisp shadow map close by takes the nearest ones only: sorted by distance
     const s = p.shade, near = [], px = this.last.x - this.ox, pz = this.last.z - this.oz, A = m.instanceMatrix.array; for (let i = 0; i < all; i++) { const x = A[i * 16 + 12] - px, z = A[i * 16 + 14] - pz, d = Math.sqrt(x * x + z * z); if (d < p.from + 2) near.push([d, i]); }

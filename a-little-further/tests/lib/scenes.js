@@ -53,7 +53,8 @@ export function studio() {
   for (const q of ['#ui', '#hud', '#screens', '#touch', '#boot', '.hud']) for (const n of document.querySelectorAll(q)) n.style.display = 'none';
   let rnd = 1; Math.random = () => { rnd = (rnd + 0x6D2B79F5) | 0; let t = Math.imul(rnd ^ (rnd >>> 15), 1 | rnd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const S = window.__studio = { scene: null, state: null, cam: null, thing: null };
-  const size = small => { cv.style.width = small ? '160px' : ''; cv.style.height = small ? Math.round(160 * innerHeight / innerWidth) + 'px' : ''; V.resize(); };
+  // While we get everything in place nothing is drawn: the world itself is left out, small preparations (clouds, textures) go on as usual. Ten times faster, same picture.
+  let quick = false; const R0 = V.renderer.render; V.renderer.render = function (sc, cam) { if (!quick || sc !== V.scene) R0.call(this, sc, cam); }; if (V.draw_) { const d = V.draw_; V.draw_ = function (...a) { if (!quick) d.apply(this, a); }; }
   // our own camera: put in place of the game's just before it draws
   const own = V.chase.apply.bind(V.chase); V.chase.apply = (ox, oz) => {
     if (S.cam) { const O = V.chase.out, c = S.cam; O.p.set(...c.p); O.l.set(...c.l); O.fov = c.fov; O.roll = O.shift = O.sy = 0; } own(ox, oz);
@@ -80,7 +81,7 @@ export function studio() {
     return null;
   }
   S.make = async (sc, first) => {
-    S.scene = sc; S.cam = null; rnd = 12345; const T = G.trip, { Route } = await import('/src/world/route.js'); size(true);
+    S.scene = sc; S.cam = null; S.copy = null; rnd = 12345; const T = G.trip, { Route } = await import('/src/world/route.js'); quick = true;
     const spec = { ...T.spec, region: sc.region, road: sc.road, weather: sc.weather || 'clear', length: 1500, twist: sc.twist ?? 0.5, hills: 0.6, trouble: sc.trouble || [], amount: sc.amount ?? 0, meets: sc.meets || [], treats: { coin: 0, can: 0, tools: 0, parcel: 0, photo: 0, ramp: 0 }, stop: sc.stop || 'cafe', stopName: 'Halfway', depth: sc.depth || 0 };
     Object.assign(T.spec, spec); T.weather = spec.weather; T.weatherHeld = spec.weather; T.time = sc.hour; T.tick = () => []; T.leg = null; T._base = null; G.scene = null; G.mode = 'ride'; G.paused = false; G.autopilot = false; G.save = () => {};
     // the sun of this hour, before we look for a place that faces it
@@ -92,24 +93,25 @@ export function studio() {
     G.robot.reset(); G.copyPose(G.now); G.copyPose(G.was); R.update(b.x, b.z); S.state.camera = { mode: sc.at.stop ? 'stop' : 'ride', focus: sc.at.stop ? L.stop : null, near: true, panel: false };
     follow(); const settled = await settle();
     if (back) { G.autopilot = true; await run(back / 17); } else if (sc.slide) { for (const [t, u] of [[0.25, 0], [sc.slide, 1]]) await run(t, { steer: u, gas: 1, brake: 0 }); } else { const keep = S.thing && { ...S.thing }; await run(1.2, null, () => { if (keep && S.thing.group === 'mover') { Object.assign(S.thing, { x: keep.x, z: keep.z, y: keep.y, heading: keep.heading }); } }); }
-    if (S.thing?.kind === 'sheep' || S.thing?.kind === 'tractor') follow(); const again = await settle(); size(false); for (let i = 0; i < 5; i++) { draw(1 / 60); await nap(); }
+    if (S.thing?.kind === 'sheep' || S.thing?.kind === 'tractor') follow(); const again = await settle(); for (let i = 0; i < 4; i++) draw(1 / 60); quick = false;
     return { seed: R.seed, s: Math.round(s), settled: settled && again, time: G.trip.time };
   };
-  S.grab = (type = 'image/png') => { V.renderer.info.reset(); __meter.zero(); draw(0); const url = cv.toDataURL(type); return { url, cost: __meter.read(), w: cv.width, h: cv.height }; };
-  S.draw = draw; S.size = size;
+  S.grab = (type = 'image/png') => { V.renderer.info.reset(); __meter.zero(); draw(0); const url = cv.toDataURL(type); createCopy(); return { url, cost: __meter.read(), w: cv.width, h: cv.height }; };
+  const createCopy = () => { const c = S.copy = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); };
+  S.draw = draw;
 }
 
 // Runs in the page after make(): numbers about the light in the picture, and how well things stand out.
 //   light = average brightness 0..1, dark / white = share of the picture that is pure black / pure white, spread = brightness between the darkest and lightest tenth
 export function judge(sees) {
   const V = GAME.view, cv = V.canvas, W = 480, H = Math.round(W * cv.height / cv.width), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }); c.width = W; c.height = H;
-  const shot = () => { __studio.draw(0); x.drawImage(cv, 0, 0, W, H); return x.getImageData(0, 0, W, H).data; }, lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const shot = () => { const c = __studio.copy; __studio.copy = null; if (!c) __studio.draw(0); x.drawImage(c || cv, 0, 0, W, H);      /* right after grab() the picture is still there */ return x.getImageData(0, 0, W, H).data; }, lin = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
   const lab = (d, i) => { const r = lin(d[i]), g = lin(d[i + 1]), b = lin(d[i + 2]), f = t => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116), X = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), Y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), Z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883); return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)]; };
   const dE = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), A = shot(), n = W * H, L = new Float32Array(n); let dark = 0, white = 0, sum = 0, chroma = 0;
   for (let i = 0; i < n; i++) { const o = i * 4, q = lab(A, o); L[i] = q[0]; sum += q[0]; chroma += Math.hypot(q[1], q[2]); if (A[o] < 4 && A[o + 1] < 4 && A[o + 2] < 4) dark++; if (A[o] > 251 && A[o + 1] > 251 && A[o + 2] > 251) white++; }
   const s = L.slice().sort(), out = { light: sum / n / 100, dark: dark / n, white: white / n, spread: (s[Math.floor(n * 0.9)] - s[Math.floor(n * 0.1)]) / 100, colour: chroma / n, see: {} };
-  // Something with and without: the pixels that change are the thing itself. How far apart are the two, on average (CIE Lab: 2 = just visible, 20 = clear)?
-  const against = hide => { const back = hide(), B = shot(); back(); let e = 0, m = 0, edge = 0, en = 0; const M = new Uint8Array(n), a = i => lab(A, i * 4); for (let i = 0; i < n; i++) { const q = dE(a(i), lab(B, i * 4)); if (q > 4) { M[i] = 1; e += q; m++; } }
+  // Something with and without: the pixels that change clearly are the thing itself (its soft shade on the ground around it changes less). How far apart are the two, on average (CIE Lab: 2 = just visible, 20 = clear)?
+  const against = hide => { const back = hide(), B = shot(); back(); let e = 0, m = 0, edge = 0, en = 0; const M = new Uint8Array(n), a = i => lab(A, i * 4); for (let i = 0; i < n; i++) { const q = dE(a(i), lab(B, i * 4)); if (q > 12) { M[i] = 1; e += q; m++; } }
     // and along its outline: a pixel just inside against one just outside
     for (let y = 3; y < H - 3; y++) for (let k = 3; k < W - 3; k++) { const i = y * W + k; if (!M[i]) continue; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (!M[i + u + v * W]) { edge += dE(a(i - u - v * W), a(i + (u + v * W) * 2)); en++; } } return { apart: m ? e / m : 0, edge: en ? edge / en : 0, share: m / n }; };
   const box = pts => { const v = V.camera.position.clone(); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of pts) { v.set(p[0] - V.ox, p[1], p[2] - V.oz).project(V.camera); if (v.z > 1) return null; const X = (v.x + 1) / 2 * W, Y = (1 - v.y) / 2 * H; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); } return [Math.floor(x0), Math.floor(y0), Math.ceil(x1), Math.ceil(y1)]; };

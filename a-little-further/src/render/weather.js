@@ -5,7 +5,7 @@ import { Rng, clamp, smoothstep } from '../core/math.js';
 import { S, U, AIR, LIB, BASE, SHADE, DEPTH, quads, soft, level } from './soft.js';
 
 const BOX = 36, RAIN = 0, SNOW = 1, LEAF = 2, FLY = 3, POLLEN = 4, MIDGE = 5, MIST = 6;
-const COUNT = { rain: [450, 900, 1300], snow: [650, 1200, 1800], leaf: [45, 80, 110], fly: [95, 150, 200], pollen: [0, 120, 240], midge: [0, 90, 160], mist: [4, 8, 13] };
+const COUNT = { rain: [450, 900, 1300], snow: [700, 1500, 2600], leaf: [45, 80, 110], fly: [95, 150, 200], pollen: [0, 120, 240], midge: [0, 90, 160], mist: [4, 8, 13] };
 const VERT = /* glsl */`
   attribute vec4 aR; varying vec2 vQ; varying float vA; varying vec4 vF; varying vec3 vR; varying float vS; uniform vec3 uOff; uniform float uK; uniform float uT; uniform float uWind; uniform vec3 uVel; uniform float uFloor;
   ${BASE}${SHADE}
@@ -46,7 +46,7 @@ const VERT = /* glsl */`
     #if MODE == 0
       vec3 dir = normalize(v - uVel * 0.55); vec3 a = p - dir * position.y * (0.8 + 0.7 * aR.w); mv = vec4(mat3(viewMatrix) * a, 1.0); mv.x += position.x * (0.008 + 0.0034 * d);
     #elif MODE == 1
-      float bk = smoothstep(4.0, 1.2, d); mv = vec4(mat3(viewMatrix) * p, 1.0); mv.xy += position.xy * (0.05 + aR.w * aR.w * 0.07 + d * 0.0085 + bk * 0.05); vA *= 1.0 - 0.65 * bk;      // flakes right in front of your eyes are big and out of focus
+      float bk = smoothstep(4.0, 1.2, d); mv = vec4(mat3(viewMatrix) * p, 1.0); mv.xy += position.xy * (0.05 + aR.w * aR.w * 0.07 + d * 0.0105 + bk * 0.05); vA *= 1.0 - 0.65 * bk;      // flakes right in front of your eyes are big and out of focus
     #elif MODE == 2
       float t1 = uT * (2.0 + aR.w * 3.0) + aR.x * 30.0; vec3 q = vec3(position.x * 0.19, position.y * 0.15, abs(position.x) * 0.07); float c = cos(t1), s = sin(t1), c2 = cos(t1 * 0.7), s2 = sin(t1 * 0.7); mat3 m = mat3(1.0, 0.0, 0.0, 0.0, c2, s2, 0.0, -s2, c2) * mat3(c, 0.0, s, 0.0, 1.0, 0.0, -s, 0.0, c); q = m * q; vec3 n = m * vec3(position.x > 0.0 ? -0.35 : 0.35, 0.0, 1.0);
       vS = dot(normalize(n), uSunDir) * -sign(dot(n, p)); mv = vec4(mat3(viewMatrix) * (p + q), 1.0);

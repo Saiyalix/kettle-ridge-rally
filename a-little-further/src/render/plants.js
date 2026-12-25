@@ -27,15 +27,21 @@ function body(g, clumps, C, det, jit, seed, tone = 1, floor = -1e9, cull = 0.9) 
     for (let i = 0; i < p.length; i += 9) { const a = P(i), b = P(i + 3), d = P(i + 6); if ((a[1] < floor && b[1] < floor && d[1] < floor) || (inside(a, clumps, c, cull) && inside(b, clumps, c, cull) && inside(d, clumps, c, cull))) continue; g.triN(a, b, d, crownN(a, c, C, 0.35), crownN(b, c, C, 0.35), crownN(d, c, C, 0.35)); }
   });
 }
-// Sprays of leaves that lie on the body like shingles and stick out at the edge. fingers: 1 = a plain leaf shape (2 triangles), 2 = ragged (4).
-function sprays(g, clumps, C, n, size, seed, { fingers = 2, lift = 0.5, wide = 0.62, low = -0.45, down = 0 } = {}) {
+// Sprays of leaves that lie on the body like shingles and stick out at the edge. fingers: 1 = a plain leaf shape (2 triangles), 2 = ragged (4), 3 = a bunch (6).
+function sprays(g, clumps, C, n, size, seed, { fingers = 2, lift = 0.5, wide = 0.62, low = -0.45, down = 0, tilt = 0.18, vary = 0.18 } = {}) {
   let sum = 0; for (const c of clumps) sum += c[3] * c[4]; let i = 0;
   clumps.forEach((c, q) => { const m = Math.round(n * 1.35 * c[3] * c[4] / sum), off = rnd(q, seed) * TAU; for (let k = 0; k < m; k++) {
     i++; const y = lerp(low, 0.99, (k + 0.2 + 0.6 * rnd(i, seed + 1)) / m), a = off + k * 2.39996 + (rnd(i, seed + 2) - 0.5) * 0.7, h = Math.sqrt(1 - y * y), d = [Math.cos(a) * h, y, Math.sin(a) * h], p = [c[0] + d[0] * c[3], c[1] + d[1] * c[4], c[2] + d[2] * c[5]];
     if (inside(p, clumps, c, 0.97)) continue;
     const N = nrm([d[0] / c[3], d[1] / c[4], d[2] / c[5]]); let t = cross(N, [Math.sin(i * 2.4), Math.cos(i * 1.7) - down * 3, Math.cos(i * 2.4)]); t = nrm(t); if (down && t[1] > 0) t = [-t[0], -t[1], -t[2]];
-    const A = nrm(along([t[0], t[1], t[2]], N, lift)), S = nrm(cross(A, N)), L = size * (0.7 + 0.6 * rnd(i, seed + 3)), w = L * wide, B = along(p, A, -L * 0.42), T = along(p, A, L * 0.62), U = (k, s) => along(along(B, A, L * k), S, w * s), n1 = crownN(p, c, C, 0.25), n0 = nrm(along(n1, A, -0.32));
-    g.col(grey(0.88 + 0.26 * rnd(i, seed + 4), (rnd(i, seed + 6) - 0.5) * 0.10), 1);
+    const A = nrm(along([t[0], t[1], t[2]], N, lift)), S = nrm(cross(A, N)), L = size * (0.7 + 0.6 * rnd(i, seed + 3)), w = L * wide, B = along(p, A, -L * 0.42), T = along(p, A, L * 0.62), U = (k, s) => along(along(B, A, L * k), S, w * s), n1 = crownN(p, c, C, 0.25), n0 = nrm(along(n1, A, -tilt));
+    g.col(grey(1 - vary * 0.5 + vary * rnd(i, seed + 4), (rnd(i, seed + 6) - 0.5) * 0.10), 1);
+    if (fingers === 3) {                                              // a small bunch: three leaf shapes that open like a star, their tips away from the crown
+      const S0 = nrm(cross(t, N)), hang = down ? [0, -0.55, 0] : [0, 0, 0], B0 = along(p, N, -size * 0.16);
+      for (let j = 0; j < 3; j++) { const b = j * 2.0944 + rnd(i * 3 + j, seed + 7) * 0.8, D = [0, 1, 2].map(e => t[e] * Math.cos(b) + S0[e] * Math.sin(b)), A3 = nrm(along(along(D, N, lift * rr(i * 3 + j, seed + 8, 0.6, 1.7)), hang, 1)), S3 = nrm(cross(A3, N)), l = size * rr(i * 3 + j, seed + 9, 0.75, 1.25), T3 = along(B0, A3, l), M = along(B0, A3, l * 0.42), w3 = l * wide * 0.5, k = 1 - vary * 0.6 + vary * 1.2 * rnd(i * 3 + j, seed + 4);
+        const nt = nrm(along(n1, A3, 0.25)), nb = nrm(along(n1, A3, -0.1)); g.col(grey(k, (rnd(i, seed + 6) - 0.5) * 0.10), 1); g.triN(B0, along(M, S3, w3), T3, nb, n1, nt); g.triN(B0, T3, along(M, S3, -w3), nb, nt, n1); }
+      continue;
+    }
     const f = (q, r, s) => g.triN(q, r, s, n0, n0, n0);
     if (fingers > 1) { f(B, U(0.42, 0.62), U(0.58, 0.24)); f(B, U(0.58, 0.24), T); f(B, T, U(0.62, -0.22)); f(B, U(0.62, -0.22), U(0.46, -0.6)); } else { f(B, U(0.5, 0.42), T); f(B, T, U(0.5, -0.42)); }
   } });
@@ -67,8 +73,8 @@ export function broad(g, lod, o) {
   if (!lod) trunk(g, [[0, -0.1, 0], [lean * 0.1, 0.5, 0], [lean * 0.35, base * 0.6, lean * 0.2], [lean * 0.4, K.cy, 0]], [tr * 1.45, tr * 1.02, tr * 0.86, tr * 0.5], 7, 5, seed, tr * 1.1);
   else g.tube([[0, -0.1, 0], [lean * 0.3, base * 0.5, lean * 0.15], [lean * 0.4, K.cy, 0]], [tr * 1.3, tr * 0.9, tr * 0.5], 4);
   K.L.forEach((c, i) => { if (lod && (i % 2 || i >= ring)) return; if (i >= ring && i < ring + 2) return; const y = base * rr(i, seed + 8, 0.62, 0.95); branch(g, [lean * 0.35, y, lean * 0.15], [c[0] * 0.86, c[1] - c[4] * 0.35, c[2] * 0.86], tr * 0.42, lod ? 3 : 4); });
-  g.surf('leaf'); body(g, thin(K.L, 0.93), K.C, 0, 0.05, seed, lod ? 0.92 : 0.80);
-  const F = thin(K.L, 0.96); if (lod) sprays(g, F, K.C, 52, size * 2.5, seed + 20, { fingers: 1, wide: 1.0, lift: 0.3 }); else sprays(g, F, K.C, 180, size * 1.75, seed + 20, { lift: 0.34, wide: 0.72 });
+  g.surf('leaf'); body(g, thin(K.L, lod ? 0.93 : 0.92), K.C, 0, 0.06, seed, lod ? 0.94 : 0.86, -1e9, lod ? 0.9 : 0.8);
+  const F = thin(K.L, 0.96); if (lod) sprays(g, F, K.C, 60, size * 2.0, seed + 20, { fingers: 1, wide: 0.75, lift: 0.5 }); else sprays(g, F, K.C, 160, size * 1.2, seed + 20, { fingers: 3, lift: 0.34, wide: 0.54, low: -0.75 });
 }
 // Birch: a slim white stem, leaves hanging in veils around it.
 export function birch(g, lod, seed) {
@@ -81,7 +87,7 @@ export function birch(g, lod, seed) {
     g.surf('bark').col('#4a4542'); for (let i = 0; i < 9; i++) { const y = 0.25 + i * 0.42 + 0.2 * rnd(i, seed), a = i * 2.2, R = lerp(0.215, 0.165, y / 4), x = lean * 0.4 * y / 3, w = 0.35 + 0.3 * rnd(i, 4); g.triN([x + Math.cos(a - w) * R, y, Math.sin(a - w) * R], [x + Math.cos(a) * R, y + 0.07, Math.sin(a) * R], [x + Math.cos(a + w) * R, y + 0.01, Math.sin(a + w) * R], [Math.cos(a), 0, Math.sin(a)], [Math.cos(a), 0, Math.sin(a)], [Math.cos(a), 0, Math.sin(a)]); g.triN([x + Math.cos(a - w) * R, y, Math.sin(a - w) * R], [x + Math.cos(a + w) * R, y + 0.01, Math.sin(a + w) * R], [x + Math.cos(a) * R, y - 0.05, Math.sin(a) * R], [Math.cos(a), 0, Math.sin(a)], [Math.cos(a), 0, Math.sin(a)], [Math.cos(a), 0, Math.sin(a)]); }
     g.surf('bark').col('#8a7a6c'); for (let i = 0; i < 6; i++) { const c = L[i]; branch(g, [lean * 0.5, c[1] - 1.1, 0], [c[0], c[1] + 0.2, c[2]], 0.05, 3, -0.2); }
   } else g.tube([[0, -0.1, 0], [lean * 0.5, 4, 0], [lean * 0.9, 7.5, 0]], [0.24, 0.16, 0.05], 4);
-  g.surf('leaf'); body(g, thin(L, 0.9), C, 0, 0.06, seed, lod ? 0.92 : 0.8); sprays(g, thin(L, 0.95), C, lod ? 52 : 140, lod ? 1.1 : 0.9, seed + 9, { fingers: lod ? 1 : 2, lift: 0.22, wide: lod ? 0.85 : 0.66, low: -0.97, down: 1 });
+  g.surf('leaf'); body(g, thin(L, lod ? 0.9 : 0.8), C, 0, 0.06, seed, lod ? 0.93 : 0.84); sprays(g, thin(L, 0.95), C, lod ? 52 : 125, lod ? 1.0 : 0.62, seed + 9, { fingers: lod ? 1 : 3, lift: 0.3, wide: lod ? 0.85 : 0.5, low: -0.97, down: 1 });
 }
 // Fir: branches in layers, each one bent down by its own weight, darker inside. snow: a layer of snow lies on every branch.
 export function fir(g, lod, { h: H, r: R, seed = 1, snow = false, tiers = 9, slim = 1 }) {
@@ -113,21 +119,21 @@ export function scots(g, lod, seed) {
   if (lod === 2) { g.surf('bark').col('#96634a').cyl(0, 0, 0, 0.26, 0.16, 8, 3, false); g.surf('needle'); body(g, [[b * 0.6, 8.75, 0, 2.3, 1.1, 2.1], [b + 1.4, 7.3, 0.5, 1.4, 0.72, 1.4], [b - 1.6, 7.6, -0.5, 1.4, 0.72, 1.4]], C, 0, 0.1, seed, 0.97); return; }
   if (!lod) { g.surf('bark').col('#7d5a48'); trunk(g, pts.slice(0, 3), [0.42, 0.29, 0.23], 7, 5, seed, 0.3); g.col('#b8714c').tube([[b * 0.57, 3.4, 0.09], ...pts.slice(3)], [0.23, 0.17, 0.08], 7); for (let i = 1; i < 5; i++) branch(g, [b * 0.4, 5.6 + i * 0.35, 0], [L[i][0] * 0.9, L[i][1] - 0.25, L[i][2] * 0.9], 0.1, 4); for (const [y, a] of [[3.4, 1], [4.3, 3.4], [5, 5]]) g.tube([[b * 0.55, y, 0], [b * 0.55 + Math.cos(a) * 0.7, y + 0.08, Math.sin(a) * 0.7]], [0.05, 0.015], 3); }
   else { g.surf('bark').col('#96634a').tube([pts[0], pts[2], pts[4]], [0.36, 0.22, 0.08], 4); for (let i = 1; i < 4; i++) branch(g, [b * 0.4, 5.8, 0], [L[i][0] * 0.9, L[i][1] - 0.25, L[i][2] * 0.9], 0.1, 3); }
-  g.surf('needle'); body(g, thin(L, 0.93), C, 0, 0.06, seed, lod ? 0.88 : 0.76); sprays(g, thin(L, 0.95), C, lod ? 48 : 135, lod ? 1.2 : 0.95, seed + 3, { fingers: lod ? 1 : 2, lift: 0.5, wide: 0.7, low: -0.3 });
+  g.surf('needle'); body(g, thin(L, lod ? 0.93 : 0.84), C, 0, 0.07, seed, lod ? 0.9 : 0.8, -1e9, 0.8); sprays(g, thin(L, 0.96), C, lod ? 48 : 135, lod ? 1.0 : 0.58, seed + 3, { fingers: lod ? 1 : 3, lift: 0.8, wide: 0.6, low: -0.3 });
 }
 export function bush(g, lod, seed) {
   const L = [[0, 0.66, 0, 0.92, 0.82, 0.88], [0.8, 0.42, 0.3, 0.64, 0.56, 0.6], [-0.74, 0.42, -0.24, 0.62, 0.54, 0.62], [0.1, 0.36, -0.72, 0.56, 0.46, 0.5]].map((c, i) => i ? [c[0] * rr(i, seed, 0.8, 1.15), c[1] * rr(i, seed + 1, 0.85, 1.2), c[2] * rr(i, seed + 2, 0.6, 1.4), c[3], c[4], c[5]] : c), C = [0, 0.1, 0];
   g.surf('leaf'); if (lod === 2) { body(g, [[0, 0.58, 0, 1.15, 0.84, 1.0], [0.6, 0.35, 0.1, 0.8, 0.55, 0.8]], C, 0, 0.10, seed, 0.98, -0.02); return; }
   if (!lod) { g.surf('bark').col(BARK2); for (let i = 0; i < 4; i++) { const a = i * 1.7 + seed; g.tube([[0, -0.05, 0], [Math.cos(a) * 0.5, 0.42, Math.sin(a) * 0.5]], [0.045, 0.02], 3); } g.surf('leaf'); }
-  body(g, thin(L, 0.92), C, 0, 0.06, seed, lod ? 0.9 : 0.78, 0.0); sprays(g, thin(L, 0.95), C, lod ? 20 : 58, lod ? 0.62 : 0.46, seed + 3, { fingers: lod ? 1 : 2, low: -0.15, lift: 0.36, wide: 0.75 });
+  body(g, thin(L, lod ? 0.92 : 0.89), C, 0, 0.07, seed, lod ? 0.92 : 0.84, 0.0, 0.8); sprays(g, thin(L, 0.95), C, lod ? 20 : 56, lod ? 0.62 : 0.35, seed + 3, { fingers: lod ? 1 : 3, low: -0.15, lift: 0.38, wide: 0.54 });
 }
 // A clipped hedge, 4 m along x: flat top, bulging sides. Ends run into the next piece.
 export function hedge(g, lod, seed = 5) {
   const nx = lod ? 2 : 6, prof = lod ? [[0.5, 0], [0.62, 0.7], [0.44, 1.32], [-0.44, 1.32], [-0.62, 0.7], [-0.5, 0]] : [[0.44, 0], [0.60, 0.35], [0.63, 0.8], [0.52, 1.2], [0.2, 1.38], [-0.2, 1.38], [-0.52, 1.2], [-0.63, 0.8], [-0.60, 0.35], [-0.44, 0]];
   const P = (i, k) => { const x = -2.06 + i / nx * 4.12, e = i % nx ? 1 : 0, j = lod ? 0 : (rnd((i % nx) * 31 + k, seed) - 0.5) * 0.16; return [x + e * j, prof[k][1] ? prof[k][1] + j : 0, prof[k][0] + Math.sign(prof[k][0]) * j * 0.8]; }, N = p => nrm([0, (p[1] - 0.5) * 1.1, p[2] * 1.5]);
-  g.surf('leaf'); for (let i = 0; i < nx; i++) for (let k = 0; k + 1 < prof.length; k++) { const a = P(i, k), b = P(i + 1, k), c = P(i + 1, k + 1), d = P(i, k + 1); g.col(grey((lod ? 0.95 : 0.8) + 0.1 * rnd(i * 13 + k, seed)), 1); g.triN(a, c, b, N(a), N(c), N(b)); g.triN(a, d, c, N(a), N(d), N(c)); }
+  g.surf('leaf'); for (let i = 0; i < nx; i++) for (let k = 0; k + 1 < prof.length; k++) { const a = P(i, k), b = P(i + 1, k), c = P(i + 1, k + 1), d = P(i, k + 1); g.col(grey((lod ? 0.95 : 0.8) + 0.1 * rnd(i * 13 + k, seed)), 1); g.triN(a, b, c, N(a), N(b), N(c)); g.triN(a, c, d, N(a), N(c), N(d)); }
   for (const s of [0, 1]) for (let k = 1; k + 1 < prof.length; k++) { const a = P(s * nx, 0), b = P(s * nx, k), c = P(s * nx, k + 1), n = [s ? 1 : -1, 0.1, 0]; g.col(grey(0.8), 1); if (s) g.triN(a, c, b, n, n, n); else g.triN(a, b, c, n, n, n); }
-  if (!lod) { const L = [-1.5, -0.5, 0.5, 1.5].map(x => [x, 0.72, 0, 0.62, 0.70, 0.64]); sprays(g, L, [0, 0.3, 0], 62, 0.46, seed, { fingers: 2, low: -0.35, lift: 0.34, wide: 0.75 }); g.surf('bark').col(BARK2); for (let i = 0; i < 4; i++) g.tube([[-1.6 + i, -0.05, 0.3], [-1.5 + i, 0.3, 0.46]], [0.04, 0.03], 3); }
+  if (!lod) { const L = [-1.5, -0.5, 0.5, 1.5].map(x => [x, 0.72, 0, 0.62, 0.70, 0.64]); sprays(g, L, [0, 0.3, 0], 56, 0.27, seed, { fingers: 3, low: -0.35, lift: 0.36, wide: 0.54 }); g.surf('bark').col(BARK2); for (let i = 0; i < 4; i++) g.tube([[-1.6 + i, -0.05, 0.3], [-1.5 + i, 0.3, 0.46]], [0.04, 0.03], 3); }
 }
 export function deadtree(g, lod, seed) {
   g.surf('bark').col(W, 1); const n = lod === 0 ? 6 : 3, b = rr(3, seed, -0.3, 0.3);
@@ -158,7 +164,7 @@ function blade(g, x, z, a, h, l, w, bend = 2, y = -0.05) {                      
   if (bend < 2) { g.triN(B0, T, B1, UP, n, UP); return; }
   const m = [x + c * l * 0.32, h * 0.64, z + s * l * 0.32], M0 = [m[0] - px * 0.72, m[1], m[2] - pz * 0.72], M1 = [m[0] + px * 0.72, m[1], m[2] + pz * 0.72]; g.triN(B0, M0, M1, UP, n, n); g.triN(B0, M1, B1, UP, n, UP); g.triN(M0, T, M1, n, n, n);
 }
-const ramp = (g, y, h) => g.shade(-0.02, h, 0.62, 1.12);
+const ramp = (g, y, h) => g.shade(0, h, 0.94, 1.30);                              // at the root the colour of the ground itself, lighter towards the tip
 export function grass(g, lod) {
   g.surf('grass'); ramp(g, 0, 0.55); const T = lod ? 4 : 6, B = lod ? 6 : 13;
   for (let c = 0; c < T; c++) { const ca = c * 2.4 + 0.3, cr = c ? 0.5 + 0.7 * rnd(c, 3) : 0, X = Math.cos(ca) * cr, Z = Math.sin(ca) * cr; for (let i = 0; i < B; i++) { const q = c * 20 + i, a = i * 2.4 + c; g.col(grey(0.92 + 0.2 * rnd(q, 8), 0.05 * rnd(q, 9)), 1); blade(g, X + Math.cos(a) * 0.10 * rnd(q, 1), Z + Math.sin(a) * 0.10 * rnd(q, 1), a, rr(q, 2, 0.26, 0.58), rr(q, 4, 0.08, 0.30), lod ? 0.07 : 0.042, lod ? 1 : 2); }
@@ -198,8 +204,10 @@ export function reed(g, lod) {
 
 // ------------------------------------------------------------ cover: little patches on the ground beside the road, about 1.6 m across, by the hundred
 export const cover = {
-  turf: g => { g.surf('grass'); ramp(g, 0, 0.3); for (let i = 0; i < 44; i++) { const a = i * 2.4, r = 0.95 * Math.sqrt((i + 0.5) / 44); g.col(grey(0.94 + 0.16 * rnd(i, 2), 0.05 * rnd(i, 7)), 1); blade(g, Math.cos(a) * r, Math.sin(a) * r, rnd(i, 3) * TAU, rr(i, 4, 0.13, 0.32), rr(i, 5, 0.04, 0.17), 0.036, 1); } g.shade(); },
-  tall: g => { g.surf('grass'); ramp(g, 0, 0.6); for (let i = 0; i < 30; i++) { const a = i * 2.4, r = 0.6 * Math.sqrt((i + 0.5) / 30); g.col(grey(0.92 + 0.2 * rnd(i, 2), 0.05 * rnd(i, 7)), 1); blade(g, Math.cos(a) * r, Math.sin(a) * r, a + rnd(i, 3), rr(i, 4, 0.30, 0.66), rr(i, 5, 0.06, 0.30), 0.036, i % 3 ? 1 : 2); } g.shade(); },
+  // turf: many short soft blades that stand in little tufts; lush: one full tuft; tall: long grass where nobody mows
+  turf: g => { g.surf('grass'); ramp(g, 0, 0.24); for (let c = 0; c < 9; c++) { const ca = c * 2.4, cr = 0.95 * Math.sqrt((c + 0.4) / 9), X = Math.cos(ca) * cr, Z = Math.sin(ca) * cr, H = rr(c, 9, 0.7, 1.25); for (let i = 0; i < 7; i++) { const q = c * 9 + i, a = i * 2.4 + c, r = 0.16 * Math.sqrt((i + 0.3) / 7); g.col(grey(0.97 + 0.08 * rnd(q, 2), 0.04 * rnd(q, 7)), 1); blade(g, X + Math.cos(a) * r, Z + Math.sin(a) * r, a + rnd(q, 3), rr(q, 4, 0.10, 0.20) * H, rr(q, 5, 0.05, 0.15), 0.024, 1); } } g.shade(); },
+  lush: g => { g.surf('grass'); ramp(g, 0, 0.42); for (let i = 0; i < 46; i++) { const a = i * 2.4, t = (i + 0.5) / 46, r = 0.42 * Math.sqrt(t); g.col(grey(0.96 + 0.1 * rnd(i, 2), 0.05 * rnd(i, 7)), 1); blade(g, Math.cos(a) * r, Math.sin(a) * r, a + rnd(i, 3) * 0.8, lerp(0.44, 0.16, t) * rr(i, 4, 0.8, 1.15), 0.05 + 0.24 * t, 0.026, i % 3 ? 1 : 2); } g.shade(); },
+  tall: g => { g.surf('grass'); ramp(g, 0, 0.62); for (let i = 0; i < 34; i++) { const a = i * 2.4, r = 0.55 * Math.sqrt((i + 0.5) / 34); g.col(grey(0.95 + 0.12 * rnd(i, 2), 0.05 * rnd(i, 7)), 1); blade(g, Math.cos(a) * r, Math.sin(a) * r, a + rnd(i, 3), rr(i, 4, 0.30, 0.64), rr(i, 5, 0.08, 0.32), 0.026, i % 3 ? 1 : 2); } g.shade(); },
   dry: g => { g.surf('straw'); ramp(g, 0, 0.45); for (let i = 0; i < 28; i++) { const a = i * 2.4, r = 0.18 * Math.sqrt((i + 0.5) / 28); g.col(grey(0.9 + 0.22 * rnd(i, 2)), 1); blade(g, Math.cos(a) * r, Math.sin(a) * r, a, rr(i, 4, 0.2, 0.52), rr(i, 5, 0.12, 0.36), 0.024, i % 4 ? 1 : 2); } g.shade(); },
   clover: g => { g.surf('leaf'); for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.66 * Math.sqrt((i + 0.5) / 16), x = Math.cos(a) * r, z = Math.sin(a) * r, y = rr(i, 2, 0.04, 0.10); if (i % 6 === 2) { g.col('#f7ecf0').cyl(x, y + 0.03, z, 0.04, 0.01, 0.045, 4, false); continue; } for (let k = 0; k < 3; k++) { const u = i + k * TAU / 3, l = 0.095, P = (q, m) => [x + Math.cos(q) * m, y + 0.012, z + Math.sin(q) * m]; g.col(grey(0.95 + 0.2 * rnd(i, k)), 1); g.triN([x, y, z], P(u + 0.55, l), P(u - 0.55, l), UP, UP, UP); } } },
   leaves: g => { g.surf('leaf'); for (let i = 0; i < 32; i++) { const a = i * 2.4, r = 1.0 * Math.sqrt((i + 0.5) / 32), x = Math.cos(a) * r, z = Math.sin(a) * r, u = rnd(i, 2) * TAU, l = rr(i, 3, 0.07, 0.125), c = Math.cos(u) * l, s = Math.sin(u) * l, y = 0.02 + 0.03 * rnd(i, 4), e = 0.035 * rnd(i, 5); g.col(mixc(lin('#ffd9a0'), lin('#ffffff'), rnd(i, 6)), 1); g.triN([x - c, y, z - s], [x + c, y + e * 0.4, z + s], [x + s * 0.62, y + e, z - c * 0.62], UP, UP, UP); g.triN([x - c, y, z - s], [x - s * 0.62, y + e, z + c * 0.62], [x + c, y + e * 0.4, z + s], UP, UP, UP); } },

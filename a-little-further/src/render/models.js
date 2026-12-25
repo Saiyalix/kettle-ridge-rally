@@ -5,7 +5,7 @@ import * as P from './plants.js';
 import * as S from './stones.js';
 import * as B from './buildings.js';
 
-export const geometryOf = fn => make(fn);
+export const geometryOf = (fn, shade = true) => make(fn, shade);
 export { cottage, windowAt, sails, doorAt, tiledRoof } from './buildings.js';
 
 // kind: { near(g), mid(g), far(g), mat, + options }. mid or far may be null (the step before it is used, or nothing).

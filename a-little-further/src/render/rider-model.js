@@ -73,6 +73,7 @@ function riderShape(hi, B) {
     const b = S[s], A = W(b, 0, 0, 0), E = W(b + 1, 0, 0, 0), G = W(b + 4, 0, 0, 0), da = E.clone().sub(A).normalize(), db = G.clone().sub(E).normalize(), bi = da.clone().add(db).normalize(), C = E.clone().lerp(G, 0.8), x = v3(s, 0, 0);
     const armW = p => (near(p, A, da) < 0.13 ? [1, 1 - sm(0.0, 0.11, near(p, A, da))] : [b + 1, sm(-0.055, 0.055, near(p, E, bi))]);
     k.bone(b).add(limb(A.clone().addScaledVector(da, -0.058), E, C, (t, q) => [Math.sqrt(1 - Math.pow(clamp(1 - (q + 0.361) / 0.075, 0, 0.98), 2)) * curve([[0, 0.07], [0.12, 0.072], [0.3, 0.065], [0.55, 0.0575], [0.7, 0.0565], [0.92, 0.047], [1, 0.0445]], t), 1.04], H(17, 9), H(12, 7), hi ? (q, a, t) => 0.0032 * Math.sin(q * 150 + Math.cos(a) * 2.2) * sm(0.13, 0.02, Math.abs(q)) * (0.55 - 0.45 * Math.cos(a)) + 0.0025 * Math.sin(q * 95 + a * 2) * sm(0.62, 0.78, t) : null), 'jacket', { w: armW });
+    { const q = A.clone().lerp(E, 0.5); k.add(lathe([[0.0655, 0], [0.0695, 0.0015], [0.0688, 0.0225], [0.0645, 0.024]], H(16, 9)), 'tape', { m: along(q, E), w: armW }); }
     if (hi) {
       // elbow and shoulder pads lie on the sleeve
       const pad = (P0, n0, u0, w0, h0, mat, wf) => k.add(sheet(4, 8, (u, v) => { const r = u, a = v * 6.28318, m2 = Math.pow(r, 0.8); return { p: P0.clone().addScaledVector(u0, Math.cos(a) * m2 * h0).addScaledVector(w0.v, Math.sin(a) * m2 * w0.w).addScaledVector(n0, 0.011 * (1 - Math.pow(r, 3)) - w0.c * m2 * m2 * Math.pow(Math.sin(a), 2) - drop(Math.cos(a) * m2 * h0, w0.ta) + 0.002) }; }, { out: n0 }), mat, { w: wf });
@@ -137,7 +138,7 @@ export function makeRider({ jacket = '#8a3b2e', quality = null } = {}) {
       }
     },
     setQuality(q) { build(q === 'low' || q === 'mid' ? q : 'high'); },
-    setLook({ jacket: c } = {}) { if (c) colour.set(c); },
+    setLook({ jacket: c } = {}) { if (c) { colour.set(c); const l = colour.r * 0.3 + colour.g * 0.6 + colour.b * 0.1; if (l < 0.09) colour.addScalar((0.09 - l) * 0.4); } },
     dirt, tris: {}, dispose() { if (mesh) { mesh.geometry.dispose(); skin.dispose(); skeleton.dispose(); } },
   };
   // the riding pose is the pose the skin is made in

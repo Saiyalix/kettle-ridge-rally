@@ -1,6 +1,6 @@
 // The graphics pictures: always the same places, hours, weather and poses, so two versions of the game can be laid side by side.
 //
-//   node tests/look.js                                 every picture on every level (a few minutes)
+//   node tests/look.js                                 every picture on every level (10 to 15 minutes: one high picture is 5 to 10 s of drawing without a graphics chip)
 //   node tests/look.js meadow slide bike-side          only these (or a piece of a name: `node tests/look.js bike stop`)
 //   node tests/look.js --level=high                    one level, or --level=high,low
 //   node tests/look.js --list                          the names
@@ -9,7 +9,7 @@
 //   --out=folder         where the pictures go (default: <scratchpad>/look/now); the game folder itself is refused
 //   --game=folder        another copy of the game, for instance the one from before the graphics round
 //   --before=folder      the pictures to lay beside them (default: <scratchpad>/before/pictures, when it is there); --before=none: no sheets
-//   --jobs=3             how many browsers side by side
+//   --jobs=1             how many browsers side by side (keep it at 1 or 2 while others are working)
 // It writes <picture>-<level>.png, numbers.json (cost, light, contrast) and in <out>/sheets one sheet per picture: before on top, now below, a column per level.
 // A game without "mid" shows its high picture in that place. Software graphics here: the pictures are right, their speed says nothing (see tests/cost.js).
 import fs from 'fs';
@@ -24,7 +24,7 @@ const args = process.argv.slice(2), opt = (n, d) => { const a = args.find(a => a
 const SCRATCH = process.env.LOOK_DIR || '/tmp/claude-0/s/589699362169/scratchpad', base0 = fs.existsSync(SCRATCH) ? SCRATCH : path.join(os.tmpdir(), 'a-little-further');
 const pick = SCENES.filter(s => !only.length || only.some(o => s.id === o) || only.some(o => !SCENES.some(q => q.id === o) && s.id.includes(o)));
 if (args.includes('--list') || !pick.length) { console.log(SCENES.map(s => s.id).join('\n')); process.exit(pick.length ? 0 : 1); }
-const game = path.resolve(opt('game', ROOT)), out = path.resolve(opt('out', path.join(base0, 'look', 'now'))), before = opt('before', path.join(base0, 'before', 'pictures')), [W, H] = opt('size', '1280x720').split('x').map(Number), jobs = +opt('jobs', 3);
+const game = path.resolve(opt('game', ROOT)), out = path.resolve(opt('out', path.join(base0, 'look', 'now'))), before = opt('before', path.join(base0, 'before', 'pictures')), [W, H] = opt('size', '1280x720').split('x').map(Number), jobs = +opt('jobs', 1);
 if (out.startsWith(ROOT)) { console.error('Pictures do not belong in the game folder: choose another --out'); process.exit(1); }
 const old = !/'mid'/.test(fs.readFileSync(path.join(game, 'src/render/view.js'), 'utf8')), levels = opt('level', 'high,mid,low').split(',').filter(l => !(old && l === 'mid'));
 fs.mkdirSync(out, { recursive: true }); const t0 = Date.now(), { server, base } = await startServer(game), todo = levels.flatMap(level => pick.map(scene => ({ level, scene }))), numbers = {}, bad = [], problems = new Set();

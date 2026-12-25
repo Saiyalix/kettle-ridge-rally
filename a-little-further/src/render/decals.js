@@ -153,14 +153,14 @@ const T = { PLAIN: 0, COAT: 1, TAIL: 2, HEAD: 3, FOG: 4, GLOW: 5, JACKET: 6, JAC
 const m = (col, rough, metal, layer = 0, tag = 0) => ({ col, rough, metal, layer, tag });
 export const MAT = {
   paint: m(PAINT.sand, 0.5, 0, 0, T.COAT), paintDark: m(PAINT.sandDark, 0.5, 0, 0, T.COAT), stripe: m('#f4f2ea', 0.5, 0, 0, T.COAT), inner: m('#1b1c1e', 0.85, 0, 1),
-  plastic: m('#1d1e21', 0.62, 0, 1), plasticGrey: m('#53565c', 0.6, 0, 1), plasticSoft: m('#2a2c30', 0.7, 0, 1), gloss: m('#131416', 0.22, 0),
-  blackMetal: m('#1a1b1e', 0.42, 0.25, 4), frame: m('#25272b', 0.45, 0.3, 4), rim: m('#1c222b', 0.3, 0.55), alu: m('#c3c6ca', 0.38, 0.85, 5), cast: m('#9b9c9c', 0.5, 0.75, 4), castDark: m('#66686b', 0.55, 0.65, 4), cover: m('#b9b3a6', 0.42, 0.6, 4),
-  steel: m('#b9b9b6', 0.3, 0.95, 5), can: m('#a9a8a4', 0.36, 0.9, 5), chrome: m('#e4e8ea', 0.08, 1), mirror: m('#f2f5f6', 0.02, 1), bolt: m('#a5a7aa', 0.35, 0.9), boltDark: m('#3a3c40', 0.4, 0.7), disc: m('#c6c8cb', 0.28, 0.95, 5), bronze: m('#8a6f4e', 0.5, 0.7, 4), caliper: m('#978a70', 0.48, 0.6, 4), rust: m('#6b4f3f', 0.75, 0.35, 4), chain: m('#4c4740', 0.45, 0.8), spoke: m('#3d4046', 0.32, 0.8), gold: m('#b58f3e', 0.35, 0.85),
-  tyre: m('#2b2b2d', 0.88, 0, 3), tread: m('#242426', 0.92, 0, 3), rubber: m('#17181a', 0.78, 0, 3), hose: m('#141517', 0.5, 0), seat: m('#58595f', 0.66, 0, 2), seatRear: m('#3b3c41', 0.7, 0, 2), seam: m('#2c2d31', 0.8, 0), shield: m('#3a3b40', 0.6, 0.15, 4),
+  plastic: m('#27282c', 0.55, 0, 1), plasticGrey: m('#62656c', 0.6, 0, 1), plasticSoft: m('#3d3f45', 0.6, 0, 1), gloss: m('#131416', 0.22, 0),
+  blackMetal: m('#292a2f', 0.34, 0.15, 4), frame: m('#33353b', 0.4, 0.2, 4), rim: m('#262c36', 0.28, 0.4), alu: m('#cdd0d5', 0.36, 0.55, 5), cast: m('#a8a9ab', 0.48, 0.45, 4), castDark: m('#66686b', 0.55, 0.65, 4), cover: m('#c0bdb5', 0.4, 0.4, 4),
+  steel: m('#c4c5c6', 0.3, 0.7, 5), can: m('#c2c1be', 0.32, 0.65, 5), chrome: m('#e4e8ea', 0.08, 1), mirror: m('#f2f5f6', 0.02, 1), bolt: m('#a5a7aa', 0.35, 0.9), boltDark: m('#3a3c40', 0.4, 0.7), disc: m('#cfd1d4', 0.3, 0.55, 5), bronze: m('#8a6f4e', 0.5, 0.7, 4), caliper: m('#978a70', 0.48, 0.6, 4), rust: m('#6b4f3f', 0.75, 0.35, 4), chain: m('#4c4740', 0.45, 0.8), spoke: m('#3d4046', 0.32, 0.8), gold: m('#b58f3e', 0.35, 0.85),
+  tyre: m('#3a3a3d', 0.8, 0, 3), tread: m('#333336', 0.85, 0, 3), rubber: m('#232428', 0.78, 0, 3), hose: m('#1c1d21', 0.42, 0), seat: m('#706f78', 0.58, 0, 2), seatRear: m('#4b4c53', 0.6, 0, 2), seam: m('#7b7c82', 0.7, 0), shield: m('#595c64', 0.5, 0.1, 4),
   tail: m('#a01410', 0.12, 0, 0, T.TAIL), reflectorGlass: m('#d8dee0', 0.06, 0.35), head: m('#dfe6e8', 0.05, 0.75, 0, T.HEAD), amber: m('#d9822b', 0.15, 0), fog: m('#ffeeb8', 0.1, 0.2, 0, T.FOG), glow: m('#ffd98a', 0.4, 0, 0, T.GLOW), white: m('#e9e7df', 0.45, 0), dial: m('#0e0f11', 0.35, 0), needle: m('#e0452b', 0.5, 0), red: m('#b3211c', 0.4, 0), green: m('#2f8f4e', 0.4, 0),
   screen: m('#aebcc2', 0.06, 0, 4), smoke: m('#66757a', 0.08, 0, 8), lens: m('#e6ecee', 0.04, 0, 1), dialGlass: m('#aebcc2', 0.05, 0, 1),   // glass: the layer says how milky
   // rider and finds
-  jacket: m('#8a3b2e', 0.82, 0, 6, T.JACKET), jacketDark: m('#8a3b2e', 0.85, 0, 6, T.JACKET2), cloth: m('#26282c', 0.85, 0, 6), pants: m('#4b4a45', 0.88, 0, 6), pad: m('#35363a', 0.7, 0, 1), glove: m('#33353a', 0.6, 0, 7), boot: m('#2f2a26', 0.55, 0, 7), sole: m('#151412', 0.9, 0, 3), helmet: m('#ece6d8', 0.22, 0, 0, T.COAT), helmetGreen: m('#1c5a40', 0.25, 0, 0, T.COAT), visor: m('#1b2229', 0.05, 0.55), tape: m('#d9dad6', 0.35, 0.25), canvas: m('#3f4a3c', 0.9, 0, 6), leather: m('#7b5b3a', 0.62, 0, 7), strap: m('#c9a45c', 0.8, 0, 6), wicker: m('#b98a4f', 0.8, 0, 6), wickerDark: m('#8f6634', 0.8, 0, 6), fur: m('#e7dcc6', 0.95, 0, 6), foam: m('#efe7d2', 0.25, 0, 0, T.COAT),
+  jacket: m('#8a3b2e', 0.82, 0, 6, T.JACKET), jacketDark: m('#8a3b2e', 0.85, 0, 6, T.JACKET2), cloth: m('#383a40', 0.85, 0, 6), pants: m('#625f57', 0.88, 0, 6), pad: m('#4d4f55', 0.6, 0, 1), glove: m('#4a4c53', 0.52, 0, 7), boot: m('#40392f', 0.48, 0, 7), sole: m('#151412', 0.9, 0, 3), helmet: m('#ece6d8', 0.22, 0, 0, T.COAT), helmetGreen: m('#1c5a40', 0.25, 0, 0, T.COAT), visor: m('#1b2229', 0.05, 0.55), tape: m('#e4e5e2', 0.3, 0.1), canvas: m('#3f4a3c', 0.9, 0, 6), leather: m('#7b5b3a', 0.62, 0, 7), strap: m('#c9a45c', 0.8, 0, 6), wicker: m('#b98a4f', 0.8, 0, 6), wickerDark: m('#8f6634', 0.8, 0, 6), fur: m('#e7dcc6', 0.95, 0, 6), foam: m('#efe7d2', 0.25, 0, 0, T.COAT),
 };
 // Relief per layer: how many times per metre it repeats, how deep it looks
 const TILE = [1.6, 22, 13, 34, 26, 16, 26, 15], DEEP = [0, 0.22, 0.5, 0.35, 0.22, 0.13, 0.28, 0.4];
@@ -190,7 +190,7 @@ float kDust;
 // colour, inks, dust
 const FRAG_COLOR = /* glsl */`
 #include <color_fragment>
-int tag = int(vMat.w + 0.5); int layer = int(vMat.z + 0.5); diffuseColor.rgb = vCol.rgb; if (tag == 6) diffuseColor.rgb = uJacket; else if (tag == 7) diffuseColor.rgb = uJacket * 0.62;
+int tag = int(vMat.w + 0.5); int layer = int(vMat.z + 0.5); diffuseColor.rgb = vCol.rgb; if (tag == 6) diffuseColor.rgb = uJacket; else if (tag == 7) diffuseColor.rgb = uJacket * 0.7 + 0.004;
 #ifdef INKS
 { vec3 k = texture2D(uInk, vInk).rgb; vec2 px = fwidth(vInk) * vec2(${INK_W}.0, ${INK_H}.0); float sharp = clamp(1.2 / max(max(px.x, px.y), 0.01), 1.0, 5.0); k = clamp((k - 0.5) * sharp + 0.5, 0.0, 1.0);
   float hole = k.r * k.g;
@@ -234,7 +234,7 @@ clearcoatSpecularIndirect *= sp;
 export function makeSkin(quality = 'high', { inks = true, glass = false, coat = quality === 'high' && !glass } = {}) {
   const k = { side: glass ? THREE.DoubleSide : THREE.FrontSide }, mat = coat ? new THREE.MeshPhysicalMaterial({ ...k, clearcoat: 1, clearcoatRoughness: 0.16 }) : new THREE.MeshStandardMaterial(k);
   mat.defines = { ...mat.defines }; if (inks) mat.defines.INKS = ''; if (quality !== 'low') { if (!glass) mat.defines.RELIEF = ''; if (inks) mat.defines.HOLES = ''; } if (coat) mat.defines.COAT = ''; if (glass) { mat.defines.GLASS = ''; mat.transparent = true; mat.depthWrite = false; }
-  const u = mat.userData.u = { uClock: { value: 0 }, uFlap: { value: 0 }, uInk: { value: inks ? inkPicture() : null }, uRelief: { value: reliefPictures() }, uDust: { value: new THREE.Vector4(0.06, 0, 0.15, 0.85) }, uDustCol: { value: new THREE.Color('#a48a66') }, uJacket: { value: new THREE.Color('#8a3b2e') }, uLamp: { value: new THREE.Vector4(0.1, 0.1, 0, 0) }, uWet: U.uWet };
+  const u = mat.userData.u = { uClock: { value: 0 }, uFlap: { value: 0 }, uInk: { value: inks ? inkPicture() : null }, uRelief: { value: reliefPictures() }, uDust: { value: new THREE.Vector4(0.03, 0, 0.15, 0.85) }, uDustCol: { value: new THREE.Color('#a48a66') }, uJacket: { value: new THREE.Color('#8a3b2e') }, uLamp: { value: new THREE.Vector4(0.1, 0.1, 0, 0) }, uWet: U.uWet };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); share?.(s); s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT);
     let f = FRAG_HEAD + s.fragmentShader; const r = (a, b) => { if (!f.includes(a)) console.warn('bike material: no ' + a); f = f.replace(a, () => b); };

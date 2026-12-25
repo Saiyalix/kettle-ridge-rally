@@ -5,7 +5,7 @@ import { clamp, lerp, smoothstep } from '../core/math.js';
 
 export const REGIONS = {
   meadow: {
-    ground: ['#94b84e', '#b3c95c', '#6fa04a'], high: '#c3cc7c', slope: '#a89a64', verge: '#b9bc72', bed: '#9a9a72', shoreline: '#d9cf9a',
+    ground: ['#8bb04e', '#a6c05c', '#68994a'], high: '#c3cc7c', slope: '#a89a64', verge: '#b9bc72', bed: '#9a9a72', shoreline: '#d9cf9a',
     leaf: { oak: '#5d9140', birch: '#9cbd4c', maple: '#7fa845', pine: '#3f7350', bush: '#679a45', hedge: '#4c8040', fern: '#6fa34a', grass: '#a3c458', deadtree: '#8a7458', cactus: '#5f8a52' },
     flowers: ['#fff6dc', '#f7cf4d', '#ee7f63', '#b790e2'], rock: '#a9a898', cliff: '#a39878',
     road: { tarmac: '#82818a', gravel: '#c3b48f', dirt: '#ad8659', sand: '#dcc48d', snow: '#dfe8ee' },
@@ -57,26 +57,26 @@ export const REGION_IDS = Object.keys(REGIONS);
 
 // The day, hour by hour. sun = strength of the light, amb = strength of the light from the sky.
 const DAY = [
-  { h: 0, top: '#0c1a40', mid: '#1d3468', hor: '#39598f', glow: '#46689c', sun: '#a9c4ff', si: 1.15, amb: '#4a6db4', gnd: '#2c3a60', ai: 1.5, cl: '#5674ab', cs: '#2a4278', star: 1, night: 1 },
-  { h: 4.6, top: '#152553', mid: '#33487f', hor: '#6d7dab', glow: '#8d86b0', sun: '#a9c4ff', si: 0.7, amb: '#5673b4', gnd: '#3a4468', ai: 1.5, cl: '#7687b4', cs: '#3d5085', star: 0.8, night: 1 },
+  { h: 0, top: '#0c1a40', mid: '#1d3468', hor: '#39598f', glow: '#46689c', sun: '#a9c4ff', si: 1.0, amb: '#4a6db4', gnd: '#2c3a60', ai: 1.2, cl: '#5674ab', cs: '#2a4278', star: 1, night: 1 },
+  { h: 4.6, top: '#152553', mid: '#33487f', hor: '#6d7dab', glow: '#8d86b0', sun: '#a9c4ff', si: 0.7, amb: '#5673b4', gnd: '#3a4468', ai: 1.2, cl: '#7687b4', cs: '#3d5085', star: 0.8, night: 1 },
   { h: 5.6, top: '#3c5b98', mid: '#8b93bd', hor: '#f0bfae', glow: '#ffb489', sun: '#ffab7e', si: 0.9, amb: '#93a3cf', gnd: '#7a6a72', ai: 1.6, cl: '#ffc9b0', cs: '#8286b4', star: 0.05, night: 0.55 },
-  { h: 6.8, top: '#5c97cf', mid: '#a9cbe0', hor: '#f8dfc4', glow: '#ffd39a', sun: '#ffd09a', si: 2.2, amb: '#b4cbe6', gnd: '#9a8a72', ai: 1.6, cl: '#fff0df', cs: '#b4bdd6', star: 0, night: 0.05 },
-  { h: 9, top: '#3f93d6', mid: '#8cc4e6', hor: '#cbe5f0', glow: '#fdf2d4', sun: '#ffebc6', si: 2.9, amb: '#bcd9f2', gnd: '#a59d80', ai: 1.55, cl: '#ffffff', cs: '#b9cfe2', star: 0, night: 0 },
-  { h: 13, top: '#2f88d2', mid: '#7fbde6', hor: '#c4e2f1', glow: '#eef4e6', sun: '#fff2d6', si: 3.05, amb: '#bcdcf5', gnd: '#a59d80', ai: 1.55, cl: '#ffffff', cs: '#b4cde2', star: 0, night: 0 },
-  { h: 16.4, top: '#3c8bcd', mid: '#93c2dc', hor: '#dce7e2', glow: '#ffe9b8', sun: '#ffe4ae', si: 2.95, amb: '#bcd4ea', gnd: '#ab9a78', ai: 1.5, cl: '#fffaf0', cs: '#b6c6da', star: 0, night: 0 },
-  { h: 18.5, top: '#4a7fb8', mid: '#a5b9c4', hor: '#fbd6a0', glow: '#ffc06a', sun: '#ffbe73', si: 3.1, amb: '#bfc3dc', gnd: '#b8906a', ai: 1.5, cl: '#ffe3b8', cs: '#a8a5c4', star: 0, night: 0.12 },
-  { h: 19.7, top: '#3b4f8f', mid: '#a4839f', hor: '#f7a883', glow: '#ff9a58', sun: '#ff9460', si: 1.9, amb: '#a3a6d4', gnd: '#92707a', ai: 1.55, cl: '#ffb390', cs: '#7a6d9e', star: 0.02, night: 0.55 },
-  { h: 20.8, top: '#1b2c61', mid: '#434d88', hor: '#93789f', glow: '#c4808c', sun: '#a9b4ee', si: 0.6, amb: '#6276b8', gnd: '#404468', ai: 1.5, cl: '#8a78a4', cs: '#424c86', star: 0.6, night: 0.95 },
-  { h: 22, top: '#0c1a40', mid: '#1d3468', hor: '#39598f', glow: '#46689c', sun: '#a9c4ff', si: 1.15, amb: '#4a6db4', gnd: '#2c3a60', ai: 1.5, cl: '#5674ab', cs: '#2a4278', star: 1, night: 1 },
+  { h: 6.8, top: '#5c97cf', mid: '#a9cbe0', hor: '#f8dfc4', glow: '#ffd39a', sun: '#ffd09a', si: 2.6, amb: '#b4cbe6', gnd: '#9a8a72', ai: 1.3, cl: '#fff0df', cs: '#b4bdd6', star: 0, night: 0.05 },
+  { h: 9, top: '#3f93d6', mid: '#8cc4e6', hor: '#cbe5f0', glow: '#fdf2d4', sun: '#ffebc6', si: 3.5, amb: '#bcd9f2', gnd: '#a59d80', ai: 1.18, cl: '#ffffff', cs: '#b9cfe2', star: 0, night: 0 },
+  { h: 13, top: '#2f88d2', mid: '#7fbde6', hor: '#c4e2f1', glow: '#eef4e6', sun: '#fff2d6', si: 3.7, amb: '#bcdcf5', gnd: '#a59d80', ai: 1.14, cl: '#ffffff', cs: '#b4cde2', star: 0, night: 0 },
+  { h: 16.4, top: '#3c8bcd', mid: '#93c2dc', hor: '#dce7e2', glow: '#ffe9b8', sun: '#ffe4ae', si: 3.6, amb: '#bcd4ea', gnd: '#ab9a78', ai: 1.14, cl: '#fffaf0', cs: '#b6c6da', star: 0, night: 0 },
+  { h: 18.5, top: '#4a7fb8', mid: '#a5b9c4', hor: '#fbd6a0', glow: '#ffc06a', sun: '#ffbe73', si: 3.5, amb: '#bfc3dc', gnd: '#b8906a', ai: 1.18, cl: '#ffe3b8', cs: '#a8a5c4', star: 0, night: 0.12 },
+  { h: 19.7, top: '#3b4f8f', mid: '#a4839f', hor: '#f7a883', glow: '#ff9a58', sun: '#ff9460', si: 2.2, amb: '#a3a6d4', gnd: '#92707a', ai: 1.35, cl: '#ffb390', cs: '#7a6d9e', star: 0.02, night: 0.55 },
+  { h: 20.8, top: '#1b2c61', mid: '#434d88', hor: '#93789f', glow: '#c4808c', sun: '#a9b4ee', si: 0.6, amb: '#6276b8', gnd: '#404468', ai: 1.2, cl: '#8a78a4', cs: '#424c86', star: 0.6, night: 0.95 },
+  { h: 22, top: '#0c1a40', mid: '#1d3468', hor: '#39598f', glow: '#46689c', sun: '#a9c4ff', si: 1.0, amb: '#4a6db4', gnd: '#2c3a60', ai: 1.2, cl: '#5674ab', cs: '#2a4278', star: 1, night: 1 },
 ];
 // far = how far you can see (metres), dens = how thick the air is on the way there, grey = pull towards a soft grey.
 export const WEATHER = {
   clear: { far: 720, dens: 0.00135, grey: 0, sun: 1, amb: 1, cloud: 0.55, dark: 0, wind: 0.35, veil: 0 },
   wind: { far: 720, dens: 0.00135, grey: 0.08, sun: 0.95, amb: 1, cloud: 0.8, dark: 0, wind: 1.35, veil: 0 },
-  cloudy: { far: 660, dens: 0.0019, grey: 0.5, sun: 0.42, amb: 1.22, cloud: 1, dark: 0.05, wind: 0.5, veil: 0.35 },
-  rain: { far: 430, dens: 0.0048, grey: 0.8, sun: 0.2, amb: 1.2, cloud: 1, dark: 0.2, wind: 0.8, veil: 0.8 },
-  fog: { far: 215, dens: 0.0118, grey: 0.72, sun: 0.35, amb: 1.25, cloud: 0.3, dark: 0, wind: 0.12, veil: 1 },
-  snow: { far: 330, dens: 0.0068, grey: 0.75, sun: 0.35, amb: 1.25, cloud: 0.7, dark: 0, wind: 0.4, veil: 0.9 },
+  cloudy: { far: 660, dens: 0.0019, grey: 0.5, sun: 0.40, amb: 1.52, cloud: 1, dark: 0.05, wind: 0.5, veil: 0.35 },
+  rain: { far: 430, dens: 0.0048, grey: 0.8, sun: 0.18, amb: 1.52, cloud: 1, dark: 0.2, wind: 0.8, veil: 0.8 },
+  fog: { far: 215, dens: 0.0118, grey: 0.72, sun: 0.32, amb: 1.62, cloud: 0.3, dark: 0, wind: 0.12, veil: 1 },
+  snow: { far: 330, dens: 0.0068, grey: 0.75, sun: 0.32, amb: 1.6, cloud: 0.7, dark: 0, wind: 0.4, veil: 0.9 },
 };
 export const WEATHER_IDS = Object.keys(WEATHER);
 
@@ -100,7 +100,7 @@ export function airAt(hour, w, mix, out) {
   let far = 0, dens = 0, grey = 0, sun = 0, amb = 0, cloud = 0, dark = 0, wind = 0, veil = 0;
   for (const id in w) { const W = WEATHER[id], k = w[id]; if (!W || !k) continue;
     far += W.far * k; dens += W.dens * k; grey += W.grey * k; sun += W.sun * k; amb += W.amb * k; cloud += W.cloud * k; dark += W.dark * k; wind += W.wind * k; veil += W.veil * k; }
-  dark *= 1 - 0.75 * out.night; const soft = 1 - 0.42 * out.night; amb *= 1 + 0.30 * out.night * grey;              // a wet night stays blue and readable, not grey and black
+  dark *= 1 - 0.75 * out.night; const soft = 1 - 0.42 * out.night; amb = lerp(amb, 1 + (amb - 1) * 0.42, out.night) * (1 + 0.30 * out.night * grey);              // a wet night stays blue and readable, not grey and black
   const ta = TINT[mix.a] || TINT.meadow, tb = TINT[mix.b] || ta;
   for (const c of COLS) {
     const v = out[c], g = v[0] * 0.3 + v[1] * 0.5 + v[2] * 0.2, day = 1 - out.night;
