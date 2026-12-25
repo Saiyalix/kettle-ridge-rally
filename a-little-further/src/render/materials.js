@@ -1,35 +1,11 @@
 // The few materials of the whole world, with shared air: everything far away melts into the colour of the sky behind it.
 import * as THREE from 'three';
+import { U, HAZE, NOISE, SUNLIGHT, ENV, FINISH, SOFT, setSrgb, share, level, teachThree } from './light.js';
+import { SUNSOFT } from './shadows.js';
+import { SLOPE } from './textures.js';
+import { SURF, SURF_NAMES } from './surf.js';
 
-// Shared by every material here (same objects, so setting .value once is enough).
-export const U = {
-  uTime: { value: 0 }, uWind: { value: 0.4 }, uNight: { value: 0 }, uFar: { value: 700 }, uDens: { value: 0.002 },
-  uHazeA: { value: new THREE.Vector3(0.8, 0.9, 0.95) }, uHazeB: { value: new THREE.Vector3(1, 0.9, 0.7) }, uGlow: { value: new THREE.Vector2(1, 0) },
-  uWet: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSkyMid: { value: new THREE.Vector3(0.5, 0.7, 0.9) }, uDay: { value: new THREE.Vector3(1, 1, 1) },
-  uEye: { value: new THREE.Vector3() }, uBike: { value: new THREE.Vector3(0, 0, 0) },      // uBike: from the camera to the middle of the bike
-  uFast: { value: 0 }, uGo: { value: new THREE.Vector4(0, 0, 1, 0) },      // uFast: 0 up to 80 km/h, 1 at 155. uGo: where the bike is (x, z of the drawing space), metres ridden, wind it makes 0..1
-  uDir: { value: new THREE.Vector2(0, 1) },                                // which way it goes
-};
-export const setSrgb = (u, c) => u.value.set(c[0], c[1], c[2]);
-
-export const HAZE = /* glsl */`
-uniform float uFar; uniform float uDens; uniform vec3 uHazeA; uniform vec3 uHazeB; uniform vec2 uGlow;
-vec3 hazeAt(vec3 dir) {
-  vec2 h = dir.xz / max(length(dir.xz), 1e-4);
-  float g = max(dot(h, uGlow), 0.0);
-  return mix(uHazeA, uHazeB, g * g * 0.85);
-}
-float hazeAmount(float d) {
-  float f = 1.0 - exp(-pow(d * uDens, 1.55));
-  return max(f, smoothstep(uFar * 0.6, uFar * 0.97, d));
-}`;
-export const NOISE = /* glsl */`
-float hsh(vec2 p) { p = fract(p * vec2(0.1031, 0.1130)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13 + p.y * 3.7); }
-float vnoise(vec2 p, float wrap) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  vec2 a = mod(i, wrap), b = mod(i + 1.0, wrap);
-  return mix(mix(hsh(a), hsh(vec2(b.x, a.y)), f.x), mix(hsh(vec2(a.x, b.y)), hsh(b), f.x), f.y);
-}`;
+export { U, HAZE, NOISE, SUNLIGHT, ENV, FINISH, SOFT, setSrgb, share };
 
 // What stands right in front of the camera, or between the camera and the bike, thins out like a veil, so a porch post never hides the bike.
 const SEE = /* glsl */`
@@ -42,21 +18,87 @@ bool seeThrough(vec3 r) {
   return k > (float(b) + 0.5) / 16.0;
 }`;
 
-const DECL_V = /* glsl */`
-varying vec3 vRay; varying float vTag; uniform float uTime; uniform float uWind;`;
+// ---- how a surface looks ------------------------------------------------------------------------------
+const ALL = new Set(); teachThree(SUNSOFT);
+export const LEVELS = { low: 0, mid: 1, high: 2 };
+// Other level: every material gets another shader (view.setQuality).
+export function setLevel(q) { const l = LEVELS[q] ?? 2; if (l === level.n) return; level.n = l; for (const m of ALL) m.needsUpdate = true; }
 
-// A Lambert material with our air, tags (see geo.js) and optional extra code.
-export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd = '', fPars = '', fColor = '', fEnd = '', fNormal = '', see = false, emissive = '', params = {} } = {}) {
+const T = SURF_NAMES.map(k => SURF[k]), f3 = x => x.toFixed(3), NS = T.length;
+const TABLE = `const vec4 SA[${NS}] = vec4[${NS}](${T.map(t => `vec4(${f3(1 / t.m)}, ${f3(t.bump)}, ${f3(t.rough)}, ${f3(t.metal)})`).join(', ')});
+const float SS[${NS}] = float[${NS}](${T.map(t => f3(t.soft)).join(', ')});`;
+export const LAYER = {}; for (const k of SURF_NAMES) LAYER[k] = SURF[k].layer.toFixed(1);
+
+const DECL_V = /* glsl */`
+varying vec3 vRay; varying float vTag; uniform float uTime; uniform float uWind;
+#ifndef OWN_SURF
+attribute vec2 aSurf; varying vec3 vMp; varying float vAO; flat varying vec4 vSA; flat varying vec3 vSB;
+${TABLE}
+#endif
+`;
+
+// Reading the relief. bumpBy: tilt a normal by the slope of a height (metres) along two directions of the surface.
+const DETAIL = /* glsl */`
+precision highp sampler2DArray; uniform sampler2DArray uDet; uniform float uDetOn;
+vec4 det(float layer, vec2 uv, vec2 dx, vec2 dy) { vec4 c = textureGrad(uDet, vec3(uv, layer), dx, dy); return vec4((c.rg - 0.5) * ${(SLOPE * 2).toFixed(2)}, c.b, c.a); }
+vec3 bumpBy(vec3 n, vec3 px, vec3 py, float hx, float hy) { vec3 r1 = cross(py, n), r2 = cross(n, px); float k = dot(px, r1); return normalize(abs(k) * n - sign(k) * (hx * r1 + hy * r2)); }
+`;
+
+// What fColor may change: diffuseColor.rgb, N (world), sRough, sMetal, sSoft, sAO, sHgt (height of the relief 0..1).
+// Light: the sun with soft shadows, light that shines through thin things, sky and ground, mirrored sky, headlamp and lamps.
+const LIGHT = /* glsl */`
+float ggx(vec3 n, vec3 v, vec3 l, float r) {
+  vec3 h = normalize(v + l); float a = r * r, a2 = a * a, nh = max(dot(n, h), 0.0), nv = max(dot(n, v), 0.02), nl = max(dot(n, l), 0.0), d = nh * nh * (a2 - 1.0) + 1.0, k = a * 0.5;
+  return a2 / (d * d) * 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));       // without pi: our sun is already divided by it
+}
+vec2 envAB(float r, float nv) { vec4 q = r * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; return vec2(-1.04, 1.04) * a + q.zw; }
+vec3 lightUp(vec3 alb, vec3 emi, out float ambShare) {
+  vec3 V = -normalize(vRay), W = vRay + cameraPosition, L = uSunDir; float nl = dot(N, L), thick, sh = 0.0, gl = dot(gN, L);
+  if (gl > -0.12 || sSoft > 0.01) sh = sunSoft(W, gN * (gl < 0.0 ? 0.0 : 1.0), thick); else thick = 1.0;
+  float sun = sh * max(nl, 0.0), w = sSoft * 0.55; if (sSoft > 0.01) sun = sh * max((nl + w) / (1.0 + w), 0.0) / (1.0 + w * 0.6);
+  sun *= mix(1.0, sAO, 0.35);
+  float ndv = max(dot(N, V), 0.0); vec3 dif = alb * (1.0 - sMetal), dir = dif * uSunCol * sun;
+  if (sSoft > 0.01) {                                                     // light from behind through leaves, grass, wool, snow, ears
+    float to = max(dot(-V, L), 0.0), t = to * to; t = 0.16 * max(0.25 - nl, 0.0) + t * t * (0.55 + 0.65 * (1.0 - ndv));
+    #if LEVEL > 1
+      float through = mix(sh, 1.0, 0.75) * exp(-thick * 0.55);
+    #else
+      float through = mix(0.35, 1.0, sh) * sAO;
+    #endif
+    vec3 tint = alb / max(max(alb.r, max(alb.g, alb.b)), 0.04); dir += uSunCol * (alb * 0.45 + tint * tint * 0.30) * uThrough * (t * through * sSoft * 2.1 * cloudShade(W));
+  }
+  float ao = sAO; vec3 aoc = mix(vec3(ao), vec3(1.0), alb * ao * 0.35), amb = dif * softIn(N) * aoc;
+  dir += dif * lampsIn(W, N, 0.2 + sSoft) * mix(1.0, ao, 0.5);
+  #if LEVEL > 0
+    vec3 F0 = mix(vec3(0.04), alb, sMetal); float shiny = 1.0 - smoothstep(0.72, 0.9, sRough) * (1.0 - sMetal);
+    if (shiny > 0.01) {
+      vec3 R = reflect(-V, N); R = normalize(mix(R, N, sRough * sRough * 0.5)); vec2 ab = envAB(sRough, ndv);
+      amb += skyIn(R, sRough) * (F0 * ab.x + ab.y) * shiny * clamp(ao * ao + (1.0 - sRough) * 0.35, 0.0, 1.0);
+      if (nl > 0.0) { float fr = pow(1.0 - max(dot(normalize(V + L), V), 0.0), 5.0); dir += min(ggx(N, V, L, max(sRough, 0.09)), 24.0) * (F0 + (1.0 - F0) * fr) * uSunCol * sh * nl * shiny; }
+    }
+  #else
+    if (sRough < 0.6) amb += uSkyMid * (0.05 + 0.5 * pow(1.0 - ndv, 4.0)) * (1.0 - sRough);
+  #endif
+  vec3 all = dir + amb + emi; const vec3 Y = vec3(0.3, 0.55, 0.15); ambShare = clamp(dot(amb, Y) / max(dot(all, Y), 1e-4), 0.0, 1.0); return all;
+}`;
+
+// A material with our light, our air, tags (see geo.js), surfaces (surf.js) and optional extra code.
+//   own: it finds its own surface in fColor (ground, road) instead of reading aSurf.
+export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd = '', fPars = '', fColor = '', fEnd = '', fNormal = '', see = false, own = false, emissive = '', params = {} } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, ...params });
+  if (params.transparent) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   m.name = name;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, U);
-    s.vertexShader = s.vertexShader
+    share(s); const head = `#define LEVEL ${level.n}\n${own ? '#define OWN_SURF\n' : ''}`;
+    s.vertexShader = head + s.vertexShader
       .replace('#include <common>', '#include <common>\n' + DECL_V + vPars)
       .replace('#include <color_vertex>', /* glsl */`
         vColor = vec4(color.rgb, 1.0); vTag = color.a;
         #ifdef USE_INSTANCING_COLOR
           if ((vTag > 0.5 && vTag < 1.5) || vTag > 4.5) vColor.rgb *= instanceColor.rgb;
+        #endif
+        #ifndef OWN_SURF
+          { int l = int(aSurf.x + 0.01); vSA = SA[l]; vSB = vec3(float(l), SS[l], floor((aSurf.x - float(l)) * 4.0 + 0.5)); vAO = aSurf.y < 0.001 ? 1.0 : aSurf.y; vMp = position; if (vTag < -0.5 && vTag > -1.5) vSA = vec4(1.0, 0.02, 0.12, 0.0); }
         #endif
         ${vColor}`)
       .replace('#include <begin_vertex>', /* glsl */`
@@ -71,33 +113,105 @@ export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd 
           transformed.xz += vec2(0.8, 0.6) * sw * uWind * ${sway.toFixed(4)} * position.y; }` : ''}
         ${vMove}`)
       .replace('#include <fog_vertex>', `vRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n${vEnd}`);
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRay; varying float vTag; uniform float uTime; uniform float uNight; uniform vec3 uSkyMid; uniform float uWet;\n' + HAZE + NOISE + (see ? SEE : '') + fPars)
-      .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>' + (see ? '\nif (seeThrough(vRay)) discard;' : ''))
-      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + fNormal)
-      .replace('#include <color_fragment>', `diffuseColor.rgb *= vColor.rgb;\n${fColor}`)
-      .replace('#include <emissivemap_fragment>', /* glsl */`
-        if (vTag < -0.5) { totalEmissiveRadiance += vTag < -1.5 ? diffuseColor.rgb * mix(0.55, 1.15, uNight) : vec3(1.0, 0.62, 0.24) * uNight * 1.1; if (vTag > -1.5) diffuseColor.rgb *= 1.0 - uNight * 0.7; }
-        ${emissive}`)
-      .replace('#include <fog_fragment>', /* glsl */`
+    s.fragmentShader = head + /* glsl */`
+      uniform vec3 diffuse; uniform vec3 emissive; uniform float opacity;
+      #include <common>
+      #include <color_pars_fragment>
+      varying vec3 vViewPosition;
+      #include <normal_pars_fragment>
+      varying vec3 vRay; varying float vTag; uniform float uTime; uniform float uNight; uniform vec3 uSkyMid; uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uThrough;
+      #ifndef OWN_SURF
+        varying vec3 vMp; varying float vAO; flat varying vec4 vSA; flat varying vec3 vSB;
+      #endif
+      vec3 N, gN; float sRough = 0.85, sMetal = 0.0, sSoft = 0.0, sAO = 1.0, sHgt = 0.5;
+      ${HAZE}${NOISE}${SUNLIGHT}${SUNSOFT}${ENV}${DETAIL}${see ? SEE : ''}${fPars}${LIGHT}
+      void main() {
+        vec4 diffuseColor = vec4(diffuse * vColor.rgb, opacity); vec3 totalEmissiveRadiance = emissive;
+        ${see ? 'if (seeThrough(vRay)) discard;' : ''}
+        #include <normal_fragment_begin>
+        ${fNormal}
+        N = normalize((vec4(normal, 0.0) * viewMatrix).xyz); gN = N; vec3 rdx = dFdx(vRay), rdy = dFdy(vRay);
+        #ifndef OWN_SURF
+          sRough = vSA.z; sMetal = vSA.w; sSoft = vSB.y; sAO = vAO;
+          { float dd = length(vRay), k = uDetOn * (1.0 - smoothstep(${name === 'grass' ? '9.0, 20.0' : '45.0, 110.0'}, dd));
+            if (k > 0.01) {
+              vec3 dx = dFdx(vMp), dy = dFdy(vMp), g = cross(dx, dy), a = abs(g), U_, V_; float gr = vSB.z;      // from which side we look at it, and which way the grain runs
+              if (a.y > a.x && a.y > a.z) { if (gr > 1.5 || (gr < 0.5 && a.z >= a.x)) { U_ = vec3(1.0, 0.0, 0.0); V_ = vec3(0.0, 0.0, 1.0); } else { U_ = vec3(0.0, 0.0, 1.0); V_ = vec3(1.0, 0.0, 0.0); } }
+              else if (a.x > a.z) { if (gr > 1.5) { U_ = vec3(0.0, 1.0, 0.0); V_ = vec3(0.0, 0.0, 1.0); } else { U_ = vec3(0.0, 0.0, 1.0); V_ = vec3(0.0, 1.0, 0.0); } }
+              else { if (gr > 0.5 && gr < 1.5) { U_ = vec3(0.0, 1.0, 0.0); V_ = vec3(1.0, 0.0, 0.0); } else { U_ = vec3(1.0, 0.0, 0.0); V_ = vec3(0.0, 1.0, 0.0); } }
+              vec2 uv = vec2(dot(vMp, U_), dot(vMp, V_)) * vSA.x, ux = vec2(dot(dx, U_), dot(dx, V_)), uy = vec2(dot(dy, U_), dot(dy, V_));
+              vec4 t = det(vSB.x, uv, ux * vSA.x, uy * vSA.x); float amt = k * min(vSA.y * 1.2, 1.0); sHgt = t.z;
+              diffuseColor.rgb *= 1.0 + ((t.w - 0.45) * 0.42 + (t.z - 0.55) * 0.45) * amt;
+              #if LEVEL > 0
+                vec2 sl = t.xy * vSA.y * k * 0.85; N = bumpBy(N, rdx, rdy, dot(sl, ux) * length(rdx) / max(length(dx), 1e-6), dot(sl, uy) * length(rdy) / max(length(dy), 1e-6)); sAO *= 1.0 - amt * 0.30 * smoothstep(0.45, 0.05, t.z); sRough = clamp(sRough + (0.5 - t.w) * 0.16 * amt, 0.05, 1.0);
+              #endif
+            } }
+        #endif
+        ${fColor}
+        if (vTag < -0.5) { totalEmissiveRadiance += vTag < -1.5 ? diffuseColor.rgb * mix(0.7, 2.6, uNight) : vec3(1.0, 0.52, 0.16) * uNight * 1.9; if (vTag > -1.5) diffuseColor.rgb *= 1.0 - uNight * 0.7; }
+        ${emissive}
+        float amb; gl_FragColor = vec4(lightUp(diffuseColor.rgb, totalEmissiveRadiance, amb), diffuseColor.a);
         ${fEnd}
-        { float hd = length(vRay); gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(vRay), hazeAmount(hd)); }`);
+        { float h = hazeFor(vRay); gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(vRay), h); ${params.transparent ? '' : 'gl_FragColor.a = amb * (1.0 - h);\n#ifdef TONE_MAPPING\ngl_FragColor.a = 1.0;\n#endif\n'} }
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`;
   };
-  m.customProgramCacheKey = () => 'alf-' + name;
+  m.customProgramCacheKey = () => 'alf-' + name + level.n; ALL.add(m); m.addEventListener('dispose', () => ALL.delete(m));
   return m;
 }
+
+// The land: grass, rock, sand and snow, blended by height so tufts and stones stand up through each other. Also used beside the road.
+const LAND = /* glsl */`
+varying vec2 vG; varying vec4 vMat; uniform float uFast; uniform vec4 uGo; uniform vec2 uDir;
+// one layer, read twice (the second time turned and larger) so no pattern shows. n, k: how often it fits into 1024 m, where the drawing space jumps. g = slope in the world.
+void ply(float layer, float n, float k, vec3 p, vec3 dx, vec3 dy, float mixer, out vec3 g, out vec2 ht) {
+  vec2 u = p.xz * n; vec4 t = det(layer, u, dx.xz * n, dy.xz * n); g = vec3(t.x, 0.0, t.y); ht = t.zw;
+  #if LEVEL > 1
+    mat2 R = mat2(4.0, -3.0, 3.0, 4.0) * k; vec4 q = det(layer, R * p.xz, R * dx.xz, R * dy.xz); vec2 b = vec2(4.0 * q.x - 3.0 * q.y, 3.0 * q.x + 4.0 * q.y) * 0.2; g = mix(g, vec3(b.x, 0.0, b.y), mixer); ht = mix(ht, q.zw, mixer);
+  #endif
+}
+void land(inout vec3 col, vec3 w, vec3 dx, vec3 dy, float verge) {
+  float gd = length(vRay), k = uDetOn * (1.0 - smoothstep(55.0, 120.0, gd)); float gr = max(1.0 - w.x - w.y - w.z, 0.0);
+  float n1 = vnoise(vG / 4.0, 256.0), n2 = vnoise(vG / 16.0 + 3.0, 64.0);
+  col *= 1.0 + (n1 - 0.5) * 0.10 + (n2 - 0.5) * 0.12;
+  sRough = 0.93; sSoft = 0.0; float hh = 0.5; vec3 g = vec3(0.0), G; vec2 t;
+  if (k > 0.004) {
+    vec3 P = vec3(vG.x, vRay.y + cameraPosition.y, vG.y); float mixer = smoothstep(0.35, 0.65, vnoise(vG / 2.0 + 9.0, 512.0)), best = -1.0, ao = 1.0, lum = 1.0;
+    vec4 W = vec4(gr, w.x, w.y, w.z); W.xy += vec2(0.0, verge * 0.0);
+    if (gr > 0.02) { ply(${LAYER.grass}, ${(850 / 1024).toFixed(9)}, ${(105 / 1024).toFixed(9)}, P, dx, dy, mixer, G, t); best = gr + t.x * 0.35; g = G * 0.75; hh = t.x; lum = 0.70 + 0.62 * t.y; ao = 0.72 + 0.28 * smoothstep(0.05, 0.5, t.x); }
+    if (verge > 0.02) { ply(${LAYER.gravel}, ${(731 / 1024).toFixed(9)}, ${(76 / 1024).toFixed(9)}, P, dx, dy, mixer, G, t); float b = verge * 1.1 + (t.x - 0.5) * 0.9, m = smoothstep(-0.12, 0.12, b - best * 0.75); g = mix(g, G * 0.8, m); lum = mix(lum, 0.80 + 0.42 * t.y, m); ao = mix(ao, 0.72 + 0.28 * smoothstep(0.05, 0.35, t.x), m); hh = mix(hh, t.x, m); best = mix(best, b, m); }
+    if (w.y > 0.02) { ply(${LAYER.sand}, ${(427 / 1024).toFixed(9)}, ${(22 / 1024).toFixed(9)}, P, dx, dy, mixer * 0.6, G, t); float b = w.y + t.x * 0.35, m = smoothstep(-0.08, 0.08, b - best); g = mix(g, G * 0.8, m); lum = mix(lum, 0.82 + 0.36 * t.y, m); ao = mix(ao, 1.0, m); hh = mix(hh, t.x, m); best = max(best, b); }
+    if (w.z > 0.02) { ply(${LAYER.snow}, 0.5, ${(26 / 1024).toFixed(9)}, P, dx, dy, mixer, G, t); float b = w.z + t.x * 0.35, m = smoothstep(-0.10, 0.10, b - best); g = mix(g, G * 0.7, m); lum = mix(lum, 0.93 + 0.14 * t.x, m); ao = mix(ao, 1.0, m); hh = mix(hh, t.x, m); sRough = mix(sRough, 0.68, m); best = max(best, b); }
+    if (w.x > 0.02) {
+      vec3 a = abs(gN); float s1 = ${(394 / 1024).toFixed(9)};
+      if (a.y > 0.62) ply(${LAYER.rock}, s1, ${(20 / 1024).toFixed(9)}, P, dx, dy, mixer, G, t); else if (a.x > a.z) { vec4 q = det(${LAYER.rock}, P.zy * s1, dx.zy * s1, dy.zy * s1); G = vec3(0.0, q.y, q.x); t = q.zw; } else { vec4 q = det(${LAYER.rock}, P.xy * s1, dx.xy * s1, dy.xy * s1); G = vec3(q.x, q.y, 0.0); t = q.zw; }
+      float b = w.x * 1.15 + (t.x - 0.4) * 0.5, m = smoothstep(-0.10, 0.10, b - best); g = mix(g, G, m); lum = mix(lum, 0.70 + 0.60 * t.y, m); ao = mix(ao, 0.75 + 0.25 * smoothstep(0.1, 0.5, t.x), m); hh = mix(hh, t.x, m); }
+    float amp = k * (1.0 - 0.6 * uFast * (1.0 - smoothstep(8.0, 30.0, gd))); col *= mix(1.0, lum, amp); sAO = mix(1.0, ao, amp);
+    #if LEVEL > 0
+      N = bumpBy(gN, dx, dy, dot(g, dx) * amp, dot(g, dy) * amp);
+    #endif
+  }
+  sSoft = gr * 0.30 + w.z * 0.30; col = mix(col, col * vec3(0.93, 0.97, 1.05), w.z * 0.5 * (1.0 - hh)); sHgt = hh;
+  if (uWet > 0.01) { col *= 1.0 - uWet * 0.22 * (1.0 - w.z); sRough = mix(sRough, 0.62, uWet * 0.7); }
+  // fast: the ground close by runs into long strokes
+  if (uFast > 0.01 && gd < 26.0) { vec2 p = vG - uGo.xy; float st = vnoise(vec2(dot(p, vec2(uDir.y, -uDir.x)) * 3.2 + 300.0, dot(p, uDir) * 0.16 + uGo.z * 0.16), 640.0); col *= 1.0 + (st - 0.5) * 0.30 * uFast * (1.0 - smoothstep(7.0, 26.0, gd)); }
+}`;
 
 export function makeMaterials() {
   const M = {};
   M.solid = lit('solid', { see: true });
   M.plant = lit('plant', { sway: 0.012, see: true });
-  M.grass = lit('grass', { sway: 0.1, vPars: 'uniform vec4 uGo; uniform vec2 uDir;', vMove: `
+  const grass = (name, far) => lit(name, { sway: 0.1, vPars: 'uniform vec4 uGo; uniform vec2 uDir; uniform float uCoverFar;', vMove: `
       #ifdef USE_INSTANCING
         if (uGo.w > 0.01) { vec2 r = swp - uGo.xy; float ds = length(r), al = dot(r, uDir); // the wind of the bike: grass beside and just behind it whips away
           float w = uGo.w * smoothstep(7.5, 1.5, abs(ds - 1.0)) * smoothstep(4.0, -1.0, al) * (0.8 + 0.35 * sin(uTime * 21.0 + swp.x * 2.1 + swp.y)); vec2 o = normalize(r + vec2(0.001)) * 0.55 + uDir * 0.6;
           transformed.xz += normalize((vec4(o.x, 0.0, o.y, 0.0) * instanceMatrix).xz + vec2(1e-4)) * w * position.y * 0.85; transformed.y *= 1.0 - 0.32 * w; }
-        { float gd = length((modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz); transformed *= 1.0 - smoothstep(62.0, 96.0, gd); }
+        { float gd = length((modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz); ${far} }
       #endif` });
+  M.grass = grass('grass', 'transformed *= 1.0 - smoothstep(62.0, 96.0, gd);');
+  // Dense ground cover beside the road: every patch shrinks away at its own distance, so it thins out without popping (U.uCoverFar).
+  M.cover = grass('cover', 'vec2 q = mod(floor(instanceMatrix[3].xz * 8.0), 512.0); float h = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453), end = uCoverFar * mix(0.35, 1.0, h); transformed *= 1.0 - smoothstep(end * 0.8, end, gd);');
   M.sails = lit('sails', { params: { side: THREE.DoubleSide } });
   // Animals and people: aAnim = (walk phase, stride, nod, breathe)
   M.actor = lit('actor', { vPars: 'attribute vec4 aAnim;', vMove: /* glsl */`
@@ -106,122 +220,68 @@ export function makeMaterials() {
       if (lg != 0.0) { float hip = 0.9; transformed.z += sin(aAnim.x) * aAnim.y * lg * max(hip - position.y, 0.0); transformed.y += abs(sin(aAnim.x)) * aAnim.y * 0.08; }
       if (vTag > 3.5 && vTag < 4.5) { transformed.y -= aAnim.z * position.z * 0.75; transformed.z -= aAnim.z * position.y * 0.12; }
       #endif` });
-  M.ground = lit('ground', {
-    params: { flatShading: true }, vPars: 'varying vec2 vG;', vEnd: 'vG = (modelMatrix * vec4(position, 1.0)).xz;',
-    fPars: 'varying vec2 vG; uniform float uFast; uniform vec4 uGo; uniform vec2 uDir;',
-    // the skirts under the tile edges are upright; where a hair of one shows, light it like the ground beside it
-    fNormal: '{ vec3 gu = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz; if (abs(dot(normal, gu)) < 0.08) normal = gu; }',
-    fColor: /* glsl */`
-      { float gd = length(vRay);
-        float n1 = vnoise(vG / 4.0, 16.0), n2 = vnoise(vG / 0.8 + 3.7, 80.0);
-        float near = 1.0 - smoothstep(14.0, 80.0, gd);
-        diffuseColor.rgb *= 1.0 + (smoothstep(0.42, 0.58, n1) - 0.5) * 0.055 + (smoothstep(0.62, 0.68, n2) * 0.085 - smoothstep(0.34, 0.28, n2) * 0.075) * near * (1.0 - 0.7 * uFast);
-        // fast: the ground close by runs into long strokes
-        if (uFast > 0.01 && gd < 26.0) { vec2 p = vG - uGo.xy; float st = vnoise(vec2(dot(p, vec2(uDir.y, -uDir.x)) * 3.2 + 300.0, dot(p, uDir) * 0.16 + uGo.z * 0.16), 640.0); diffuseColor.rgb *= 1.0 + (st - 0.5) * 0.30 * uFast * (1.0 - smoothstep(7.0, 26.0, gd)); } }`,
+  M.ground = lit('ground', { own: true,
+    vPars: 'attribute vec4 aMat; varying vec2 vG; varying vec4 vMat;', vEnd: 'vG = (modelMatrix * vec4(position, 1.0)).xz; vMat = aMat;',
+    fPars: LAND, fColor: 'land(diffuseColor.rgb, vMat.rgb, rdx, rdy, 0.0);',
   });
-  M.road = lit('road', {
-    vPars: 'attribute vec4 aRoad; attribute vec4 aKind; attribute vec3 aTop; attribute vec3 aVerge; varying vec4 vRoad; varying vec4 vKind; varying vec3 vTop; varying vec3 vVerge;',
-    vEnd: 'vRoad = aRoad; vKind = aKind; vTop = aTop; vVerge = aVerge;',
-    fPars: /* glsl */`
-      varying vec4 vRoad; varying vec4 vKind; varying vec3 vTop; varying vec3 vVerge; uniform float uFast;
-      float stripe(float x, float w) { float fw = max(fwidth(x), 1e-4); return clamp((w - abs(x)) / fw + 0.5, 0.0, 1.0) * min(1.0, 2.4 * w / fw); }`,
+  M.road = lit('road', { own: true,
+    vPars: 'attribute vec4 aRoad; attribute vec4 aKind; attribute vec4 aTop; attribute vec3 aVerge; attribute vec4 aMat; varying vec4 vRoad; varying vec4 vKind; varying vec4 vTop; varying vec3 vVerge; varying vec2 vG; varying vec4 vMat;',
+    vEnd: 'vRoad = aRoad; vKind = aKind; vTop = aTop; vVerge = aVerge; vMat = aMat; vG = (modelMatrix * vec4(position, 1.0)).xz;',
+    fPars: LAND + /* glsl */`
+      varying vec4 vRoad; varying vec4 vKind; varying vec4 vTop; varying vec3 vVerge; float vWetRoad = 0.0;
+      float stripe(float x, float w) { float fw = max(fwidth(x), 1e-4); return clamp((w - abs(x)) / fw + 0.5, 0.0, 1.0) * min(1.0, 2.4 * w / fw); }
+      vec4 rdet(float layer, float n, vec2 q, vec2 dx, vec2 dy) { return det(layer, q * n, dx * n, dy * n); }`,
     fColor: /* glsl */`
-      { float d = vRoad.x, s = vRoad.y, hw = vRoad.z, mark = vRoad.w, gd = length(vRay);
-        float loose = 1.0 - vKind.x, near = 1.0 - smoothstep(18.0, 90.0, gd);
-        vec2 q = vec2(d, s);
-        float nE = vnoise(vec2(s * 0.7, sign(d) * 7.0 + 9.0), 4096.0) - 0.5, nF = vnoise(q * vec2(2.6, 1.7) + 40.0, 4096.0), nP = vnoise(q * 9.0 + 11.0, 4096.0), nB = vnoise(q * vec2(0.9, 0.22) + 5.0, 4096.0);
-        float fine = 1.0 - smoothstep(6.0, 26.0, gd);
-        float blur = uFast * (1.0 - smoothstep(6.0, 24.0, gd)), nS = 0.5; if (blur > 0.01) { nS = vnoise(vec2(d * 8.0 + 900.0, s * 0.14), 4096.0); nP = mix(nP, 0.5 + (nS - 0.5) * 0.8, blur); }   // fast: stones and cracks run into strokes
-        float edge = hw + nE * mix(0.12, 0.75, loose);
-        float ea = max(fwidth(d), 0.03) + 0.10 * loose;
-        float on = 1.0 - smoothstep(edge - ea, edge + ea, abs(d));
-        vec3 top = vTop;
-        // tarmac: quiet, a hair darker where wheels go, crisp warm-white lines
-        float lane = min(abs(abs(d) - hw * 0.5 - 0.75), abs(abs(d) - hw * 0.5 + 0.75));
-        vec3 tar = top * (1.0 - 0.05 * (1.0 - smoothstep(0.2, 0.6, lane)) + (step(0.72, nF) * 0.035 - step(nF, 0.25) * 0.03) * near);
-        tar *= 1.0 - uWet * 0.28; tar *= 1.0 + (nS - 0.5) * 0.24 * blur;
-        float dash = smoothstep(0.0, max(fwidth(s), 0.02), abs(mod(s, 9.0) - 4.5) - 1.5);
-        float ln = max(stripe(d, 0.085) * (1.0 - dash), stripe(abs(d) - hw + 0.34, 0.075)) * mark;
-        tar = mix(tar, vec3(0.93, 0.89, 0.76), ln * 0.92);
-        // gravel: two pale wheel tracks, pebbly in between
-        float rut = 1.0 - smoothstep(0.22, 0.62, abs(abs(d + nE * 0.25) - 1.05));
-        vec3 gra = top * (0.95 + 0.11 * rut + (nB - 0.5) * 0.07 + (smoothstep(0.66, 0.74, nP) * 0.10 - smoothstep(0.32, 0.24, nP) * 0.09) * fine * (1.0 - rut * 0.6));
-        // dirt and sand: darker ruts, a grassy crown on dirt
-        vec3 dir = top * (1.05 - 0.12 * rut + (nB - 0.5) * 0.08 + (step(0.74, nP) * 0.09 - step(nP, 0.24) * 0.08) * fine);
-        // snow: packed blue tracks
-        vec3 sno = top * mix(vec3(1.06), vec3(0.86, 0.92, 0.97), rut) * (1.0 + (nF - 0.5) * 0.05 * near);
-        vec3 col = tar * vKind.x + gra * vKind.y + dir * vKind.z + sno * vKind.w;
-        col *= 1.0 - uWet * 0.14 * loose; col *= 1.0 + (nS - 0.5) * 0.18 * blur * loose;
-        float ve = hw + 0.62 + (vnoise(vec2(s * 0.45 + 60.0, sign(d) * 5.0 + 9.0), 4096.0) - 0.5) * 1.0 + (nE * 0.5);
-        vec3 land = mix(diffuseColor.rgb, vVerge * (1.0 + (step(0.7, nP) * 0.08 - step(nP, 0.27) * 0.07) * fine), 1.0 - smoothstep(ve - max(fwidth(d), 0.09), ve + max(fwidth(d), 0.09), abs(d)));
-        diffuseColor.rgb = mix(land, col, on); }`,
+      { float d = vRoad.x, s = vRoad.y, hw = vRoad.z, mark = vRoad.w, gd = length(vRay), loose = 1.0 - vKind.x, near = 1.0 - smoothstep(18.0, 90.0, gd);
+        vec2 q = vec2(d, s), qx = dFdx(q), qy = dFdy(q);
+        float nE = vnoise(vec2(s * 0.7, sign(d) * 7.0 + 9.0), 4096.0) - 0.5, nF = vnoise(q * vec2(0.8, 0.5) + 40.0, 4096.0), nB = vnoise(q * vec2(0.9, 0.22) + 5.0, 4096.0);
+        float blur = uFast * (1.0 - smoothstep(6.0, 24.0, gd)), nS = 0.5; if (blur > 0.01) nS = vnoise(vec2(d * 8.0 + 900.0, s * 0.14), 4096.0);   // fast: stones and cracks run into strokes
+        float edge = hw + nE * mix(0.12, 0.75, loose), ea = max(fwidth(d), 0.03) + 0.10 * loose;
+        float on = 1.0 - smoothstep(edge - ea, edge + ea, abs(d)), ad = abs(d);
+        // beside the road: the land, with a worn verge of grit and short grass next to it
+        float ve = hw + 0.62 + (vnoise(vec2(s * 0.45 + 60.0, sign(d) * 5.0 + 9.0), 4096.0) - 0.5) + nE * 0.5, vg = 1.0 - smoothstep(ve - 0.28, ve + 0.42, ad);
+        if (on < 0.999) { vec3 c0 = mix(diffuseColor.rgb, vVerge, vg); diffuseColor.rgb = c0; land(diffuseColor.rgb, vMat.rgb, rdx, rdy, vg * (1.0 - vMat.b)); }
+        if (on > 0.001) {
+          vec3 top = vTop.rgb, col = top; float k = uDetOn * (1.0 - smoothstep(35.0, 85.0, gd)), rgh = 0.9, sft = 0.0, ao = 1.0, h = 0.5; vec2 sl = vec2(0.0);
+          float rut = 1.0 - smoothstep(0.22, 0.66, abs(ad + nE * 0.25 - 1.05));
+          if (vKind.x > 0.5) {
+            // tarmac: stones in bitumen, polished where the wheels go, patched and cracked, worn paint
+            float lane = min(abs(ad - hw * 0.5 - 0.75), abs(ad - hw * 0.5 + 0.75)), pol = 1.0 - smoothstep(0.15, 0.65, lane);
+            float cell = floor(s / 17.0), r1 = hsh(vec2(mod(cell, 512.0), 3.0)), r2 = hsh(vec2(mod(cell, 512.0), 11.0)); vec2 pc = vec2((r2 - 0.5) * hw * 1.1, (cell + 0.3 + 0.4 * r1) * 17.0), pw = vec2(0.5 + 0.9 * r2, 1.0 + 3.4 * fract(r1 * 7.0)), pd = abs(q - pc) - pw;
+            float pe = max(pd.x, pd.y), px = max(fwidth(pe), 0.004), patch_ = r1 < 0.30 ? 1.0 - smoothstep(-px, px, pe) : 0.0, seam = r1 < 0.30 ? (1.0 - smoothstep(0.02, 0.03 + px, abs(pe))) * min(1.0, 0.03 / px) : 0.0;
+            float cn = vnoise(q * vec2(0.55, 0.30) + 71.0, 4096.0) + (vnoise(q * 2.3 + 13.0, 4096.0) - 0.5) * 0.20, cw = max(fwidth(cn), 0.002), crack = (1.0 - smoothstep(0.004, 0.006 + cw * 1.2, abs(cn - 0.5))) * smoothstep(0.52, 0.66, nF) * (1.0 - patch_) * min(1.0, 0.010 / cw) * near;
+            vec4 t = rdet(${LAYER.asphalt}, 0.8333, q, qx, qy); float amp = k * (1.0 - 0.75 * blur);
+            col = top * (1.0 - 0.07 * pol + (nF - 0.5) * 0.10 * near) * (1.0 - 0.17 * patch_) * (1.0 + ((t.w - 0.42) * 0.62 + (t.z - 0.55) * 0.25) * amp * (1.0 - 0.45 * pol));
+            col *= 1.0 - 0.55 * seam - 0.62 * crack; sl = t.xy * amp * (0.8 - 0.45 * pol); h = t.z; rgh = mix(0.86, 0.60, pol) - 0.12 * seam; ao = 1.0 - 0.18 * smoothstep(0.4, 0.1, t.z) * amp;
+            float dash = smoothstep(0.0, max(fwidth(s), 0.02), abs(mod(s, 9.0) - 4.5) - 1.5), ln = max(stripe(d, 0.085) * (1.0 - dash), stripe(ad - hw + 0.34, 0.075)) * mark * (1.0 - 0.7 * patch_);
+            float worn = smoothstep(0.05, 0.42, t.z + (vnoise(q * vec2(3.0, 0.8) + 19.0, 4096.0) - 0.34) * 1.1); ln *= mix(1.0, worn, 0.75 * near) * (1.0 - 0.8 * crack);
+            col = mix(col, vec3(0.90, 0.86, 0.74), ln * 0.92); rgh = mix(rgh, 0.55, ln); sl *= 1.0 - 0.5 * ln; col *= 1.0 + (nS - 0.5) * 0.24 * blur;
+            float wet = uWet; if (wet > 0.01) { float pud = smoothstep(0.50, 0.62, nB * 0.55 + (1.0 - t.z) * 0.18 * k + 0.24 * smoothstep(0.7, 0.05, lane) + (1.0 - smoothstep(0.0, 0.9, hw - ad)) * 0.10) * wet; vWetRoad = max(wet * 0.55, pud); col *= 1.0 - wet * 0.42 - 0.12 * pud; rgh = mix(mix(rgh, 0.34, wet), 0.05, pud); sl *= 1.0 - 0.9 * pud - 0.3 * wet; }
+          } else if (vKind.w > 0.5) {
+            // snow: two packed, bluish tracks with the print of tyres, soft banks beside them
+            vec4 t = rdet(${LAYER.snow}, 0.5, q, qx, qy); float tr = rut * (0.8 + 0.2 * nF), amp = k * (1.0 - 0.6 * blur), print = (step(0.45, fract(s * 9.0 + (d > 0.0 ? 0.0 : 0.5) + floor(d * 11.0) * 0.5)) - 0.5) * tr * (1.0 - smoothstep(6.0, 16.0, gd));
+            col = top * mix(vec3(1.05), vec3(0.84, 0.90, 0.97), tr) * (1.0 + (t.z - 0.5) * 0.16 * amp + print * 0.05); sl = t.xy * amp * (1.0 - 0.6 * tr); sl.x += -sign(d) * sign(ad - 1.05) * 0.28 * smoothstep(0.75, 0.5, abs(ad - 1.05)) * smoothstep(0.2, 0.45, abs(ad - 1.05)) * near; rgh = mix(0.72, 0.42, tr); sft = 0.35 * (1.0 - tr); ao = 1.0 - 0.1 * tr; h = t.z;
+          } else {
+            // gravel: stones, two pale tracks where they are pressed in. dirt: clods and dark ruts, puddles after rain. sand: ripples.
+            float gr = vKind.y, sa = vTop.w; vec4 t = gr > 0.5 ? rdet(${LAYER.gravel}, 0.7143, q, qx, qy) : sa > 0.5 ? rdet(${LAYER.sand}, 0.4167, q, qx, qy) : rdet(${LAYER.soil}, 0.5556, q, qx, qy), t2 = rdet(gr > 0.5 ? ${LAYER.gravel} : ${LAYER.soil}, 0.2817, q.yx + 3.3, qx.yx, qy.yx);
+            float amp = k * (1.0 - 0.7 * blur), press = rut * (gr > 0.5 ? 0.62 : 0.5); h = mix(t.z, 0.5 + (t2.z - 0.5) * 0.5, 0.25);
+            col = top * (gr > 0.5 ? 0.95 + 0.11 * rut : 1.05 - 0.13 * rut) * (1.0 + (nB - 0.5) * 0.10) * (1.0 + ((t.w - 0.45) * 0.62 + (t.z - 0.42) * 0.50 + (t2.w - 0.45) * 0.30) * amp * (1.0 - press));
+            sl = t.xy * amp * (1.0 - press) * (gr > 0.5 ? 1.0 : 0.85); sl.x += -sign(d) * sign(ad - 1.05) * 0.20 * smoothstep(0.75, 0.5, abs(ad - 1.05)) * smoothstep(0.2, 0.45, abs(ad - 1.05)) * near; ao = 1.0 - 0.34 * smoothstep(0.35, 0.05, t.z) * amp * (1.0 - press); rgh = 0.94;
+            col *= 1.0 + (nS - 0.5) * 0.18 * blur; float wet = uWet * (1.0 - sa); if (wet > 0.01) { float pud = smoothstep(0.52, 0.66, nB * 0.5 + rut * 0.34 + (0.5 - h) * 0.25) * wet; vWetRoad = max(wet * 0.3, pud); col *= 1.0 - 0.36 * wet - 0.12 * pud; rgh = mix(mix(rgh, 0.55, wet), 0.05, pud); sl *= 1.0 - pud; }
+          }
+          vec3 landN = N; N = bumpBy(gN, rdx, rdy, dot(sl, qx), dot(sl, qy));
+          float e2 = clamp(on + (h - 0.5) * 0.9 * loose * (1.0 - abs(on * 2.0 - 1.0)), 0.0, 1.0); N = normalize(mix(landN, N, e2)); diffuseColor.rgb = mix(diffuseColor.rgb, col, e2); sRough = mix(sRough, rgh, e2); sSoft = mix(sSoft, sft, e2); sAO = mix(sAO, ao, e2); vWetRoad *= e2;
+        } }`,
     fEnd: /* glsl */`
       { float ex = abs(vRoad.x) - vRoad.z, gn = uNight * (0.55 + 0.45 * (1.0 - vKind.x)); // moonlight along the edge of the road, so you see where it goes
-        gl_FragColor.rgb += vec3(0.10, 0.135, 0.19) * gn * mix(0.30, 1.15, smoothstep(6.0, 40.0, length(vRay))) * smoothstep(-0.42, -0.04, ex) * smoothstep(0.42, 0.02, ex); }
-      { float hw = vRoad.z, on = step(abs(vRoad.x), hw) * vKind.x * uWet; vec3 vd = normalize(vRay); float fr = pow(1.0 - clamp(-vd.y, 0.0, 1.0), 5.0);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeAt(vRay), on * fr * 0.5); }`,
+        gl_FragColor.rgb += vec3(0.030, 0.043, 0.070) * gn * mix(0.30, 1.15, smoothstep(6.0, 40.0, length(vRay))) * smoothstep(-0.42, -0.04, ex) * smoothstep(0.42, 0.02, ex); }`,
     params: { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 },
   });
   // Mud, holes, tyre marks: lies on the road. Alpha comes from the tag slot of the colour.
-  M.patch = lit('patch', { params: { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 },
+  M.patch = lit('patch', { own: true, params: { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 },
     vColor: 'vTag = 0.0; vPA = color.a;', vPars: 'varying float vPA; attribute vec2 aP; varying vec2 vP;', vEnd: 'vP = aP;', fPars: 'varying float vPA; varying vec2 vP;',
-    fColor: `{ float n = vnoise(vP * 1.6, 512.0); diffuseColor.a = smoothstep(0.36, 0.5, vPA + (n - 0.5) * 0.35); diffuseColor.rgb *= 0.9 + 0.2 * step(0.55, vnoise(vP * 3.1 + 9.0, 512.0)) ; }` });
-  M.water = waterMaterial(false); M.water.side = THREE.DoubleSide;
-  M.puddle = waterMaterial(true);
+    fColor: /* glsl */`{ vec2 qx = dFdx(vP), qy = dFdy(vP); vec4 t = det(${LAYER.soil}, vP * 0.6, qx * 0.6, qy * 0.6); float k = uDetOn * (1.0 - smoothstep(25.0, 60.0, length(vRay))), n = vnoise(vP * 1.6, 512.0), al = vPA + (n - 0.5) * 0.35 + (t.z - 0.45) * 0.30 * k; diffuseColor.a = smoothstep(0.36, 0.5, al);
+      diffuseColor.rgb *= 1.0 + ((t.w - 0.45) * 0.6 + (t.z - 0.45) * 0.5) * k; vec2 sl = t.xy * k; N = bumpBy(gN, rdx, rdy, dot(sl, qx), dot(sl, qy)); sAO = 1.0 - 0.35 * smoothstep(0.35, 0.05, t.z) * k; float deep = smoothstep(0.62, 0.95, al); sRough = mix(0.9, 0.42, deep * (0.35 + 0.65 * uWet)); }` });
   M.glow = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   return M;
-}
-
-function waterMaterial(patch) {
-  const m = new THREE.ShaderMaterial({
-    name: patch ? 'puddle' : 'water', transparent: patch, depthWrite: !patch,
-    polygonOffset: patch, polygonOffsetFactor: -5, polygonOffsetUnits: -10,
-    uniforms: { ...U, uDeep: { value: new THREE.Vector3(0.15, 0.55, 0.65) }, uShallow: { value: new THREE.Vector3(0.5, 0.85, 0.8) }, uLight: { value: new THREE.Vector3(1, 1, 1) }, uSunCol: { value: new THREE.Vector3(1, 1, 1) } },
-    vertexShader: /* glsl */`
-      varying vec3 vRay; varying vec2 vW; varying vec4 vC;
-      attribute vec4 color;
-      void main() {
-        #ifdef USE_INSTANCING
-          vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
-        #else
-          vec4 w = modelMatrix * vec4(position, 1.0);
-        #endif
-        vec4 mv = viewMatrix * w; vRay = (vec4(mv.xyz, 0.0) * viewMatrix).xyz; vW = w.xz; vC = color;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */`
-      varying vec3 vRay; varying vec2 vW; varying vec4 vC;
-      uniform float uTime; uniform float uNight; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uLight; uniform vec3 uSunCol; uniform vec3 uSkyMid; uniform vec3 uSunDir;
-      ${HAZE}${NOISE}
-      void main() {
-        vec3 vd = normalize(vRay); float d = length(vRay), fr = pow(1.0 - clamp(-vd.y, 0.0, 1.0), 4.0);
-        float edge = 1.0; vec3 deep = uDeep;
-        ${patch ? `
-        float n0 = vnoise(vW * 1.3 + 5.0, 1024.0); float a = smoothstep(0.38, 0.46, vC.a + (n0 - 0.5) * 0.3); if (a < 0.01) discard;
-        float rim = 1.0 - smoothstep(0.46, 0.62, vC.a + (n0 - 0.5) * 0.3);
-        vec3 base = mix(vC.rgb, vec3(1.0), 0.0) * uLight; vec3 sky = mix(hazeAt(vRay), uSkyMid, 0.35);
-        vec3 col = mix(base, sky, clamp(0.28 + fr * 0.8, 0.0, 0.92));
-        float gl = smoothstep(0.70, 0.74, vnoise(vW * vec2(1.7, 0.9) + uTime * 0.25, 1024.0)); col += gl * 0.10 * uLight;
-        col = mix(col, vC.rgb * uLight * 0.72, rim * 0.6);
-        ` : `
-        float a = 1.0;
-        // long, flat, painted wave strokes that thin out with distance
-        vec2 p = vW + vec2(sin(vW.y * 0.07 + uTime * 0.3) * 1.4, 0.0);
-        float w1 = vnoise(p * vec2(0.10, 0.42) + vec2(uTime * 0.10, uTime * 0.32), 1024.0), w2 = vnoise(p * vec2(0.022, 0.06) - uTime * 0.03, 1024.0);
-        vec3 col = mix(uDeep, uShallow, clamp(vC.r, 0.0, 1.0)) * uLight;
-        col = mix(col, uSkyMid, 0.16 + fr * 0.55);
-        float nr = 1.0 - smoothstep(60.0, 420.0, d);
-        col = mix(col, mix(col, vec3(1.0) * uLight, 0.45), smoothstep(0.66, 0.70, w1) * (0.25 + 0.45 * nr));
-        col *= 0.94 + 0.10 * w2;
-        // foam where it meets the land
-        float fo = smoothstep(0.80, 0.86, vC.r + 0.10 * sin(uTime * 0.8 + w2 * 9.0)); col = mix(col, vec3(0.98, 0.99, 0.96) * uLight, fo * 0.85);
-        // the road of light under the sun or moon
-        vec3 h = normalize(uSunDir - vd); float gl = pow(max(h.y, 0.0), 160.0); float sp = smoothstep(0.60, 0.70, w1 * 0.7 + 0.5 * vnoise(vW * vec2(0.5, 1.4) + uTime * 0.7, 1024.0));
-        col += uSunCol * gl * (0.25 + sp * 1.1);
-        `}
-        col = mix(col, hazeAt(vRay), hazeAmount(d));
-        gl_FragColor = vec4(col, a);
-      }`,
-  });
-  return m;
 }

@@ -14,8 +14,8 @@ const table = o => { const ks = Object.keys(o); let sum = 0; for (const k of ks)
 const T = REGION_IDS.map(id => ({ ...REGIONS[id], treeT: table(REGIONS[id].trees), lowT: table(REGIONS[id].low) }));
 const from = (t, u) => { for (const e of t) if (u < e[1]) return e[0]; return t[t.length - 1][0]; };
 
-const NR = { e: 0, d: 0, s: 0, k: 0, leg: null };      // nearest road to a candidate
-function nearestRoad(c, x, z) {
+const NR = { i: 0, e: 0, d: 0, s: 0, k: 0, leg: null };      // nearest road to a candidate
+export function nearestRoad(c, x, z) {
   let best = 1e9; NR.leg = null; NR.e = 1e9; const near = c.near;
   for (let q = 0; q < near.length; q += 2) {
     const L = near[q], i = near[q + 1], dx = x - L.x[i], dz = z - L.z[i], d2 = dx * dx + dz * dz;
@@ -38,7 +38,7 @@ function clearance(n, u) {
   if (L.clear) for (const z of L.clear) if (n.s > z.s0 && n.s < z.s1 && n.d * z.side > 0 && Math.abs(n.d) < z.d) return Infinity;
   return need;
 }
-const onPad = (c, x, z, m) => { for (const p of c.pads) { const dx = x - p.x, dz = z - p.z; if (Math.abs(dx * p.sin + dz * p.cos) < p.hl + m && Math.abs(dz * p.sin - dx * p.cos) < p.hw + m) return true; } return false; };
+export const onPad = (c, x, z, m) => { for (const p of c.pads) { const dx = x - p.x, dz = z - p.z; if (Math.abs(dx * p.sin + dz * p.cos) < p.hl + m && Math.abs(dz * p.sin - dx * p.cos) < p.hw + m) return true; } return false; };
 // On a trail, or between the road and what the trail leads to (so you can see it from the road)?
 const onTrail = (c, x, z, m, look) => {
   for (const t of c.trails) {
@@ -47,7 +47,7 @@ const onTrail = (c, x, z, m, look) => {
   }
   return false;
 };
-const wet = (c, x, z, h, m) => {
+export const wet = (c, x, z, h, m) => {
   if (h < 0.4) return true;
   for (const w of c.lakes) if (h < w.level + 0.35 && lakeRim(w, x, z) < 1.4) return true;
   for (const w of c.streams) for (const p of w.pts) { const dx = p.x - x, dz = p.z - z; if (dx * dx + dz * dz < (p.w + 3.5 + m) ** 2) return true; }
@@ -79,6 +79,7 @@ export function scatterChunk(ground, c) {
     }
     if (items.length < 70 || f.big) { const it = put(f.kind, f.x, f.z, f.big && !f.long ? y - 0.06 : y, f.rot, f.scale, f.tint, pitch);
       if (it && f.long) { it.key = `${Math.round(f.x * 4)},${Math.round(f.z * 4)}`; it.sin = Math.sin(f.rot); it.cos = Math.cos(f.rot); it.half = 2.05; it.fall = ground.broken.get(it.key) || 0; it.broken = it.fall !== 0; }
+      if (it && f.next) it.next = { x: f.next.x, z: f.next.z };
       if (it && f.big && !f.long) spots.push([f.x, f.z, SIZES[f.kind].w * 0.5 * f.scale + 4]); }
   }
 
@@ -167,7 +168,7 @@ export function placeRoadside(leg, ground, seed) {
       const kind = rng.weighted(R.side), len = rng.range(50, 230) * (kind === last ? 0.6 : 1), end = Math.min(s1, s + len); last = kind;
       if (kind === 'pole' || kind === 'snowpole') {
         const every = kind === 'pole' ? 38 : 13, off = kind === 'pole' ? rng.range(4.5, 6.5) : 1.3, stop = Math.min(s1, s + len * (kind === 'pole' ? 2.2 : 1.6));
-        for (; s < stop; s += every) if (!cleared(s, side, 9) && !busy(s, 6)) add(kind, s, side, off + Math.min(4, Math.abs(leg.at(s, 0, P).k) * 120));
+        let was = null; for (; s < stop; s += every) if (!cleared(s, side, 9) && !busy(s, 6)) { add(kind, s, side, off + Math.min(4, Math.abs(leg.at(s, 0, P).k) * 120)); const now = out[out.length - 1]; if (was) was.next = now; was = now; } else was = null;   // next = the pole its wires go to
       } else {
         const off = kind === 'hedge' ? rng.range(3.4, 5) : rng.range(2.6, 4.6);
         let gate = rng.range(24, 44);                                 // an open gate every 30 to 50 m

@@ -1,12 +1,15 @@
 // The real game in a real browser (software graphics), driven with real keys, mouse and fingers. Parts that can run side by side:
 //   trip   title, pack, ride, person, stop, fork, pause, end, saving, no storage, hidden page        phone  touch controls and layout
-//   look   picture budgets and a screenshot of every region, High and Low, day and night             long   20 roads in one go: nothing may pile up
+//   look   picture budgets and a screenshot of every region, all three levels, day and night         long   20 roads in one go: nothing may pile up
+//   level  changing the level both ways while riding, losing the graphics card, photos               light  not too dark or white, and bike, signs and trouble stand out (light1 = high, 2 = mid, 3 = low)
 import { Checks } from './lib/world.js';
 import { startServer, launch, openGame, startTrip, until, screenIs, toucher, audit } from './lib/browser.js';
+import { meter } from './lib/meter.js';
+import { SCENES, studio, judge } from './lib/scenes.js';
 
 export default async function ({ expected: E, part, shot }) {
   const c = new Checks(), { server, base } = await startServer(); let browser, data;
-  try { browser = await launch(); data = await ({ trip, close, phone, look, long })[part.replace(/\d/, '')](c, E.play, { browser, base, shot, half: part.endsWith('2') }); } finally { await browser?.close(); server.close(); }
+  try { browser = await launch(); data = await ({ trip, close, phone, look, level, light, long })[part.replace(/\d/, '')](c, E.play, { browser, base, shot, half: part.endsWith('2'), nr: +part.slice(-1) }); } finally { await browser?.close(); server.close(); }
   return { checks: c.list, data: { [part.replace(/\d/, '')]: data || null } };
 }
 const wait = (p, ms) => p.waitForTimeout(ms), name = p => p.evaluate(() => GAME.screens.name || GAME.mode);
@@ -47,7 +50,7 @@ async function trip(c, X, { browser, base, shot }) {
   // the rest of a trip: hidden page, quality while riding, end, another trip without reloading
   const more = []; const st2 = (n, ok) => { if (!ok) more.push(n); };
   await p2.evaluate(() => { Object.defineProperty(document, 'hidden', { get: () => window.__hid || false, configurable: true }); window.__hid = true; document.dispatchEvent(new Event('visibilitychange')); }); st2('a hidden page pauses the ride', await until(p2, () => GAME.paused, null, 3000)); await p2.evaluate(() => { window.__hid = false; GAME.resume(); });
-  await p2.evaluate(() => GAME.setSetting('quality', 'high')); await wait(p2, 500); await p2.evaluate(() => GAME.setSetting('quality', 'low')); await wait(p2, 400); st2('graphics can be changed while riding', await p2.evaluate(() => GAME.mode === 'ride' && GAME.view.info().triangles > 5000));
+  for (const q of ['high', 'mid', 'low']) { await p2.evaluate(q => GAME.setSetting('quality', q), q); await wait(p2, 450); } st2('graphics can be changed while riding', await p2.evaluate(() => GAME.mode === 'ride' && GAME.view.info().triangles > 5000));
   await p2.setViewportSize({ width: 700, height: 500 }); await wait(p2, 400); st2('the picture follows the window', await p2.evaluate(() => { const v = document.getElementById('view'); return Math.abs(v.width / v.height - innerWidth / innerHeight) < 0.02; }));
   await p2.evaluate(() => { GAME.trip.fuel = 0; GAME.trip.health = 60; }); st2('a dry tank brings help, not a wall', await screenIs(p2, 'scene', 15000)); await wait(p2, 500); await p2.keyboard.press('Digit1'); await wait(p2, 500); st2('and off you go again', await leaveScene(p2) && await p2.evaluate(() => GAME.trip.fuel > 5 || GAME.trip.over));
   await wait(p2, 300); await p2.keyboard.press('Escape'); await screenIs(p2, 'pause', 4000); await p2.click('[data-do=home]'); await p2.click('[data-do=home]'); st2('call it a day gives the postcard', await screenIs(p2, 'end', 8000)); await wait(p2, 900); await shot(p2, 'postcard'); st2('the postcard has a photo and a distance', await p2.evaluate(() => !!document.querySelector('.shot img') && /\d/.test(document.querySelector('.big').textContent)));
@@ -73,7 +76,7 @@ async function phone(c, X, { browser, base, shot, half }) {
   const bad = [], errs = [], ctl = [], sizes = half ? [[667, 375]] : [[800, 360]];
   for (const [w, h] of sizes) {
     const g = await openGame(browser, base, { width: w, height: h, touch: true, settings: null }), p = g.page, id = `${w}x${h}`, T = await toucher(g.ctx, p); const check = async n => { await p.evaluate(() => { GAME.timeScale = 0; }); await wait(p, 420); for (const m of await p.evaluate(audit)) bad.push(`${id} ${n}: ${m}`); await shot(p, `phone-${w}-${n}`); await p.evaluate(() => { GAME.timeScale = 1; }); };
-    if (w === 800) c.add('A phone starts in the lighter graphics', await p.evaluate(() => GAME.view.quality === 'low'));
+    if (w === 800) c.add('A phone starts on Balanced, the middle level', await p.evaluate(() => GAME.view.quality === 'mid'), await p.evaluate(() => GAME.view.quality));
     await check('title'); await p.evaluate(() => { GAME.nextSeed = 7; }); await p.tap('[data-do=new]'); await screenIs(p, 'pack'); await check('pack'); await p.tap('[data-do=start]'); await until(p, () => GAME.mode === 'ride'); await wait(p, 400); await check('ride');
     // two thumbs
     const bar = await p.locator('#touch .bar').boundingBox(), gas = await p.locator('#touch .gas').boundingBox(), brk = await p.locator('#touch .brake').boundingBox(), mx = bar.x + bar.width / 2, my = bar.y + bar.height / 2, G = [gas.x + gas.width / 2, gas.y + gas.height / 2, 2];
@@ -88,20 +91,60 @@ async function phone(c, X, { browser, base, shot, half }) {
   c.none('Everything fits on a phone and every button is big enough for a thumb', bad, `${sizes.map(s => s.join('x')).join(' and ')}, 11 screens each`); c.none('Thumbs: gas, steering, brake, back on the road, pause, stop', ctl, 'all work'); c.none('No errors in the console on a phone', errs);
 }
 
+const NAME = { high: 'Best looking', mid: 'Balanced', low: 'Smoothest' }, LEVELS = ['high', 'mid', 'low'];
+// Brightness of the picture as it is now, 0..1, and a small copy to compare. Frozen: nothing moves between two of these.
+const glance = p => p.evaluate(() => { GAME.draw(0); const v = GAME.view.canvas, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 64; c.height = 36; x.drawImage(v, 0, 0, 64, 36); const d = x.getImageData(0, 0, 64, 36).data, q = []; for (let i = 0; i < d.length; i += 4) q.push((d[i] * 0.2126 + d[i + 1] * 0.7152 + d[i + 2] * 0.0722) / 255); return q; });
+const mean = q => q.reduce((a, b) => a + b, 0) / q.length, apart = (a, b) => mean(a.map((v, i) => Math.abs(v - b[i])));
+async function level(c, X, { browser, base, shot }) {
+  const g = await openGame(browser, base, { width: 640, height: 360, settings: { quality: 'high' }, init: meter }), p = g.page, bad = [], lost = [], photos = []; await startTrip(p, { seed: 7 }); await p.evaluate(() => { GAME.trip.time = 11; GAME.trip.tick = () => []; GAME.autopilot = true; });
+  const still = on => p.evaluate(on => { GAME.timeScale = on ? 0 : 1; }, on), ready = () => until(p, () => GAME.view.ready && !GAME.view.busy && !GAME.view.hold, null, 15000), go = async q => { await p.evaluate(q => GAME.setSetting('quality', q), q); await wait(p, 300); await ready(); };
+  await wait(p, 2500);
+  // every step up and down, on the move: the trip goes on, and a level looks the same whichever way you came
+  const seen = {}; for (const q of ['high', 'mid', 'low', 'high', 'low', 'mid', 'high']) {
+    const a = await bikeAt(p); await go(q); await wait(p, 700); const b = await bikeAt(p); if (await p.evaluate(() => GAME.view.quality) !== q) bad.push(`did not become ${q}`); if (Math.hypot(b.x - a.x, b.z - a.z) < 2) bad.push(`the ride stopped when changing to ${q}`);
+    const m = mean(await glance(p)); if (m < X.light.all[0] || m > X.light.all[1]) bad.push(`${q} is ${m < 0.3 ? 'dark' : 'washed out'} (${m.toFixed(2)})`);
+  }
+  await still(true); for (const q of ['high', 'mid', 'low', 'high', 'low', 'mid', 'high']) { await go(q); await wait(p, 900); const s = await glance(p); if (seen[q]) { const d = apart(seen[q], s); if (d > 0.02) bad.push(`${q} looks different the second time (${d.toFixed(3)})`); } else seen[q] = s; }
+  c.none('The level can change both ways while riding, and looks the same every time', bad, 'high, mid, low and back, seven changes on the move and seven standing still');
+  // the phone takes the graphics card away (another app, a call) and gives it back
+  for (const q of LEVELS) {
+    await go(q); await wait(p, 600); const a = await glance(p), back = await p.evaluate(async () => { const e = GAME.view.renderer.getContext().getExtension('WEBGL_lose_context'); e.loseContext(); await new Promise(r => setTimeout(r, 700)); const gone = GAME.view.lost; e.restoreContext(); await new Promise(r => setTimeout(r, 1500)); return { gone, lost: GAME.view.lost }; });
+    if (!back.gone || back.lost) lost.push(`${q}: ${back.gone ? 'it does not come back' : 'it does not notice'}`); await ready(); await wait(p, 1200); const b = await glance(p), d = apart(a, b); await shot(p, `level-${q}-after-loss`); if (d > 0.03) lost.push(`${q}: the picture is not the same afterwards (${d.toFixed(3)}, brightness ${mean(a).toFixed(2)} then ${mean(b).toFixed(2)})`);
+    await still(false); const m = await bikeAt(p); await wait(p, 900); const n = await bikeAt(p); if (Math.hypot(n.x - m.x, n.z - m.z) < 2) lost.push(`${q}: the ride does not go on`); await still(true); await wait(p, 200);
+  }
+  c.none('Losing the graphics card for a moment does no harm on any level', lost, 'picture back within seconds, the ride goes on');
+  for (const q of LEVELS) {
+    await still(false); await go(q); await wait(p, 500); const n = await p.evaluate(() => { const T = GAME.trip; window.__url = null; const f = T.addPhoto; T.addPhoto = function (o) { if (o?.url) window.__url = o.url; return f.call(this, o); }; GAME.autopilot = false; GAME.takePhoto(); return 1; }); void n; await until(p, () => window.__url, null, 15000);
+    const r = await p.evaluate(async () => { if (!window.__url) return null; const i = new Image(); i.src = window.__url; await i.decode(); const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 48; c.height = 30; x.drawImage(i, 0, 0, 48, 30); const d = x.getImageData(0, 0, 48, 30).data; let s = 0, lo = 1, hi = 0; for (let k = 0; k < d.length; k += 4) { const v = (d[k] * 0.2126 + d[k + 1] * 0.7152 + d[k + 2] * 0.0722) / 255; s += v; lo = Math.min(lo, v); hi = Math.max(hi, v); } return { w: i.width, h: i.height, m: s / 1440, range: hi - lo }; });
+    if (!r) photos.push(`${q}: no photo`); else if (r.m < X.light.all[0] || r.m > X.light.all[1] || r.range < 0.25) photos.push(`${q}: the photo is ${r.range < 0.25 ? 'one flat colour' : r.m < 0.3 ? 'dark' : 'washed out'} (${r.m.toFixed(2)})`); await until(p, () => GAME.mode === 'ride', null, 9000); await p.evaluate(() => { GAME.autopilot = true; });
+  }
+  c.none('Photos come out on every level', photos, 'three photos, each with a picture on it'); c.none('No errors in the console while changing, losing and photographing', g.errors);
+}
+// A fixed set of places and hours. The numbers of the game from before the graphics round are in expected.json: things may not stand out clearly less than they did then.
+async function light(c, X, { browser, base, nr }) {
+  const q = LEVELS[nr - 1], g = await openGame(browser, base, { width: 480, height: 270, settings: { quality: q }, init: meter }), p = g.page, L = X.light, bad = [], dim = [], rows = []; await startTrip(p, { seed: 7 }); await p.evaluate(studio); let worst = [9, ''];
+  for (const id of Object.keys(L.scenes)) {
+    const s = SCENES.find(s => s.id === id), info = await p.evaluate(s => __studio.make(s), { ...s, ride: Math.min(s.ride || 0, 15) }), r = await p.evaluate(judge, s.see || null), [lo, hi] = L[L.scenes[id]]; rows.push({ id, q, ...r }); if (!info.settled) bad.push(`${id}: the world was not finished in time`);
+    if (r.light < lo || r.light > hi) bad.push(`${id}: brightness ${r.light.toFixed(2)}, wanted ${lo} to ${hi}`); if (r.dark > L.dark) bad.push(`${id}: ${(r.dark * 100).toFixed(0)}% pure black`); if (r.white > L.white) bad.push(`${id}: ${(r.white * 100).toFixed(0)}% pure white`); if (r.spread < L.spread * (L.scenes[id] === 'veil' ? 0.5 : 1)) bad.push(`${id}: flat, everything about as bright (${r.spread.toFixed(2)})`);
+    for (const [k, was] of Object.entries(L.before[id] || {})) { const [what, how] = k.split('.'), now = r.see[what]?.[how] || 0, f = now / was; if (f < worst[0]) worst = [f, `${id} ${k}: ${now.toFixed(0)}, was ${was}`]; if (f < L.keep && now < L.plenty) dim.push(`${id} ${k}: ${now.toFixed(0)}, was ${was}`); }
+  }
+  c.none(`No black, white or flat pictures on ${NAME[q]}`, bad, `${rows.length} places, brightness ${Math.min(...rows.map(r => r.light)).toFixed(2)} to ${Math.max(...rows.map(r => r.light)).toFixed(2)}`); c.none(`Bike, HONDA, signs and trouble stand out as before on ${NAME[q]}`, dim, `weakest against before: ${worst[1]}`); c.none(`No errors in the console on ${NAME[q]}`, g.errors); return null;
+}
 async function look(c, X, { browser, base, shot, half }) {
-  const over = [], rows = [], errs = [], g = await openGame(browser, base, { width: 960, height: 540, settings: { quality: 'high' } }), p = g.page; await startTrip(p, { seed: 7 });
+  const over = [], rows = [], errs = [], g = await openGame(browser, base, { width: 960, height: 540, settings: { quality: 'high' }, init: meter }), p = g.page; await startTrip(p, { seed: 7 });
+  await p.evaluate(() => { const f = GAME.frame; window.__most = {}; GAME.frame = function (ms) { __meter.zero(); f.call(this, ms); const r = __meter.read(); for (const k in r) __most[k] = Math.max(__most[k] || 0, r[k]); }; });      // every pass of a picture together, counted at the door of WebGL
   for (const region of half ? ['autumn', 'canyon', 'snow'] : ['meadow', 'pines', 'coast']) {
     await p.evaluate(async region => {
       const { Route } = await import('/src/world/route.js'), { REGIONS } = await import('/src/world/regions.js'); const road = { snow: 'snow', coast: 'sand', canyon: 'dirt', pines: 'gravel' }[region] || 'tarmac', T = GAME.trip, spec = { ...T.spec, region, road, length: 1500, twist: 0.5, hills: 0.6, trouble: ['rocks', 'sheep', 'works'], amount: 0.8, treats: { coin: 14, can: 1, tools: 1, parcel: 1, photo: 1, ramp: 1 }, stop: 'market' }; void REGIONS;
       GAME.world(new Route({ seed: 11, firstSpec: spec, makeFork: l => [{ ...spec, key: l.id * 2 + 5, stop: 'fuel' }, { ...spec, key: l.id * 2 + 6, stop: 'camp' }] })); T.leg = null; T._base = null; GAME.mode = 'ride'; GAME.screens.hide(); GAME.hud.show(false); T.weather = 'clear'; T.weatherHeld = T.spec.key; T.tick = () => []; GAME.robot.reset(); GAME.autopilot = true;
     }, region);
-    for (const q of ['high', 'low']) {
-      await p.evaluate(q => { GAME.setSetting('quality', q); GAME.trip.time = q === 'high' ? 17.5 : 11; }, q); const m = { calls: 0, triangles: 0 };
-      const pts = q === 'high' ? [300, 1290] : [500, 1360]; for (const s of pts) { await p.evaluate(s => { const L = GAME.route.legs[0].prev || GAME.route.legs.find(l => l.id === 1) || GAME.route.legs[0], a = L.at(Math.min(s, L.length - 5), 0, {}); GAME.timeScale = 1; GAME.bike.reset({ x: a.x, z: a.z, heading: a.heading, speed: 15 }, GAME.route); GAME.robot.reset(); }, s); await until(p, () => GAME.view.ready && !GAME.view.busy, null, 6000); for (let i = 0; i < 4; i++) { await wait(p, 160); const v = await p.evaluate(() => GAME.view.info()); m.calls = Math.max(m.calls, v.calls); m.triangles = Math.max(m.triangles, v.triangles); } if (s === pts[0]) await shot(p, `${region}-${q}`); }
+    for (const q of ['high', 'mid', 'low']) {
+      await p.evaluate(q => { GAME.setSetting('quality', q); GAME.trip.time = { high: 17.5, mid: 9, low: 11 }[q]; }, q); const m = { calls: 0, triangles: 0 };
+      const pts = { high: [300, 1290], mid: [380, 1330], low: [500, 1360] }[q]; for (const s of pts) { await p.evaluate(s => { const L = GAME.route.legs[0].prev || GAME.route.legs.find(l => l.id === 1) || GAME.route.legs[0], a = L.at(Math.min(s, L.length - 5), 0, {}); GAME.timeScale = 1; GAME.bike.reset({ x: a.x, z: a.z, heading: a.heading, speed: 15 }, GAME.route); GAME.robot.reset(); }, s); await until(p, () => GAME.view.ready && !GAME.view.busy, null, 9000); await p.evaluate(() => { __most = {}; }); for (let i = 0; i < 4; i++) { await wait(p, 160); await until(p, () => __most.calls > 0, null, 8000); const v = await p.evaluate(() => __most); m.calls = Math.max(m.calls, v.calls); m.triangles = Math.max(m.triangles, v.triangles); } if (s === pts[0]) await shot(p, `${region}-${q}`); }
       if (q === 'low') { await p.evaluate(() => { GAME.trip.time = 23; }); await wait(p, 300); await shot(p, `${region}-night`); } rows.push({ region, q, ...m }); const B = X.budget[q]; if (m.calls > B[0] || m.triangles > B[1]) over.push(`${region} ${q}: ${m.calls} calls, ${(m.triangles / 1000).toFixed(0)}k triangles`);
     }
   }
-  errs.push(...g.errors); const w = (q, k) => rows.filter(r => r.q === q).reduce((a, r) => (r[k] > a[k] ? r : a)); for (const q of ['high', 'low']) c.none(`Light enough to draw on ${q === 'high' ? 'High' : 'Low'} in every region`, over.filter(o => o.includes(` ${q}:`)), `most ${w(q, 'calls').calls} draw calls (${w(q, 'calls').region}), ${(w(q, 'triangles').triangles / 1000).toFixed(0)}k triangles (${w(q, 'triangles').region}); limits ${X.budget[q][0]} and ${X.budget[q][1] / 1000}k`);
+  errs.push(...g.errors); const w = (q, k) => rows.filter(r => r.q === q).reduce((a, r) => (r[k] > a[k] ? r : a)); for (const q of ['high', 'mid', 'low']) c.none(`Light enough to draw on ${NAME[q]} in every region, all passes together`, over.filter(o => o.includes(` ${q}:`)), `most ${w(q, 'calls').calls} draw calls (${w(q, 'calls').region}), ${(w(q, 'triangles').triangles / 1000).toFixed(0)}k triangles (${w(q, 'triangles').region}); limits ${X.budget[q][0]} and ${X.budget[q][1] / 1000}k`);
   c.none('No errors in the console in any region', errs); return rows;
 }
 

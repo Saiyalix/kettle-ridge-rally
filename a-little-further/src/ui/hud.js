@@ -11,15 +11,15 @@ const make = (tag, cls, html = '') => { const n = document.createElement(tag); n
 const dial = (id, ic, label) => {
   const pt = (deg, r) => { const t = (deg - 90) * Math.PI / 180; return `${(32 + Math.cos(t) * r).toFixed(1)} ${(32 + Math.sin(t) * r).toFixed(1)}`; };
   const ticks = [-120, -60, 0, 60, 120].map(d => `<path d="M${pt(d, 25)}L${pt(d, d % 120 ? 21.500 : 19.500)}"/>`).join('');
-  return `<div class="dial ${id}" role="img"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" class="rim"/><circle cx="32" cy="32" r="28" class="face"/>
+  return `<div class="dial ${id}" role="img"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" class="rim"/><circle cx="32" cy="32" r="28" class="face"/><circle cx="32" cy="32" r="28.500" class="lip"/>
     <path d="M${pt(-120, 25)}A25 25 0 0 1 ${pt(-72, 25)}" class="red"/><g class="ticks">${ticks}</g><g class="needle"><path d="M32 36L30 32L32 11L34 32Z"/></g><circle cx="32" cy="32" r="4" class="hub"/>
-    <circle cx="32" cy="49" r="5" class="lamp"/></svg><span class="mark">${icon(ic)}</span><span class="lab" aria-hidden="true">${label}</span></div>`;
+    <circle cx="32" cy="49" r="5" class="lamp"/><path d="M7 27A25.500 25.500 0 0 1 57 27C46 19 18 19 7 27Z" class="glass"/></svg><span class="mark">${icon(ic)}</span><span class="lab" aria-hidden="true">${label}</span></div>`;
 };
 // The speed clock: same size, same needle. The amber band runs as far as the bike can go today, and grows on every new road.
 const FULL = 200, sweep = v => -120 + 240 * Math.max(0, Math.min(1, v / FULL)), BAND = 25 * Math.PI * 240 / 180;      // the scale never changes, so faster looks faster
-const speedDial = () => `<div class="dial speedo" role="img" aria-label="Speed"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" class="rim"/><circle cx="32" cy="32" r="28" class="face"/>
+const speedDial = () => `<div class="dial speedo" role="img" aria-label="Speed"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31" class="rim"/><circle cx="32" cy="32" r="28" class="face"/><circle cx="32" cy="32" r="28.500" class="lip"/>
     <path d="M10.300 44.500A25 25 0 1 1 53.700 44.500" class="track"/><path d="M10.300 44.500A25 25 0 1 1 53.700 44.500" class="band" stroke-dasharray="${BAND.toFixed(1)} 200" stroke-dashoffset="${BAND.toFixed(1)}"/>
-    <g class="top"><path d="M32 2V12"/></g><g class="needle"><path d="M32 36L30 32L32 11L34 32Z"/></g><circle cx="32" cy="32" r="4" class="hub"/></svg><b class="kmh" data-k="speed">0</b><span class="lab" aria-hidden="true">km/h</span></div>`;
+    <g class="top"><path d="M32 2V12"/></g><g class="needle"><path d="M32 36L30 32L32 11L34 32Z"/></g><circle cx="32" cy="32" r="4" class="hub"/><path d="M7 27A25.500 25.500 0 0 1 57 27C46 19 18 19 7 27Z" class="glass"/></svg><b class="kmh" data-k="speed">0</b><span class="lab" aria-hidden="true">km/h</span></div>`;
 // Both dials standing still, for the pause screen: always with their names.
 export function clocks(t) {
   const el = make('div', 'clocks', dial('fuel', 'fuel', 'Petrol') + dial('bike', 'wrench', 'Bike'));

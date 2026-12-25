@@ -12,6 +12,7 @@ import { PART } from '../game/parts.js';
 import { paceAt } from '../game/balance.js';
 
 const clock = () => performance.now(), home = Math.round(paceAt(0));      // home: the bike's top speed on the first road, km/h
+const LOOKS = { high: 'Every detail, soft shadows, glowing light.', mid: 'Nearly as pretty, and easier to run.', low: 'Simple light, for when it stutters.' };
 const LEAVE = ['go', 'back', 'bye', 'leave', 'skip', 'no'];      // choices that only move on; Esc picks one of these when none is marked leave: true
 const partIcon = o => icon(o.part && hasIcon('part:' + o.part.id) ? 'part:' + o.part.id : o.part && o.part.icon || o.icon);
 const snap = p => (p.url ? `<img src="${esc(p.url)}" alt="">` : `<div class="drawn">${scene({ region: p.region, light: p.light })}</div>`);
@@ -41,7 +42,7 @@ export class Screens {
   open(name, data = {}) { this.trail.push([this.name, this.data]); this.draw(name, data); }      // from one screen to the next, with a way back
   back() { const t = this.trail.pop(); if (t) this.draw(t[0], t[1]); }
   draw(name, data, keep = false) {
-    const was = this.name, fresh = was !== name, boot = document.getElementById('boot'); if (boot) boot.hidden = true;
+    const was = this.name, fresh = was !== name;
     this.name = name; this.data = data || {}; this.sure = null;
     if (!keep) this.shownAt = clock();
     if (Hud.current && (was === null || name === 'title' || name === 'end')) Hud.current.quiet(name === 'title' || name === 'end' || name === 'pause');
@@ -84,10 +85,11 @@ export class Screens {
     const a = this.app, list = d.packs || book.packList(a.meta).filter(p => p.unlocked).slice(0, 3);
     if (!this.chosen || !list.some(p => p.id === this.chosen)) this.chosen = (list.find(p => a.meta && p.id === a.meta.pack) || list[0] || {}).id;
     const js = book.jacketList(a.meta).filter(j => j.unlocked);
-    return `<div class="field wide"><h2>What do you take along?</h2>
-      <div class="packs">${list.map(p => `<button class="pack" data-do="pickpack" data-v="${esc(p.id)}" aria-pressed="${p.id === this.chosen}">${icon(p.icon)}<b>${esc(p.name)}</b><p>${esc(p.text)}</p><ul>${(p.items || []).map(i => `<li>${esc(i)}</li>`).join('')}</ul></button>`).join('')}</div>
-      <div class="row"><b>Jacket</b><div class="swatches">${js.map(j => `<button class="swatch" data-do="jacket" data-v="${j.id}" aria-label="${esc(j.name)}" title="${esc(j.name)}" aria-pressed="${j.chosen}" style="--c:${j.hex}"><i></i></button>`).join('')}</div></div>
-      <div class="row"><button class="arm back pale" data-do="totitle">Back</button><button class="arm big" data-do="start" data-first>Off we go</button>${a.canContinue ? '<span class="hint">This ends your other trip.</span>' : ''}</div></div>`;
+    a.showPack?.(this.chosen);
+    return `<div class="field packing"><h2>What do you take along?</h2>
+      <div class="packs">${list.map(p => `<button class="pack" data-do="pickpack" data-v="${esc(p.id)}" aria-pressed="${p.id === this.chosen}">${icon(p.icon)}<span><b>${esc(p.name)}</b><p>${esc(p.text)}</p><p>${(p.items || []).map(esc).join(', ')}</p></span></button>`).join('')}</div>
+      <div class="row"><button class="arm back pale" data-do="totitle">Back</button><button class="arm big" data-do="start" data-first>Off we go</button>${a.canContinue ? '<span class="hint">This ends your other trip.</span>' : ''}</div></div>
+      <div class="wardrobe"><b>Jacket</b><div class="swatches" style="--n:${js.length};--h:${js.length > 6 ? Math.ceil(js.length / 2) : js.length}">${js.map(j => `<button class="swatch" data-do="jacket" data-v="${j.id}" aria-label="${esc(j.name)}" title="${esc(j.name)}" aria-pressed="${j.chosen}" style="--c:${j.hex}"><i></i></button>`).join('')}</div></div>`;
   }
 
   // A stop, a person, a shop, a choice of parts, or trouble.
@@ -132,15 +134,15 @@ export class Screens {
   settings() {
     const s = this.app.settings || {}, touch = document.documentElement.classList.contains('has-touch');
     const vol = (k, label) => { const v = Math.round((s[k] ?? 0.7) * 100); return `<label class="set"><b>${label}</b><input type="range" min="0" max="100" step="5" value="${v}" data-k="${k}" style="--v:${v}" aria-label="${label}"></label>`; };
-    const seg = (k, label, cur, opts, hint = '') => `<div class="set"><b>${label}</b><div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button data-do="set" data-k="${k}" data-v="${v}" aria-pressed="${String(cur) === v}">${t}</button>`).join('')}</div>${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
+    const seg = (k, label, cur, opts, hint = '', all = '') => `<div class="set${all}"><b>${label}</b><div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) => `<button data-do="set" data-k="${k}" data-v="${v}" aria-pressed="${String(cur) === v}">${t}</button>`).join('')}</div>${hint ? `<span class="hint">${hint}</span>` : ''}</div>`;
     const yes = [['true', 'On'], ['false', 'Off']], q = s.quality || (this.app.quality ? this.app.quality() : 'high');
     return `<div class="field wide"><div class="row"><button class="arm back pale" data-do="back" data-first>Back</button><h2>Settings</h2></div><div class="sets">
       ${vol('sound', 'Sounds')}${vol('music', 'Music')}
       ${seg('assist', 'Riding help', s.assist !== false, yes, 'Follows the road a little for you.')}
       ${seg('autoGas', 'Gas by itself', !!s.autoGas, yes, 'You only steer and brake.')}
-      ${seg('camera', 'Camera', s.camera === 'far' ? 'far' : 'near', [['near', 'Close'], ['far', 'Further back']])}
-      ${seg('quality', 'Graphics', q, [['high', 'Best looking'], ['low', 'Smoothest']])}
+      ${seg('camera', 'Camera', s.camera === 'far' ? 'far' : 'near', [['near', 'Close'], ['far', 'Further']])}
       ${touch ? seg('steering', 'Steering', s.steering === 'tilt' ? 'tilt' : 'buttons', [['buttons', 'Thumb'], ['tilt', 'Tilt']], this.tiltNote || '') : ''}
+      ${seg('quality', 'Graphics', q, [['high', 'Best looking'], ['mid', 'Balanced'], ['low', 'Smoothest']], LOOKS[q] + (s.quality ? '' : ' Picked for you.'), ' all')}
       </div></div>`;
   }
 
@@ -267,7 +269,7 @@ export class Screens {
       const r = n.getBoundingClientRect(), dx = side ? ((r.left + r.right) / 2 - ax) * sg : Math.max(0, Math.max(r.left - a.right, a.left - r.right)), dy = side ? Math.max(0, Math.max(r.top - a.bottom, a.top - r.bottom)) : ((r.top + r.bottom) / 2 - ay) * sg;
       const go = side ? dx : dy, off = side ? dy : dx; if (go < 4) continue;
       if (side && off > 30) continue;
-      const d = go + off * 2.5 + (side ? Math.abs((r.top + r.bottom) / 2 - ay) : Math.abs((r.left + r.right) / 2 - ax)) * 0.15 + (side && off > 0 ? 500 : 0) + r.left * 0.002; if (d < bd) { bd = d; best = n; }
+      const d = go + off * 2.5 + (side ? Math.abs((r.top + r.bottom) / 2 - ay) : Math.abs((r.left + r.right) / 2 - ax)) * 0.15 + (side && off > 0 ? 500 : 0) + r.left * 0.02; if (d < bd) { bd = d; best = n; }
     }
     if (page && !side && (!best || !page.contains(best)) && !(sg < 0 && page.scrollTop <= 0)) return page.scrollBy({ top: sg * 140, behavior: held ? 'auto' : 'smooth' });
     if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest' }); }

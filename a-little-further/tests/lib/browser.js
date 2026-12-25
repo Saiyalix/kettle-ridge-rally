@@ -10,11 +10,11 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com\//;
 
-export function startServer() {
+export function startServer(root = ROOT) {
   return new Promise(resolve => {
     const server = http.createServer((req, res) => {
       let u = decodeURIComponent(req.url.split('?')[0]); if (u === '/') u = '/index.html';
-      const p = path.join(ROOT, u); if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+      const p = path.join(root, u); if (!p.startsWith(root)) { res.writeHead(403); return res.end(); }
       fs.readFile(p, (e, d) => { if (e) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(d); });
     }).listen(0, () => resolve({ server, base: `http://localhost:${server.address().port}/index.html` }));
   });
@@ -27,7 +27,7 @@ function playwright() {
 }
 export const launch = () => playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
 
-// A page with the game booted. opts: { width, height, touch, settings, storage: 'none' | {key: value}, ctx (reuse one) }.
+// A page with the game booted. opts: { width, height, touch, settings, storage: 'none' | {key: value}, ctx (reuse one), init (a function that runs in the page before the game), prepare (page, ctx) just before loading }.
 // errors = console errors and page errors; outside = requests to any host that is not this server or Google Fonts.
 export async function openGame(browser, base, opts = {}) {
   const { width = 640, height = 360, touch = false, settings = { quality: 'low' }, storage = null } = opts;
@@ -44,6 +44,8 @@ export async function openGame(browser, base, opts = {}) {
       if (storage) for (const [k, v] of Object.entries(storage)) if (!localStorage.getItem(k)) localStorage.setItem(k, v);
     } catch { /* fine */ }
   }, [settings, storage]);
+  if (opts.init) await page.addInitScript(opts.init);
+  if (opts.prepare) await opts.prepare(page, ctx);
   const t0 = Date.now();
   await page.goto(base);
   await page.waitForFunction(() => window.GAME && document.body.classList.contains('ready'), null, { timeout: 45000 });

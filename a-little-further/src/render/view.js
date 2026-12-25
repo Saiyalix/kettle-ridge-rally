@@ -9,7 +9,11 @@
 //   view.ready is true once everything near the rider is there; view.camera is the three camera; view.frame() -> where the bike is on screen.
 import * as THREE from 'three';
 import { REGIONS, REGION_IDS, WEATHER_IDS, airAt, makeAir } from './palettes.js';
-import { U, setSrgb, makeMaterials } from './materials.js';
+import { U, SOFT, setSrgb, setLevel, makeMaterials } from './materials.js';
+import { makeWater } from './water.js';
+import { Shadows } from './shadows.js';
+import { makeDetail } from './textures.js';
+import { SURF } from './surf.js';
 import { make, lin } from './geo.js';
 import { sails as sailShape } from './models.js';
 import { Ground, TILE } from './ground.js';
@@ -31,27 +35,27 @@ import { makeRider } from './rider-model.js';
 import { clamp, lerp, damp, smoothstep, TAU } from '../core/math.js';
 
 const SRGB = THREE.SRGBColorSpace, _v = new THREE.Vector3(), _q = new THREE.Vector3(), _m = new THREE.Matrix4(), _f = new THREE.Frustum(), _v2 = new THREE.Vector2();
-const NEAR = { high: 150, low: 100 }, VIEW = { high: 1, low: 0.62 };
+const NEAR = { high: 150, mid: 125, low: 100 }, VIEW = { high: 1, mid: 0.82, low: 0.62 };
 const DUST = { gravel: [0.80, 0.74, 0.62], dirt: [0.72, 0.56, 0.40], sand: [0.92, 0.82, 0.62], snow: [0.95, 0.97, 1.0], grass: [0.66, 0.68, 0.42], scree: [0.72, 0.68, 0.62], mud: [0.42, 0.31, 0.22] };
 
 export class View {
   constructor(canvas, { quality = 'high' } = {}) {
     this.canvas = canvas; const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance', stencil: false });
-    r.outputColorSpace = SRGB; r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.autoClear = true; r.setClearColor(0xbfdce8, 1);
+    r.outputColorSpace = SRGB; r.toneMapping = THREE.CustomToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.autoClear = true; r.setClearColor(0xbfdce8, 1);
     this.lost = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.scenery.version++; this.resize(); });
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0xffffff, 60, 700); this.root = new THREE.Group(); this.scene.add(this.root); this.ox = 0; this.oz = 0;
-    const M = this.M = makeMaterials();
+    const M = this.M = Object.assign(makeMaterials(), makeWater());
     this.ground = new Ground(this.root, M); this.road = new Road(this.root, M); this.scenery = new Scenery(this.root, M); this.fx = new Effects(this.root, M); this.actors = new Actors(this.root, M, this.fx);
-    this.sky = new Sky(this.scene); this.weather = new Weather(this.scene); this.life = new Life(this.root, this.scene); this.marks = new Marks(this.root); this.wind = new Speed(this.scene); this.chase = new ChaseCam(); this.camera = this.chase.cam; this.scene.add(this.camera);
+    this.sky = new Sky(this.scene); this.weather = new Weather(this.scene); this.life = new Life(this.root, this.scene); this.marks = new Marks(this.root); this.wind = new Speed(this.scene); this.chase = new ChaseCam(); this.camera = this.chase.cam; this.camera.layers.enable(SOFT); this.scene.add(this.camera);
     this.sun = new THREE.DirectionalLight(0xffffff, 3); this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 1.4); this.scene.add(this.sun, this.sun.target, this.hemi);
-    const sh = this.sun.shadow; sh.mapSize.set(2048, 2048); sh.camera.near = 10; sh.camera.far = 420; sh.bias = -0.0006; sh.normalBias = 0.05; sh.radius = 1.4; const S = this.shadowSize = 58; Object.assign(sh.camera, { left: -S, right: S, top: S, bottom: -S });
-    this.head = new THREE.SpotLight(0xffe7b8, 0, 95, 0.56, 1.0, 0.62); this.scene.add(this.head, this.head.target); this.lamp = new THREE.PointLight(0xffb765, 0, 34, 1.25); this.scene.add(this.lamp);
+    this.shadows = new Shadows(this.scene, this.sun, r); this.detail = makeDetail(r, SURF); U.uDet.value = this.detail.texture;
     this.air = makeAir(); this.w = {}; for (const id of WEATHER_IDS) this.w[id] = 0; this.hillsW = {}; for (const id of REGION_IDS) this.hillsW[id] = 0; this.mix = { a: 'meadow', b: 'meadow', t: 0 }; this.weights = new Float32Array(REGION_IDS.length); this.firstAir = true;
     this.bikeGroup = new THREE.Group(); this.root.add(this.bikeGroup); this.makeBike(); this.beam = this.makeBeam(); this.bikeGroup.add(this.beam);
     this.places = new Map(); this.signs = new Map(); this.sails = new THREE.InstancedMesh(make(sailShape), M.sails, 8); this.sails.frustumCulled = false; this.sails.count = 0; this.sails.visible = false; this.root.add(this.sails); this.makeLightBeam(); this.makeBalloon();
     this.t = 0; this.plan = { x: 1e9, z: 1e9 }; this.legsDirty = true; this.ready = false; this.route = null; this.wetness = 0; this.stat = { calls: 0, triangles: 0 }; this.emit = { dust: 0, clod: 0, ex: 0, smoke: 0, splash: 0 }; this.wasInWater = false; this.look = [1, 1, 1];
     this.quality = null; this.setQuality(quality); this.drawn = 0; this.warmed = -1; this.warm = warmJobs(this);
   }
+  reliefDone() { U.uDetOn.value = 1; }
   makeBike() {
     try { this.bike = makeBike(); } catch (e) { console.warn('bike model missing', e); const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 2.1), new THREE.MeshLambertMaterial({ color: '#d9c39c' })); m.position.y = 0.6; const group = new THREE.Group(); group.add(m); this.bike = { group, update() {}, setGear() {}, setLights() {} }; }
     this.bikeGroup.add(this.bike.group);
@@ -74,11 +78,13 @@ export class View {
   }
   // ---- settings ------------------------------------------------------------------------------------
   setQuality(q) {
-    q = q === 'low' ? 'low' : 'high'; if (q === this.quality) return; this.quality = q; const low = q === 'low'; this.sun.castShadow = !low; this.scenery.setLow(low); this.actors.low = low; this.fx.low = low; this.weather.setLow(low); this.plan.x = 1e9; this.resize();
+    if (q !== 'low' && q !== 'mid') q = 'high'; if (q === this.quality) return; this.quality = q; const low = q === 'low'; setLevel(q); this.shadows.setQuality(q); this.scene.traverse(o => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; });
+    if (this.scenery.setQuality) this.scenery.setQuality(q); else this.scenery.setLow(low); this.actors.low = low; this.actors.setQuality?.(q); this.fx.low = low; this.fx.setQuality?.(q); this.sky.setQuality?.(q); if (this.weather.setQuality) this.weather.setQuality(q); else this.weather.setLow(low); this.bike.setQuality?.(q); this.rider.setQuality?.(q);
+    this.plan.x = 1e9; this.resize();
   }
   resize(w, h) {
     const c = this.canvas; w = w || c.clientWidth || innerWidth; h = h || c.clientHeight || innerHeight; if (!w || !h) return; const pr = this.quality === 'low' ? Math.min(devicePixelRatio || 1, 1) : Math.min(devicePixelRatio || 1, 2);
-    this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.aspect = w / h; this.w0 = w; this.h0 = h; this.pr = pr;
+    this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.aspect = w / h; this.w0 = w; this.h0 = h; this.pr = pr; U.uRes.value.set(this.canvas.width, this.canvas.height);
   }
   // ---- the world -----------------------------------------------------------------------------------
   setRoute(route) {
@@ -130,7 +136,7 @@ export class View {
     this.dust(b, dt, o); this.speed_(b, dt, o); this.actors.update(dt, { bike: b, camX: P.x, camZ: P.z, frustum: _f, originX: this.ox, originZ: this.oz, night: this.air.night, blob: this.quality === 'low' && !(b.down > 0) });
     this.extras(b, dt, P); this.life.update(dt, b, route, this.air, this.look, this.mix.t > 0.5 ? this.mix.b : this.mix.a, this.w); this.fx.light = this.look; this.fx.update(dt, this.ox, this.oz);
     const wt = this.weathers; this.weather.update(dt, this.camera, P.x, P.y, P.z, { rain: this.w.rain, snow: this.w.snow, leaf: clamp((this.hillsW.autumn || 0) * (0.35 + this.w.wind) + this.w.wind * 0.3 * (1 - (this.hillsW.canyon || 0) - (this.hillsW.snow || 0)), 0, 1), ground: b.y, fly: smoothstep(0.6, 1, this.air.night) * (1 - this.w.rain) * (1 - this.w.snow) * clamp((this.hillsW.meadow || 0) + (this.hillsW.pines || 0) * 0.8 + (this.hillsW.autumn || 0) * 0.6 + (this.hillsW.coast || 0) * 0.45 + (this.hillsW.canyon || 0) * 0.2, 0, 1) }, this.look); void wt;
-    this.frameNo = (this.frameNo || 0) + 1; if (!this.hold) { this.renderer.render(this.scene, this.camera); this.drawn++; if (this.warmed >= 0 && this.drawn > this.warmed) { this.warmed = -1; this.warm.done(); } } const i = this.renderer.info.render; this.stat.calls = i.calls; this.stat.triangles = i.triangles; if (!this.hold) this.grab_(o, now); this.cpu = performance.now() - now;
+    this.frameNo = (this.frameNo || 0) + 1; if (!this.hold) { this.sky.prepare?.(this.renderer); this.renderer.render(this.scene, this.camera); this.drawn++; if (this.warmed >= 0 && this.drawn > this.warmed) { this.warmed = -1; this.warm.done(); } } const i = this.renderer.info.render; this.stat.calls = i.calls; this.stat.triangles = i.triangles; if (!this.hold) this.grab_(o, now); this.cpu = performance.now() - now;
   }
   checkCam(route) { const O = this.chase.out, f = this.chase.floor(route, O.p.x, O.p.z) + 0.45; if (O.p.y < f) O.p.y = f; }
   sky_(o, b, route, dt) {
@@ -138,25 +144,32 @@ export class View {
     const k = this.firstAir ? 1 : 1 - Math.exp(-dt / 2.6), want = WEATHER_IDS.includes(o.weather) ? o.weather : 'clear'; for (const id of WEATHER_IDS) this.w[id] += ((id === want ? 1 : 0) - this.w[id]) * k;
     route.regionMix(b.x, b.z, this.mix); if (route.regionWeights) route.regionWeights(b.x, b.z, this.weights); REGION_IDS.forEach((id, i) => { const w = this.weights[i]; this.hillsW[id] += (w - this.hillsW[id]) * (this.firstAir ? 1 : 1 - Math.exp(-dt / 1.8)); }); this.firstAir = false;
     const A = airAt(o.time ?? 12, this.w, this.mix, this.air); this.wetness = damp(this.wetness, this.w.rain > 0.4 ? 1 : 0, 0.25, dt); if (dt === 0 || k === 1) this.wetness = this.w.rain;
-    const far = A.far * VIEW[this.quality]; setSrgb(U.uHazeA, A.hor); setSrgb(U.uHazeB, A.glow); setSrgb(U.uSkyMid, A.mid); const L = A.isMoon ? A.moonDir : A.sunDir; U.uGlow.value.set(L.x, L.z).normalize(); U.uFar.value = far; U.uDens.value = Math.max(A.dens, 0.95 / far); U.uNight.value = smoothstep(0.35, 0.95, Math.max(A.night, A.veil * 0.0)); U.uWind.value = 0.35 + A.wind; U.uWet.value = this.wetness; U.uSunDir.value.copy(A.lightDir);
+    const far = A.far * VIEW[this.quality]; setSrgb(U.uHazeA, A.hor); setSrgb(U.uHazeB, A.glow); setSrgb(U.uSkyMid, A.mid); setSrgb(U.uSkyTop, A.top); const L = A.isMoon ? A.moonDir : A.sunDir; U.uGlow.value.set(L.x, L.z).normalize(); U.uFar.value = far; U.uDens.value = Math.max(A.dens, 0.95 / far); U.uNight.value = smoothstep(0.35, 0.95, Math.max(A.night, A.veil * 0.0)); U.uWind.value = 0.35 + A.wind; U.uWet.value = this.wetness; U.uSunDir.value.copy(A.lightDir);
+    setSrgb(U.uSunCol, A.sun, A.si / Math.PI); setSrgb(U.uSkyCol, A.amb, A.ai / Math.PI); setSrgb(U.uGroundCol, A.gnd, A.ai / Math.PI); U.uNearFar.value.set(this.camera.near, this.camera.far);
     this.scene.fog.color.setRGB(A.hor[0], A.hor[1], A.hor[2], SRGB); this.scene.fog.far = far; this.scene.fog.near = far * 0.1; this.renderer.setClearColor(this.scene.fog.color);
     // brightness of unlit things (water, puffs, rain)
     const n = 1 - A.night * 0.62; for (let j = 0; j < 3; j++) this.look[j] = clamp((A.sun[j] * 0.45 + A.amb[j] * 0.35 + 0.28) * n * (1 - A.grey * 0.12), 0, 1);
-    for (const m of [this.M.water, this.M.puddle]) { const u = m.uniforms; u.uLight.value.set(...this.look); u.uSunCol.value.set(...A.sun).multiplyScalar(A.isMoon ? 0.45 : clamp(A.si / 2.6, 0, 1)); let r = 0, g = 0, bl = 0, r2 = 0, g2 = 0, b2 = 0; for (const id of REGION_IDS) { const w = this.hillsW[id]; if (w < 0.01) continue; const c = hex(REGIONS[id].water), s = hex(REGIONS[id].shallow); r += c[0] * w; g += c[1] * w; bl += c[2] * w; r2 += s[0] * w; g2 += s[1] * w; b2 += s[2] * w; } u.uDeep.value.set(r, g, bl); u.uShallow.value.set(r2, g2, b2); }
+    for (const m of [this.M.water, this.M.puddle]) { const u = m.uniforms; let r = 0, g = 0, bl = 0, r2 = 0, g2 = 0, b2 = 0; for (const id of REGION_IDS) { const w = this.hillsW[id]; if (w < 0.01) continue; const c = hex(REGIONS[id].water), s = hex(REGIONS[id].shallow); r += c[0] * w; g += c[1] * w; bl += c[2] * w; r2 += s[0] * w; g2 += s[1] * w; b2 += s[2] * w; } u.uDeep.value.set(r, g, bl); u.uShallow.value.set(r2, g2, b2); }
   }
   light(b, o) {
     const A = this.air, S = this.sun; S.color.setRGB(A.sun[0], A.sun[1], A.sun[2], SRGB); S.intensity = A.si; this.hemi.color.setRGB(A.amb[0], A.amb[1], A.amb[2], SRGB); this.hemi.groundColor.setRGB(A.gnd[0], A.gnd[1], A.gnd[2], SRGB); this.hemi.intensity = A.ai * (1 + 0.5 * A.night * Math.max(this.w.rain, this.w.fog, this.w.snow * 0.4));
-    // shadow box: a bit ahead of the camera, moved in whole texels so edges don't crawl
-    const c = this.camera, d = _v.set(0, 0, -1).transformDirection(c.matrixWorld); d.y = 0; d.normalize(); const R = this.shadowSize * 0.62, L = A.lightDir, T = S.target.position; T.set(c.position.x + d.x * R, b.y, c.position.z + d.z * R);
-    const rx = _q.set(L.z, 0, -L.x).normalize(), tx = this.shadowSize * 2 / this.sun.shadow.mapSize.x, ux = -L.y * rx.z * 0 + L.y * -L.x, uz = L.y * -L.z, uy = L.x * L.x + L.z * L.z, ul = Math.hypot(ux, uy, uz) || 1;
-    const a = T.x * rx.x + T.z * rx.z, e = (T.x * ux + T.y * uy + T.z * uz) / ul, da = Math.round(a / tx) * tx - a, de = Math.round(e / tx) * tx - e; T.x += rx.x * da + ux / ul * de; T.y += uy / ul * de; T.z += rx.z * da + uz / ul * de;
-    S.position.copy(T).addScaledVector(L, 210); S.target.updateMatrixWorld(); S.shadow.intensity = lerp(1, 0.75, A.night) * (1 - A.veil * 0.6);
+    this.shadows.update(this.camera, A.lightDir, b.y, lerp(1, 0.8, A.night) * (1 - A.veil * 0.6));
     // headlight
-    const n = Math.max(U.uNight.value, this.w.fog * 0.45, this.w.rain * 0.35, this.w.snow * 0.35), on = b.engine === false ? 0 : n, H = this.head, s = Math.sin(b.heading), k = Math.cos(b.heading), wob = (b.pitch || 0) * 12; H.intensity = 30 * (1 - 0.5 * (this.hillsW.snow || 0)) * U.uNight.value * (b.engine === false ? 0 : 1); H.position.set(b.x - this.ox + s * 0.95, b.y + 1.0, b.z - this.oz + k * 0.95); H.target.position.set(b.x - this.ox + s * 20, b.y + 0.1 + wob * 1.3, b.z - this.oz + k * 20); H.target.updateMatrixWorld();
+    const n = Math.max(U.uNight.value, this.w.fog * 0.45, this.w.rain * 0.35, this.w.snow * 0.35), on = b.engine === false ? 0 : n, s = Math.sin(b.heading), k = Math.cos(b.heading), up = Math.sin((b.pitch || 0) * 0.8) - 0.045;
+    U.uHeadP.value.set(b.x - this.ox + s * 0.95, b.y + 1.0, b.z - this.oz + k * 0.95, 1.5 * (1 - 0.45 * (this.hillsW.snow || 0)) * U.uNight.value * (b.engine === false ? 0 : 1)); U.uHeadD.value.set(s, up, k).normalize();
     this.beam.visible = on > 0.05; this.beam.material.uniforms.uO.value = U.uNight.value * (0.10 + 0.22 * Math.max(this.w.fog, this.w.rain * 0.6, this.w.snow * 0.6)) + 0.10 * this.w.fog; this.bike.setLights({ head: 0.25 + 0.75 * on, brake: b.brake || 0 });
-    // the lamp of the nearest stop
-    let best = null, bd = 130; for (const p of this.places.values()) { const q = Math.hypot(p.stop.x - b.x, p.stop.z - b.z); if (q < bd) { bd = q; best = p; } } const N = U.uNight.value; if (best && best.o.lights.length) { best.world(best.o.lights[0], _v); this.lamp.position.set(_v.x - this.ox, _v.y, _v.z - this.oz); const fl = best.o.fire ? 0.88 + 0.12 * Math.sin(this.t * 13) * Math.sin(this.t * 7.7) : 1; this.lamp.intensity = 46 * N * fl * smoothstep(130, 90, bd); this.lamp.color.set(best.o.fire ? 0xff9a4a : 0xffc27a); } else this.lamp.intensity = 0;
+    this.lamps_(b);
     void o;
+  }
+  // Up to four pools of light: lamps of the nearest stop, lit windows of houses.
+  lamps_(b) {
+    const N = U.uNight.value, L = this.lampList = this.lampList || []; L.length = 0;
+    if (N > 0.02) {
+      for (const p of this.places.values()) if (Math.hypot(p.stop.x - b.x, p.stop.z - b.z) < 150) p.o.lights.slice(0, 3).forEach((l, i) => { p.world(l, _v); const fire = p.o.fire && !i; L.push({ x: _v.x, y: _v.y, z: _v.z, r: 17, k: 1.7 * (fire ? 0.88 + 0.12 * Math.sin(this.t * 13) * Math.sin(this.t * 7.7) : 1), c: fire ? FIRE : WARM, d: Math.hypot(_v.x - b.x, _v.z - b.z) * 0.6 }); });
+      for (const c of this.scenery.chunks.values()) for (const x of c.extras || []) if (x.kind === 'house') { const d = Math.hypot(x.x - b.x, x.z - b.z); if (d < 130) L.push({ x: x.x + Math.sin(x.rot) * 3.4 * x.scale, y: x.y + 1.5, z: x.z + Math.cos(x.rot) * 3.4 * x.scale, r: 11, k: 0.8, c: WARM, d }); }
+      L.sort((p, q) => p.d - q.d);
+    }
+    for (let i = 0; i < 4; i++) { const l = L[i], P = U.uLampP.value[i], C = U.uLampC.value[i]; if (!l) { P.set(0, 0, 0, 0); continue; } P.set(l.x - this.ox, l.y, l.z - this.oz, l.r); C.set(l.c[0], l.c[1], l.c[2]).multiplyScalar(l.k * N * smoothstep(130, 90, l.d)); }
   }
   bike_(b, dt, o) {
     const G = this.bikeGroup; G.position.set(b.x, b.y, b.z); G.rotation.set(-(b.pitch || 0), b.heading, (b.lean || 0), 'YXZ'); this.bike.update(b, dt); const rough = (b.surface && b.surface !== 'tarmac' && (b.speed || 0) > 9 ? 0.35 : 0); this.poseR = this.poseR || {}; Object.assign(this.poseR, b); this.poseR.rough = b.rough ?? rough; const body = this.bike.body, q = this.rider.group; if (body) { q.position.y = body.position.y; q.rotation.x = body.rotation.x; this.poseR.sink = -body.position.y; } this.rider.update(this.poseR, dt); void o;   // the rider moves with the springs
@@ -168,7 +181,7 @@ export class View {
     // how hard the back wheel digs or slips, 0..1
     const slip = clamp(Math.max(over * 2.6, (Math.abs(slide) - 0.05) * 2.3), 0, 1) * smoothstep(2, 7, sp), pull = gas * (1 - smoothstep(8, 26, sp)) * smoothstep(0.5, 3, sp), go = clamp(slip * (0.55 + 0.45 * gas) + (tar ? 0 : pull * 0.45 + gas * 0.13) + (b._shoot || 0) * 0.35 * gas, 0, 1);
     if (b.grounded !== false && !(b.down > 0)) {
-      const D = DUST[surf]; if (D && sp > 1) {
+      const D = DUST[surf]; if (this.fx.ride) this.fx.ride(b, dt, this); else if (D && sp > 1) {
         const M = this.mix, R = REGIONS[M.t > 0.5 ? M.b : M.a].road[surf], h = R ? hex(R) : D, f = R && surf !== 'snow' ? 0.55 : 0, C = [lerp(D[0], h[0], f), lerp(D[1], h[1], f), lerp(D[2], h[2], f)], soft = wet && surf !== 'snow' ? 0.35 : surf === 'grass' ? 0.55 : 1, side = clamp(slide * 3, -1, 1), nn = U.uNight.value * 0.6, turf = hex(REGIONS[M.t > 0.5 ? M.b : M.a].ground[2]); C[0] = lerp(C[0], 0.78, nn); C[1] = lerp(C[1], 0.92, nn); C[2] = lerp(C[2], 1.3, nn);      // moonlit
         e.dust += dt * soft * (low ? 0.5 : 1) * (Math.min(1, sp / 24) * 14 + go * 62); while (e.dust > 1) { e.dust -= 1; L.roost(rx, b.y, rz, s, c, bx, bz, C, Math.max(go, 0.12), side, true); }
         e.clod += dt * (low ? 0.5 : 1) * (go * 105 + pull * 25); while (e.clod > 1) { e.clod -= 1; L.roost(rx, b.y, rz, s, c, bx, bz, surf === 'grass' && Math.random() < 0.6 ? turf : C, go, side, false); }
@@ -201,7 +214,7 @@ export class View {
       else if (x.kind === 'lighthouse' && d < ld) { ld = d; lh = x; } else if (x.kind === 'house' && puff && d < 190) { const s = Math.sin(x.rot), k = Math.cos(x.rot), q = x.scale; this.fx.smoke(x.x + (2.24 * k - 0.72 * s) * q, x.y + 5.95 * q, x.z + (-2.24 * s - 0.72 * k) * q, this.air.night > 0.5 ? [0.95, 1.05, 1.3] : [0.96, 0.95, 0.93], 0.8); } } }
     this.sails.count = n; this.sails.visible = n > 0; if (n) { this.sails.instanceMatrix.needsUpdate = true; this.sails.position.set(this.ox, 0, this.oz); }
     this.lh.visible = !!lh && this.air.night > 0.25; if (this.lh.visible) { this.lh.position.set(lh.x, lh.y + 20 * lh.scale - 1.1, lh.z); this.lh.rotation.y = this.t * 0.55; this.lh.material.uniforms.uO.value = 0.34 * smoothstep(0.25, 0.8, this.air.night); }
-    const B = this.balloon; B.visible = this.air.night < 0.5 && this.air.far > 600 && this.air.grey < 0.4 && this.quality === 'high'; if (B.visible) { const a = this.t * 0.006 + 0.9; B.position.set(P.x + Math.sin(a) * 330, b.y + 88 + Math.sin(this.t * 0.2) * 3, P.z + Math.cos(a) * 330); B.rotation.y = this.t * 0.05; }
+    const B = this.balloon; B.visible = this.air.night < 0.5 && this.air.far > 600 && this.air.grey < 0.4 && this.quality !== 'low'; if (B.visible) { const a = this.t * 0.006 + 0.9; B.position.set(P.x + Math.sin(a) * 330, b.y + 88 + Math.sin(this.t * 0.2) * 3, P.z + Math.cos(a) * 330); B.rotation.y = this.t * 0.05; }
     for (const [leg, p] of this.places) { const d = Math.hypot(p.stop.x - P.x, p.stop.z - P.z); p.update(dt, this.fx, U.uNight.value, d < 170); void leg; } for (const s of this.signs.values()) s.setNight(U.uNight.value);
   }
   effect(name, d = {}) {
@@ -248,6 +261,7 @@ export class View {
 const beamMat = o => new THREE.ShaderMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, uniforms: { uO: { value: o } },
   vertexShader: `attribute vec4 color; varying vec4 vC; varying vec3 vN; varying vec3 vP; void main() { vC = color; vec4 p = modelViewMatrix * vec4(position, 1.0); vP = p.xyz; vN = normalMatrix * vec3(normal); gl_Position = projectionMatrix * p; }`,
   fragmentShader: `varying vec4 vC; varying vec3 vN; varying vec3 vP; uniform float uO; void main() { float f = abs(dot(normalize(vN), normalize(vP))); gl_FragColor = vec4(vC.rgb, uO * vC.a * vC.a * smoothstep(0.05, 0.75, f)); }` });
+const WARM = [1, 0.56, 0.22], FIRE = [1, 0.42, 0.12];
 const MARK = { gravel: [0.60, 0.58, 0.56], dirt: [0.52, 0.50, 0.48], sand: [0.70, 0.67, 0.62], snow: [0.62, 0.72, 0.84], grass: [0.62, 0.62, 0.50], mud: [0.4, 0.38, 0.36] };
 const _r = new THREE.Matrix4(), HEX = {};
 const hex = h => HEX[h] || (HEX[h] = [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255]);

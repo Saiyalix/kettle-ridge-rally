@@ -1,0 +1,64 @@
+// What the picture costs, next to the version from before.
+//
+//   node tests/cost.js                                       this game against the one from before the graphics round, every level (5 to 10 minutes)
+//   node tests/cost.js --level=mid                           one level       --part=draw,start,ride   one part
+//   --game=folder  --against=folder (none = no comparing)    --size=640x360  --secs=45 (length of the ride)
+// Let nothing else run beside it: times go wrong in a crowd.
+//
+// What it can tell, exactly the same on every machine: draw calls, triangles and passes over ALL passes together (counted at the door of WebGL), memory
+//   for textures, models and picture buffers, how many shaders are made, and whether any is made while riding.
+// What it can tell roughly: start-up time, split up (also with the processor slowed 4 times, about a cheap phone), and stutters in the game's own work.
+// What it can NOT tell: frames per second on a real device. There is no graphics chip here; the processor draws every pixel. "Drawing time against before" says how
+//   much more there is to work out per picture, and leans hard on pixels (shadows, ambient occlusion, bloom), which a real chip does many at once. A real
+//   chip can also have limits of its own (memory speed, heat) that nothing here shows. Only a ride on a real phone answers that.
+import fs from 'fs';
+import path from 'path';
+import { startServer, launch, openGame, startTrip, ROOT } from './lib/browser.js';
+import { meter } from './lib/meter.js';
+import { SCENES, studio } from './lib/scenes.js';
+
+const args = process.argv.slice(2), opt = (n, d) => { const a = args.find(a => a.startsWith(`--${n}=`)); return a ? a.slice(n.length + 3) : d; };
+const [W, H] = opt('size', '640x360').split('x').map(Number), secs = +opt('secs', 45), parts = opt('part', 'draw,start,ride').split(','), against = opt('against', '/tmp/claude-0/s/589699362169/scratchpad/before/game'), budget = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/expected.json'))).play.budget;
+const games = [['now', path.resolve(opt('game', ROOT))]]; if (against !== 'none' && fs.existsSync(against)) games.push(['before', path.resolve(against)]);
+const has = g => (/'mid'/.test(fs.readFileSync(path.join(g, 'src/render/view.js'), 'utf8')) ? ['high', 'mid', 'low'] : ['high', 'low']), want = opt('level', 'high,mid,low').split(','), res = {};
+const PICK = ['meadow', 'pines', 'autumn', 'canyon', 'night', 'rain', 'slide', 'stop-market', 'bend-signs'].map(id => SCENES.find(s => s.id === id)), q = (a, f) => a.slice().sort((x, y) => x - y)[Math.floor((a.length - 1) * f)] ?? 0;
+
+// ---- every pass of a set of pictures, and the time of drawing one picture over and over, waiting until it is really there
+async function draw(browser, base, level) {
+  const g = await openGame(browser, base, { width: W, height: H, settings: { quality: level }, init: meter }), p = g.page, rows = []; await startTrip(p, { seed: 7 }); await p.evaluate(studio);
+  for (const s of PICK) {
+    await p.evaluate(s => __studio.make(s), s); const c = await p.evaluate(() => { const v = __studio.grab('image/jpeg').cost, G = GAME.view.renderer.getContext(), one = new Uint8Array(4), t = []; for (let i = 0; i < 9; i++) { const a = performance.now(); __studio.draw(1 / 60); G.readPixels(0, 0, 1, 1, G.RGBA, G.UNSIGNED_BYTE, one); t.push(performance.now() - a); } v.ms = t.sort((x, y) => x - y)[2]; return v; });
+    rows.push({ id: s.id, ...c });
+  }
+  const memory = await p.evaluate(() => __meter.memory()); await g.ctx.close(); return { rows, memory, errors: g.errors };
+}
+// ---- starting up: the processor's time, given to the file of the game that asked for it
+async function start(browser, base, level, rate) {
+  let cdp; const g = await openGame(browser, base, { width: W, height: H, settings: { quality: level }, init: meter, prepare: async (page, ctx) => { cdp = await ctx.newCDPSession(page); if (rate > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate }); await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); } }), p = g.page;
+  await p.waitForFunction(() => !GAME.view.warm?.jobs?.length && GAME.view.ready, null, { timeout: 60000 }).catch(() => {}); const warmMs = await p.evaluate(() => performance.now()), { profile } = await cdp.send('Profiler.stop'), N = new Map(profile.nodes.map(n => [n.id, n])), by = {};
+  for (const n of profile.nodes) for (const c of n.children || []) N.get(c).up = n; const src = n => { for (let x = n; x; x = x.up) { const m = /\/src\/(.+\.js)/.exec(x.callFrame.url); if (m) return m[1]; } return /\(program\)|\(idle\)|\(garbage/.test(n.callFrame.functionName) ? n.callFrame.functionName : 'browser and three.js'; };
+  profile.samples.forEach((id, i) => { const k = src(N.get(id)); by[k] = (by[k] || 0) + profile.timeDeltas[i] / 1000; }); delete by['(idle)'];
+  const m = await p.evaluate(() => ({ programs: __meter.programs, programMs: __meter.programMs, uploadMs: __meter.uploadMs, longest: 0 })); await g.ctx.close(); return { bootMs: g.bootMs, warmMs, ...m, by: Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => [k, Math.round(v)]) };
+}
+// ---- riding with the clock running: stutters in the game's own work, shaders and memory that arrive late
+async function ride(browser, base, level) {
+  const g = await openGame(browser, base, { width: 320, height: 180, settings: { quality: level }, init: meter }), p = g.page; await p.waitForFunction(() => !GAME.view.warm?.jobs?.length, null, { timeout: 60000 }).catch(() => {}); await startTrip(p, { seed: 21 });
+  await p.evaluate(() => { const F = window.__f = []; let gl = 0; const R = GAME.view.renderer, r = R.render; R.render = function (...a) { const t = performance.now(); r.apply(this, a); gl += performance.now() - t; }; const f = GAME.frame; GAME.frame = function (ms) { const t = performance.now(); gl = 0; f.call(this, ms); F.push([performance.now() - t - gl, gl, t]); }; GAME.autopilot = true; });
+  await p.waitForTimeout(3000); const a = await p.evaluate(() => { __f.length = 0; return { programs: __meter.programs, ...__meter.memory() }; }); await p.waitForTimeout(secs * 1000);
+  const b = await p.evaluate(() => ({ programs: __meter.programs, ...__meter.memory(), f: __f, level: GAME.view.quality, dist: GAME.trip.dist, errors: 0 })); await g.ctx.close(); const w = b.f.map(x => x[0]);
+  return { level: b.level, frames: w.length, km: b.dist / 1000, own50: q(w, 0.5), own99: q(w, 0.99), ownMax: Math.max(...w), over30: w.filter(x => x > 30).length, late: b.programs - a.programs, texturesFrom: a.textures, texturesTo: b.textures, MB: b.textureMB + b.bufferMB + b.targetMB, errors: g.errors };
+}
+for (const [name, dir] of games) {
+  const { server, base } = await startServer(dir), browser = await launch(); res[name] = {};
+  for (const level of has(dir).filter(l => want.includes(l) || name === 'before')) { const r = res[name][level] = {}; if (parts.includes('draw')) r.draw = await draw(browser, base, level); if (parts.includes('start')) { r.start = await start(browser, base, level, 1); r.slow = await start(browser, base, level, 4); } if (parts.includes('ride')) r.ride = await ride(browser, base, level); console.error(`${name} ${level} measured`); }
+  await browser.close(); server.close();
+}
+const k = n => (n / 1000).toFixed(0) + 'k', f = (n, d = 0) => n.toFixed(d);
+for (const [name, L] of Object.entries(res)) for (const [level, r] of Object.entries(L)) {
+  const was = res.before?.[level] || res.before?.high; console.log(`\n== ${name}, ${level}`);
+  if (r.draw) { for (const v of r.draw.rows) { const o = was?.draw?.rows.find(x => x.id === v.id); console.log(`  ${v.id.padEnd(13)} ${String(v.calls).padStart(4)} calls  ${k(v.triangles).padStart(6)} triangles  ${String(v.passes).padStart(3)} passes  ${f(v.pixels / W / H, 1).padStart(5)} screens of pixels${name === 'now' && o ? `   drawing time ${f(v.ms / o.ms, 1)} x before (${level === 'mid' ? 'its high' : level})` : `   ${f(v.ms)} ms in software`}`); }
+    const mc = Math.max(...r.draw.rows.map(v => v.calls)), mt = Math.max(...r.draw.rows.map(v => v.triangles)), B = budget[level], m = r.draw.memory; console.log(`  most ${mc} calls, ${k(mt)} triangles; limits ${B[0]}, ${k(B[1])}${mc > B[0] || mt > B[1] ? '   OVER' : ''}\n  memory: ${m.textures} textures ${f(m.textureMB)} MB, models ${f(m.bufferMB)} MB, picture buffers ${f(m.targetMB)} MB (at ${W}x${H})\n  biggest: ${m.biggest.slice(0, 6).join(', ')}`); for (const e of r.draw.errors) console.log(`  console: ${e}`); }
+  for (const [t, s] of [['start', r.start], ['start, 4x slower', r.slow]]) if (s) console.log(`  ${t}: title after ${f(s.bootMs)} ms, all prepared after ${f(s.warmMs)} ms, ${s.programs} shaders (${f(s.programMs)} ms), handing over textures ${f(s.uploadMs)} ms\n    ${s.by.map(b => b.join(' ')).join(', ')} ms`);
+  if (r.ride) { const v = r.ride; console.log(`  ride of ${f(v.km, 1)} km, ${v.frames} pictures: own work ${f(v.own50, 1)} ms, 99% under ${f(v.own99)}, longest ${f(v.ownMax)}, over 30 ms: ${v.over30}; shaders made while riding: ${v.late}; textures ${v.texturesFrom} to ${v.texturesTo}; ${f(v.MB)} MB in all${v.level !== level ? `   (went down to ${v.level} by itself)` : ''}`); for (const e of v.errors) console.log(`  console: ${e}`); }
+}
+process.exit(0);

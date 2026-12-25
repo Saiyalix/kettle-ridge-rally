@@ -1,0 +1,90 @@
+// Water: lakes, streams, the sea, and puddles and ice on the road. Owner: sky and water.
+// You see the bottom where it is shallow, colour deepens with depth, small waves bend the picture of the sky (the real clouds), the sun
+// glitters, foam creeps up the shore, rain draws rings, a puddle is a mirror.
+// Mesh colour: water: r = how shallow (1 = shore). puddle: rgb = what it is (screen colour), a = how much of it, 0 at the rim.
+import * as THREE from 'three';
+import { S, LIB, SKY, SHADE, level } from './soft.js';
+
+let mats = null;
+export function makeWater() { return (mats = { water: water(false), puddle: water(true) }); }
+export function setWaterQuality(q) { if (mats) for (const m of [mats.water, mats.puddle]) level(m, q); }
+
+function water(patch) {
+  return new THREE.ShaderMaterial({
+    name: patch ? 'puddle' : 'water', transparent: true, depthWrite: !patch, side: patch ? THREE.FrontSide : THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    polygonOffset: patch, polygonOffsetFactor: -5, polygonOffsetUnits: -10, defines: { LEVEL: 2 },
+    uniforms: { ...S, uDeep: { value: new THREE.Vector3(0.15, 0.55, 0.65) }, uShallow: { value: new THREE.Vector3(0.5, 0.85, 0.8) } },
+    vertexShader: /* glsl */`
+      varying vec3 vRay; varying vec3 vW; varying vec4 vC; attribute vec4 color;
+      void main() {
+        #ifdef USE_INSTANCING
+          vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vec4 w = modelMatrix * vec4(position, 1.0);
+        #endif
+        vRay = w.xyz - cameraPosition; vW = w.xyz; vC = color; gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vRay; varying vec3 vW; varying vec4 vC;
+      uniform float uTime; uniform float uWind; uniform float uRain; uniform vec3 uDeep; uniform vec3 uShallow;
+      ${LIB}${SKY}${SHADE}
+      // Rings where drops fall: one drop per square of the grid, each at its own moment.
+      vec2 drops(vec2 p) {
+        vec2 c = floor(p), f = fract(p) - 0.5; vec4 h = fract(sin(vec4(dot(c, vec2(12.99, 78.23)), dot(c, vec2(39.35, 11.13)), dot(c, vec2(73.16, 52.24)), dot(c, vec2(27.17, 61.7)))) * 43758.5453);
+        float t = fract(uTime * (0.7 + 0.5 * h.x) + h.y); vec2 q = f - (h.zw - 0.5) * 0.5; float r = length(q), w = r - t * 0.45; return q / max(r, 0.02) * sin(w * 46.0) * exp(-w * w * 260.0) * (1.0 - t) * step(h.x, uRain);
+      }
+      void main() {
+        float d = length(vRay); vec3 v = vRay / d; float t = uTime, near = 1.0 - smoothstep(20.0, 160.0, d);
+        ${patch ? `
+          float n0 = texture(uNoise3, vec3(vW.xz * 0.21, 0.3)).g, m = vC.a + (n0 - 0.5) * 0.30, a = smoothstep(0.36, 0.46, m); if (a < 0.01) discard; float ice = smoothstep(0.86, 0.92, vC.b), rim = 1.0 - smoothstep(0.42, 0.66, m);
+          vec4 w1 = texture(uNoise3, vec3(vW.xz * 0.55 + t * 0.012, t * 0.05)); vec2 n = (w1.ga - 0.5) * mix(0.030 + 0.05 * min(uWind, 1.2), 0.012, ice);
+        ` : `
+          vec2 q = vW.xz; vec4 w1 = texture(uNoise3, vec3(q * vec2(0.055, 0.095) + t * vec2(0.010, 0.017), t * 0.030)); vec2 n = (w1.ga - 0.5) * (0.10 + 0.16 * uWind);
+          #if LEVEL > 0
+            vec4 w2 = texture(uNoise3, vec3(q.yx * vec2(0.27, 0.36) - t * vec2(0.035, 0.022), t * 0.06 + 0.4)); n += (w2.ag - 0.5) * (0.12 + 0.16 * uWind);
+          #else
+            vec4 w2 = w1;
+          #endif
+          #if LEVEL > 1
+            n += (texture(uNoise3, vec3(q * 1.15 + t * 0.10, t * 0.13)).ga - 0.5) * 0.16 * near;
+          #endif
+        `}
+        #if LEVEL > 0
+          if (uRain > 0.05 && d < 30.0) n += (drops(vW.xz * 2.3) + drops(vW.xz * 3.7 + 7.7)) * 0.55 * (1.0 - smoothstep(14.0, 30.0, d))${patch ? ' * (1.0 - ice)' : ''};
+          float sh = sunShadow(vW);
+        #else
+          float sh = cloudShade(vW);
+        #endif
+        vec3 N = normalize(vec3(n.x, v.y > 0.0 ? -1.0 : 1.0, n.y)); float nv = max(-dot(v, N), 0.0), fr = 0.03 + 0.97 * pow(1.0 - nv, 5.0);
+        vec3 r = reflect(v, N); r.y = abs(r.y) + 0.012; r = normalize(r);
+        #if LEVEL > 0
+          vec3 mirror = skyAt(r);
+        #else
+          vec3 mirror = clearSky(r);
+        #endif
+        vec3 H = normalize(uSunDir - v), lit = uSkyL * 0.8 + uSunL * sh * 0.55; float nh = max(dot(N, H), 0.0);
+        vec3 spec = uSunL * sh * (pow(nh, 260.0) * 9.0 + pow(nh, 40.0) * 0.25);
+        ${patch ? `
+          vec3 base = toLin(vC.rgb); float crack = smoothstep(0.035, 0.0, abs(texture(uNoise3, vec3(vW.xz * 0.16, 0.7)).r - 0.5)) + 0.5 * smoothstep(0.03, 0.0, abs(texture(uNoise3, vec3(vW.zx * 0.4, 0.2)).g - 0.5));
+          float f2 = mix(0.10 + 0.90 * fr, 0.06 + 0.60 * fr, ice); vec3 body = mix(base * lit * 0.20, base * lit * (0.85 + 0.25 * crack), ice);
+          vec3 col = body * (1.0 - f2) + mirror * f2 + spec * mix(1.0, 0.35, ice); float al = a * mix(0.55 + 0.45 * f2, 0.90, ice); col = mix(col, body, rim * 0.55) * al;
+        ` : `
+          float s = clamp(vC.r, 0.0, 1.0), dep = (1.0 - s) * 4.2 * (0.9 + 0.35 * w1.r); // metres of water
+          float path = dep / max(-v.y, 0.22), murk = 1.0 - exp(-path * 0.55); vec3 body = mix(toLin(uShallow), toLin(uDeep), smoothstep(0.15, 2.2, dep)) * lit;
+          body += toLin(uShallow) * uSunL * sh * pow(max(dot(vec3(v.x, 0.0, v.z), vec3(uSunDir.x, 0.0, uSunDir.z)), 0.0), 3.0) * max(n.x + n.y + 0.05, 0.0) * 0.5;       // light through the backs of the waves
+          // glitter: tiny facets that catch the sun for a moment, a road of light towards it
+          float road = pow(max(normalize(vec3(H.x, H.y * 2.6, H.z)).y, 0.0), 40.0);
+          #if LEVEL > 0
+            float gl = texture(uNoise3, vec3(vW.xz * vec2(1.7, 2.6) + t * vec2(0.09, 0.14), t * 0.55)).a * texture(uNoise3, vec3(vW.zx * vec2(3.1, 2.2) - t * 0.11, t * 0.4)).b; spec += uSunL * sh * road * smoothstep(0.34, 0.47, gl) * 6.0;
+          #else
+            spec += uSunL * sh * road * smoothstep(0.58, 0.72, w1.a) * 2.0;
+          #endif
+          // foam: a line that breathes up and down the shore, and torn patches behind it
+          float wave = 0.5 + 0.5 * sin(t * 0.7 + w1.g * 9.0), torn = w1.b * 0.55 + w2.r * 0.55, line = smoothstep(0.82 + 0.05 * wave, 0.88 + 0.05 * wave, s + (torn - 0.5) * 0.12), lace = smoothstep(0.70, 0.84, s) * smoothstep(0.58, 0.66, torn + 0.06 * wave), foam = clamp(line * (0.50 + 0.50 * smoothstep(0.38, 0.55, torn)) + lace * 0.45, 0.0, 1.0);
+          foam += (1.0 - s) * smoothstep(0.86, 0.95, w2.b * 0.6 + w1.b * 0.55) * smoothstep(0.5, 1.4, uWind) * 0.7;      // white caps in the wind
+          float al = max(mix(1.0 - (1.0 - murk) * (1.0 - fr), 1.0, foam), smoothstep(90.0, 260.0, d)); vec3 col = mix(body * murk * (1.0 - fr) + mirror * fr + spec, vec3(0.90, 0.93, 0.93) * (uSkyL * 0.9 + uSunL * sh * 0.8), foam);
+        `}
+        col = mix(col, hazeAt(vRay) * al, hazeAmount(d)); gl_FragColor = vec4(finish(col / max(al, 1e-3)) * al, al);
+      }`,
+  });
+}

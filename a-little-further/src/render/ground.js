@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { REGIONS, REGION_IDS } from './palettes.js';
 import { lin, mixc } from './geo.js';
+import { SOFT } from './light.js';
 import { clamp, lerp, noise2, smoothstep } from '../core/math.js';
 
 export const TILE = 128, CHUNK = 64;
@@ -10,15 +11,18 @@ const NR = REGION_IDS.length;
 const PAL = REGION_IDS.map(id => { const r = REGIONS[id]; return { id, g: r.ground.map(lin), high: lin(r.high), slope: lin(r.slope), cliff: lin(r.cliff), bed: lin(r.bed), shore: lin(r.shoreline), verge: lin(r.verge), wet: mixc(lin(r.shoreline), lin(r.water), 0.45) }; });
 const GRAY = [0.55, 0.52, 0.46];
 
+// What the land is made of there: out[3] rock, out[4] sand or soil, out[5] snow, the rest is grass.
+const MADE = { canyon: 1, snow: 2 };
 // Ground colour at a spot. w: weights array (offset o), ny: how flat (1 = flat), kind: see GROUND in terrain.js.
 export function groundColor(w, o, x, y, z, ny, kind, out) {
   const a = noise2(x / 47, z / 47, 11), b = noise2(x / 110 + 5, z / 110, 23), c = noise2(x / 21, z / 21, 37);
   const light = smoothstep(0.42, 0.62, a * 0.75 + c * 0.25), deep = smoothstep(0.55, 0.72, b * 0.8 + c * 0.2);
-  let r = 0, g = 0, bl = 0;
+  let r = 0, g = 0, bl = 0, rk = 0, sd = 0, sn = 0;
   for (let i = 0; i < NR; i++) {
     const k = w[o + i]; if (k < 0.004) continue; const P = PAL[i];
     const hi = smoothstep(30, 95, y) * 0.75, steep = 1 - smoothstep(P.id === 'canyon' ? 0.76 : 0.66, P.id === 'canyon' ? 0.90 : 0.86, ny);
     const s = kind === 4 ? Math.max(steep, 0.8) : steep;
+    { const m = MADE[P.id] || 0, so = kind === 1 || kind === 2 ? 1 : kind === 3 ? 0.75 : 0, ro = Math.max(s, hi * 0.35 * (m === 2 ? 0 : 1)); rk += k * ro; sd += k * (1 - ro) * (m === 1 ? 1 : so); if (m === 2) sn += k * (1 - ro) * (1 - so); }
     for (let j = 0; j < 3; j++) {
       let v = lerp(P.g[0][j], P.g[1][j], light); v = lerp(v, P.g[2][j], deep * 0.75); v = lerp(v, P.high[j], hi);
       if (kind === 1) v = lerp(v, P.shore[j], 0.92); else if (kind === 2) v = P.wet[j]; else if (kind === 3) v = lerp(v, P.bed[j], 0.62);
@@ -26,14 +30,14 @@ export function groundColor(w, o, x, y, z, ny, kind, out) {
       if (j === 0) r += v * k; else if (j === 1) g += v * k; else bl += v * k;
     }
   }
-  const n = 0.965 + c * 0.07; out[0] = r * n; out[1] = g * n; out[2] = bl * n; return out;
+  const n = 0.965 + c * 0.07; out[0] = r * n; out[1] = g * n; out[2] = bl * n; out[3] = rk; out[4] = sd; out[5] = sn; return out;
 }
 export const vergeColor = (w, o, out, key = 'verge') => { out[0] = out[1] = out[2] = 0; for (let i = 0; i < NR; i++) { const k = w[o + i]; if (k > 0.004) for (let j = 0; j < 3; j++) out[j] += PAL[i][key][j] * k; } return out; };
 
 export class Ground {
-  constructor(root, M) { this.root = root; this.M = M; this.tiles = new Map(); this.queue = []; this.job = null; this.route = null; this.waters = new Map(); this.stamp = 0; this.last = ''; }
+  constructor(root, M) { this.root = root; this.M = M; this.tiles = new Map(); this.queue = []; this.job = null; this.route = null; this.waters = new Map(); this.stamp = 0; this.last = ''; this.rim = new Map(); }
   setRoute(route) { this.clear(); this.route = route; }
-  clear() { for (const t of this.tiles.values()) this.drop(t); this.tiles.clear(); for (const w of this.waters.values()) { this.root.remove(w); w.geometry.dispose(); } this.waters.clear(); this.job = null; this.last = ''; }
+  clear() { this.rim.clear(); for (const t of this.tiles.values()) this.drop(t); this.tiles.clear(); for (const w of this.waters.values()) { this.root.remove(w); w.geometry.dispose(); } this.waters.clear(); this.job = null; this.last = ''; }
   drop(t) { for (const k of ['mesh', 'sea']) if (t[k]) { this.root.remove(t[k]); t[k].geometry.dispose(); t[k] = null; } }
   // How fine a chunk should be drawn: 4 m close by and along roads, then 8, then 16.
   lodOf(d, near) { return d < near ? 0 : d < near * 2.1 ? 1 : 2; }
@@ -67,21 +71,23 @@ export class Ground {
     const route = this.route; let c = route.groundChunk(cx, cz, 4), res = 4;
     if (lod > 0 && !c.road) { res = lod === 1 ? 8 : 16; }
     const st = res / 4, n = 16 / st, N = 17, ox = (cx & 1) * CHUNK, oz = (cz & 1) * CHUNK, H = c.heights, K = c.kind, W = c.weights;
-    const nv = (n + 1) * (n + 1), sk = 4 * (n + 1), pos = new Float32Array((nv + sk) * 3), col = new Float32Array((nv + sk) * 4), out = [0, 0, 0];
-    const hAt = (ix, iz) => H[clamp(iz, 0, 16) * N + clamp(ix, 0, 16)];
+    const nv = (n + 1) * (n + 1), sk = 4 * (n + 1), pos = new Float32Array((nv + sk) * 3), col = new Float32Array((nv + sk) * 4), nor = new Float32Array((nv + sk) * 3), mat = new Uint8Array((nv + sk) * 4), out = [0, 0, 0, 0, 0, 0];
+    // heights a step outside too, where the neighbour is there already: the light must not break at the seams
+    const side = (a, b) => (route.groundReady && route.groundReady(cx + a, cz + b) ? route.groundChunk(cx + a, cz + b, 4).heights : null), HW = side(-1, 0), HE = side(1, 0), HN = side(0, -1), HS = side(0, 1), rim = this.rim; if (rim.size > 60000) rim.clear();
+    const hAt = (ix, iz) => (ix < 0 ? (HW ? HW[iz * N + 16 + ix] : NaN) : ix > 16 ? (HE ? HE[iz * N + ix - 16] : NaN) : iz < 0 ? (HN ? HN[(16 + iz) * N + ix] : NaN) : iz > 16 ? (HS ? HS[(iz - 16) * N + ix] : NaN) : H[iz * N + ix]);
     let sea = false;
     for (let iz = 0; iz <= n; iz++) for (let ix = 0; ix <= n; ix++) {
       const q = iz * (n + 1) + ix, gx = ix * st, gz = iz * st, s = gz * N + gx, y = H[s], x = c.x0 + gx * 4, z = c.z0 + gz * 4;
-      const x0 = Math.max(gx - st, 0), x1 = Math.min(gx + st, 16), z0 = Math.max(gz - st, 0), z1 = Math.min(gz + st, 16);
-      const sx = (hAt(x1, gz) - hAt(x0, gz)) / ((x1 - x0) * 4), sz = (hAt(gx, z1) - hAt(gx, z0)) / ((z1 - z0) * 4), ny = 1 / Math.sqrt(1 + sx * sx + sz * sz);
+      const slope = (a, b) => (a !== a ? (b !== b ? 0 : b - y) : b !== b ? y - a : (b - a) / 2) / (st * 4), sx = slope(hAt(gx - st, gz), hAt(gx + st, gz)), sz = slope(hAt(gx, gz - st), hAt(gx, gz + st)), ny = 1 / Math.sqrt(1 + sx * sx + sz * sz);
+      let nx = -sx * ny, n1 = ny, nz = -sz * ny; if (!ix || !iz || ix === n || iz === n) { const k = (x / 4) * 1048576 + z / 4, o = rim.get(k); if (o) { nx = o[0]; n1 = o[1]; nz = o[2]; } else rim.set(k, [nx, n1, nz]); } nor[q * 3] = nx; nor[q * 3 + 1] = n1; nor[q * 3 + 2] = nz;
       pos[q * 3] = ox + gx * 4; pos[q * 3 + 1] = y; pos[q * 3 + 2] = oz + gz * 4; if (y < 0) sea = true;
       groundColor(W, s * NR, x, y, z, ny, K ? K[s] : 0, out);
-      col[q * 4] = out[0]; col[q * 4 + 1] = out[1]; col[q * 4 + 2] = out[2];
+      col[q * 4] = out[0]; col[q * 4 + 1] = out[1]; col[q * 4 + 2] = out[2]; mat[q * 4] = out[3] * 255; mat[q * 4 + 1] = out[4] * 255; mat[q * 4 + 2] = out[5] * 255;
     }
     const idx = [], w = n + 1;
     for (let iz = 0; iz < n; iz++) for (let ix = 0; ix < n; ix++) { const a = iz * w + ix, b = a + w, c2 = a + 1, d = b + 1; idx.push(a, b, c2, d, c2, b); }
     let v = nv; const drop = 0.8 + res * 0.25;
-    const edge = (get, flip) => { const s0 = v; for (let i = 0; i <= n; i++) { const q = get(i); pos[v * 3] = pos[q * 3]; pos[v * 3 + 1] = pos[q * 3 + 1] - drop; pos[v * 3 + 2] = pos[q * 3 + 2]; for (let j = 0; j < 3; j++) col[v * 4 + j] = col[q * 4 + j]; v++; if (i) { const a = get(i - 1), b = q, c3 = s0 + i - 1, d = s0 + i; if (flip) idx.push(a, b, c3, b, d, c3); else idx.push(a, c3, b, b, c3, d); } } };
+    const edge = (get, flip) => { const s0 = v; for (let i = 0; i <= n; i++) { const q = get(i); pos[v * 3] = pos[q * 3]; pos[v * 3 + 1] = pos[q * 3 + 1] - drop; pos[v * 3 + 2] = pos[q * 3 + 2]; for (let j = 0; j < 3; j++) { col[v * 4 + j] = col[q * 4 + j]; nor[v * 3 + j] = nor[q * 3 + j]; mat[v * 4 + j] = mat[q * 4 + j]; } v++; if (i) { const a = get(i - 1), b = q, c3 = s0 + i - 1, d = s0 + i; if (flip) idx.push(a, b, c3, b, d, c3); else idx.push(a, c3, b, b, c3, d); } } };
     edge(i => i, true); edge(i => n * w + i, false); edge(i => i * w, false); edge(i => i * w + n, true);
     let water = null;
     if (sea) {                                                     // sheet of sea over the wet cells, 8 m squares
@@ -93,20 +99,20 @@ export class Ground {
         p(0, 0); p(0, 1); p(1, 0); p(1, 1); p(1, 0); p(0, 1);
       }
     }
-    return { pos, col, idx, water };
+    return { pos, col, nor, mat, idx, water };
   }
   finish(t, parts) {
     let nv = 0, ni = 0, nw = 0; for (const p of parts) { nv += p.pos.length / 3; ni += p.idx.length; if (p.water) nw += p.water.sh.length; }
-    const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 4), idx = new Uint16Array(ni); let v = 0, i = 0;
-    for (const p of parts) { pos.set(p.pos, v * 3); col.set(p.col, v * 4); for (let k = 0; k < p.idx.length; k++) idx[i++] = p.idx[k] + v; v += p.pos.length / 3; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
+    const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 4), nor = new Float32Array(nv * 3), mat = new Uint8Array(nv * 4), idx = new Uint16Array(ni); let v = 0, i = 0;
+    for (const p of parts) { pos.set(p.pos, v * 3); col.set(p.col, v * 4); nor.set(p.nor, v * 3); mat.set(p.mat, v * 4); for (let k = 0; k < p.idx.length; k++) idx[i++] = p.idx[k] + v; v += p.pos.length / 3; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 4)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('aMat', new THREE.BufferAttribute(mat, 4, true)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
     this.drop(t);
     t.mesh = new THREE.Mesh(g, this.M.ground); t.mesh.receiveShadow = true; t.mesh.position.set(t.i * TILE, 0, t.j * TILE); t.mesh.matrixAutoUpdate = false; t.mesh.updateMatrix(); let dry = !nw; for (let q = 1; q < pos.length && !dry; q += 3) if (pos[q] > -0.05) dry = true; t.mesh.visible = dry; this.root.add(t.mesh);   // all of it under the sea: nobody sees it
     if (nw) {
       const wp = new Float32Array(nw * 3), wc = new Float32Array(nw * 4); let o = 0;
       for (const p of parts) if (p.water) { wp.set(p.water.pos, o * 3); for (let k = 0; k < p.water.sh.length; k++) wc[(o + k) * 4] = p.water.sh[k]; o += p.water.sh.length; }
       const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.BufferAttribute(wp, 3)); wg.setAttribute('color', new THREE.BufferAttribute(wc, 4)); wg.computeBoundingSphere();
-      t.sea = new THREE.Mesh(wg, this.M.water); t.sea.position.set(t.i * TILE, 0, t.j * TILE); t.sea.matrixAutoUpdate = false; t.sea.updateMatrix(); this.root.add(t.sea);
+      t.sea = new THREE.Mesh(wg, this.M.water); t.sea.position.set(t.i * TILE, 0, t.j * TILE); t.sea.layers.set(SOFT); t.sea.matrixAutoUpdate = false; t.sea.updateMatrix(); this.root.add(t.sea);
     }
   }
   // Lakes and streams.
@@ -134,6 +140,6 @@ export class Ground {
   }
   waterMesh(p, c, x, y, z, two) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(c), 4)); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, this.M.water); m.position.set(x, y, z); return m;
+    const m = new THREE.Mesh(g, this.M.water); m.position.set(x, y, z); m.layers.set(SOFT); return m;
   }
 }

@@ -1,7 +1,8 @@
-// Fork signposts and name boards: enamel boards with text drawn on a canvas, big enough to read from about 40 m.
+// Fork signposts and name boards: enamel boards with a raised rim and bolts, the text drawn on a canvas, big enough to read from about 40 m.
 import * as THREE from 'three';
 import { REGIONS } from './palettes.js';
 import { make } from './geo.js';
+import { stone } from './props.js';
 
 const REGION = { meadow: 'Green Hills', pines: 'Pine Woods', coast: 'The Coast', autumn: 'Amber Valley', canyon: 'Red Canyon', snow: 'High Pass' };
 const ROAD = { tarmac: 'tarmac', gravel: 'gravel', dirt: 'dirt', sand: 'sand', snow: 'snow' };
@@ -36,6 +37,8 @@ function board(spec, left, w, h) {
 }
 function shape(c, w, h, tip, left, m) { const r = 16; if (left) { c.moveTo(m * 1.25, h / 2); c.lineTo(tip, m); c.lineTo(w - m - r, m); c.arcTo(w - m, m, w - m, h / 2, r); c.arcTo(w - m, h - m, w - m - r, h - m, r); c.lineTo(tip, h - m); } else { c.moveTo(w - m * 1.25, h / 2); c.lineTo(w - tip, m); c.lineTo(m + r, m); c.arcTo(m, m, m, h / 2, r); c.arcTo(m, h - m, m + r, h - m, r); c.lineTo(w - tip, h - m); } c.closePath(); }
 
+// Enamel on steel: a soft shine, and a little light of its own so the words can always be read.
+const enamel = (t, glow) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.42, metalness: 0, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: glow });
 const W = 4.7, H = 1.62;
 function armGeo(left) {                                    // a flat arrow-shaped plate; uv covers the canvas
   const tip = H * 0.42, a = W / 2, b = H / 2, pts = left ? [[-a, 0], [-a + tip, -b], [a, -b], [a, b], [-a + tip, b]] : [[a, 0], [a - tip, b], [-a, b], [-a, -b], [a - tip, -b]];
@@ -43,18 +46,26 @@ function armGeo(left) {                                    // a flat arrow-shape
   for (let i = 1; i < 4; i++) { add(...pts[0], 0.05, 1); add(...pts[i], 0.05, 1); add(...pts[i + 1], 0.05, 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return g;
 }
-function backGeo(left) { return make(g => { const tip = H * 0.42, a = W / 2, b = H / 2, s = left ? -1 : 1; g.col('#b9a98c'); const P = [[s * a, 0], [s * (a - tip), b], [-s * a, b], [-s * a, -b], [s * (a - tip), -b]];
-  for (let i = 1; i < 4; i++) { const A = P[0], B = P[i], C = P[i + 1]; if (left) g.tri(...A, -0.05, ...B, -0.05, ...C, -0.05); else g.tri(...A, -0.05, ...B, -0.05, ...C, -0.05); }
-  g.col('#fbf4e2'); for (let i = 0; i < 5; i++) { const A = P[i], B = P[(i + 1) % 5]; if (s < 0) g.quad([...A, 0.049], [...A, -0.05], [...B, -0.05], [...B, 0.049]); else g.quad([...A, 0.049], [...A, -0.05], [...B, -0.05], [...B, 0.049]); } }); }
+// The plate behind the picture: sides, back with two battens, a rounded rim all round, bolts through the board.
+const up = (g, x, y, z, fn) => g.in(x, y, z, 0, fn, 1, Math.PI / 2);
+function backGeo(left) { return make(g => { const tip = H * 0.42, a = W / 2, b = H / 2, s = left ? -1 : 1, P = [[s * a, 0], [s * (a - tip), b], [-s * a, b], [-s * a, -b], [s * (a - tip), -b]], q = s < 0 ? P.slice().reverse() : P;
+  g.surf('paint').col('#c9bda2'); for (let i = 1; i < 4; i++) g.tri(...q[0], -0.05, ...q[i], -0.05, ...q[i + 1], -0.05); 
+  g.col('#fbf4e2'); for (let i = 0; i < 5; i++) { const A = q[i], B = q[(i + 1) % 5]; g.quad([...A, 0.049], [...A, -0.05], [...B, -0.05], [...B, 0.049]); g.bar(...A, 0.046, ...B, 0.046, 0.030, 6); }
+  for (const A of q) g.blob(A[0], A[1], 0.046, 0.032, 0.032, 0.032, 0, 0, 1);
+  g.surf('wood').col('#8a6646'); for (const x of [-0.95, 0.95]) g.rbox(x + (left ? 0.28 : -0.28), -0.62, -0.085, 0.14, 1.24, 0.06, 0.012);
+  g.surf('metal').col('#d9dbdc'); for (const x of [-0.95, 0.95]) for (const y of [-0.70, 0.70]) up(g, x + (left ? 0.28 : -0.28), y, 0.050, () => g.lathe(0, 0, 0, [[0.040, 0], [0.036, 0.014], [0.018, 0.024], [0, 0.026]], 9)); }); }
+const postGeo = () => make(g => { for (const x of [-0.95, 0.95]) {
+  g.surf('wood').col('#8a6646'); g.rbox(x, -0.6, -0.20, 0.20, 5.62, 0.20, 0.030); g.col('#75563b'); g.lathe(x, 5.02, -0.20, [[0.19, 0], [0.20, 0.03], [0.19, 0.07], [0.06, 0.18], [0, 0.19]], 4, 0.2); g.surf('metal').col('#5a5e66'); for (const y of [2.05, 2.45, 3.78, 4.18]) g.rbox(x, y, -0.20, 0.225, 0.055, 0.225, 0.008);
+  g.surf('stone'); for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283 + x, r = 0.15 + 0.05 * ((i * 7) % 3); g.col(['#b5a994', '#a39782', '#c2b7a3'][i % 3]); stone(g, x + Math.cos(a) * 0.25, r * 0.35, -0.20 + Math.sin(a) * 0.25, r, r * 0.7, r, i + (x > 0 ? 9 : 0), 8, 5); } g.surf('leaf'); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.40 + 0.1 * (i % 2); g.col(i % 2 ? '#7fa648' : '#5f8f42'); g.bar(x + Math.cos(a) * r, -0.02, -0.2 + Math.sin(a) * r, x + Math.cos(a) * (r + 0.08), 0.22 + 0.06 * (i % 3), -0.2 + Math.sin(a) * (r + 0.08), 0.018, 3, 0.002); } } });
 
 let shared = null;
 // sign: { x, y, z, heading, left: spec, right: spec }. Faces the rider who comes along `heading`.
 export function makeForkSign(sign, M) {
-  if (!shared) shared = { l: armGeo(true), r: armGeo(false), lb: backGeo(true), rb: backGeo(false), post: make(g => { g.col('#8a6646').box(-0.9, -0.6, -0.12, 0.2, 5.6, 0.2, 0.9); g.box(0.9, -0.6, -0.12, 0.2, 5.6, 0.2, 0.9); g.col('#6f5038').box(-0.9, 5.0, -0.12, 0.3, 0.12, 0.3); g.box(0.9, 5.0, -0.12, 0.3, 0.12, 0.3); g.col('#a99b86').blob(-0.9, 0, -0.1, 0.42, 0.22, 0.4, 0, 0.1, 3); g.blob(0.9, 0, -0.1, 0.42, 0.22, 0.4, 0, 0.1, 5); }) };
-  const G = new THREE.Group(), post = new THREE.Mesh(shared.post, M.solid); post.castShadow = true; G.add(post); const tex = [];
+  if (!shared) shared = { l: armGeo(true), r: armGeo(false), lb: backGeo(true), rb: backGeo(false), post: postGeo() };
+  const G = new THREE.Group(), post = new THREE.Mesh(shared.post, M.solid); post.castShadow = post.receiveShadow = true; G.add(post); const tex = [];
   for (const [spec, left, y] of [[sign.left, true, 3.95], [sign.right, false, 2.22]]) {
-    const t = board(spec, left, 1024, Math.round(1024 * H / W)); tex.push(t); const m = new THREE.Mesh(left ? shared.l : shared.r, new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.16, fog: true }));
-    const x = left ? -0.28 : 0.28; m.position.set(x, y, 0.0); G.add(m); const b = new THREE.Mesh(left ? shared.lb : shared.rb, M.solid); b.position.copy(m.position); b.castShadow = true; G.add(b); m.userData.sign = true; tex.push(m.material);
+    const t = board(spec, left, 1024, Math.round(1024 * H / W)); tex.push(t); const m = new THREE.Mesh(left ? shared.l : shared.r, enamel(t, 0.12));
+    const x = left ? -0.28 : 0.28; m.position.set(x, y, 0.0); G.add(m); const b = new THREE.Mesh(left ? shared.lb : shared.rb, M.solid); b.position.copy(m.position); b.castShadow = b.receiveShadow = true; G.add(b); m.userData.sign = true; tex.push(m.material);
   }
   G.position.set(sign.x, sign.y, sign.z); G.rotation.y = sign.heading + Math.PI - 0.10; G.scale.setScalar(1.0);
   // shift away from the road so the boards don't hang over it
@@ -62,9 +73,10 @@ export function makeForkSign(sign, M) {
   return { group: G, setNight(n) { for (const o of tex) if (o.isMaterial) o.emissiveIntensity = 0.10 + 0.42 * n; }, dispose() { for (const o of tex) o.dispose(); } };
 }
 // A name board above a door. w metres wide.
-export function nameBoard(name, kind, w = 4, bg = '#2f5f58') {
+export function nameBoard(name, kind, w = 4, bg = '#2f5f58', M = null) {
   const cv = document.createElement('canvas'); cv.width = 768; cv.height = 128; const c = cv.getContext('2d'); c.fillStyle = '#fbf4e2'; c.fillRect(0, 0, 768, 128); c.fillStyle = bg; c.fillRect(8, 8, 752, 112);
   c.fillStyle = '#fff6e0'; c.textBaseline = 'middle'; icon(c, kind, 26, 20, 88, '#ffe2a0', bg); c.textAlign = 'center'; fit(c, name, 600, 78); c.fillText(name, 432, 68);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 6), new THREE.MeshLambertMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.12 }));
-  return { mesh: m, dispose() { t.dispose(); m.geometry.dispose(); m.material.dispose(); }, setNight(n) { m.material.emissiveIntensity = 0.1 + 0.6 * n; } };
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const h = w / 6, G = new THREE.Group(), m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), enamel(t, 0.12)); G.add(m);
+  const f = new THREE.Mesh(make(g => { const a = w / 2, b = h / 2, d = 0.028; g.surf('paint').col('#fbf4e2'); g.rbox(0, -b - 0.02, -0.045, w + 0.04, h + 0.04, 0.08, 0.012); for (const s of [1, -1]) { g.rbox(0, s * b - d, 0.004, w + 0.10, d * 2, 0.06, 0.020); g.rbox(s * a, -b - d, 0.004, d * 2, h + d * 2, 0.06, 0.020); } g.surf('metal').col('#d9a843'); for (const x of [-a + 0.10, a - 0.10]) for (const y of [-b + 0.10, b - 0.10]) up(g, x, y, 0, () => g.lathe(0, 0, 0, [[0.026, 0], [0.022, 0.012], [0, 0.018]], 8)); }), M || new THREE.MeshLambertMaterial({ vertexColors: true })); f.castShadow = f.receiveShadow = true; G.add(f);
+  return { mesh: G, dispose() { t.dispose(); m.geometry.dispose(); f.geometry.dispose(); m.material.dispose(); }, setNight(n) { m.material.emissiveIntensity = 0.1 + 0.6 * n; } };
 }

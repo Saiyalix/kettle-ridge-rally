@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { REGIONS, REGION_IDS } from './palettes.js';
 import { lin } from './geo.js';
+import { SOFT } from './light.js';
 import { groundColor, vergeColor } from './ground.js';
 import { clamp, lerp, smoothstep, hash2, hashString, TAU } from '../core/math.js';
 
@@ -48,8 +49,8 @@ export class Road {
   }
   build(leg, i0, i1) {
     const route = this.route, S = route.strip(leg, i0, i1), R = S.rows, C = S.cols, nv = R * C, ox = leg.x[i0], oy = leg.y[i0], oz = leg.z[i0];
-    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 4), road = new Float32Array(nv * 4), kind = new Float32Array(nv * 4), top = new Float32Array(nv * 3), ver = new Float32Array(nv * 3);
-    const w = new Float32Array(NR), pd = [0, 0, 0], g = [0, 0, 0], v = [0, 0, 0], own = [0, 0, 0], mouth = leg.mouth || 0;
+    const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 4), road = new Float32Array(nv * 4), kind = new Float32Array(nv * 4), top = new Float32Array(nv * 4), mat = new Uint8Array(nv * 4), ver = new Float32Array(nv * 3);
+    const w = new Float32Array(NR), pd = [0, 0, 0, 0, 0, 0], g = [0, 0, 0, 0, 0, 0], v = [0, 0, 0], own = [0, 0, 0], mouth = leg.mouth || 0;
     for (let r = 0; r < R; r++) {
       const i = i0 + r, s = i * leg.step, hw = leg.w[i], surf = leg.surfaceAt ? leg.surfaceAt(s) : leg.spec.road;
       const o = r * C, cx = S.pos[(o + 3) * 3], cz = S.pos[(o + 3) * 3 + 2];
@@ -60,8 +61,8 @@ export class Road {
         const p = o + c, x = S.pos[p * 3], y = S.pos[p * 3 + 1], z = S.pos[p * 3 + 2];
         pos[p * 3] = x - ox; pos[p * 3 + 1] = y - oy; pos[p * 3 + 2] = z - oz;
         groundColor(w, 0, x, y, z, 1, 0, g); vergeColor(w, 0, v);
-        for (const P of leg.pads || []) { const dx = x - P.x, dz = z - P.z, al = Math.abs(dx * P.sin + dz * P.cos), ac = Math.abs(dz * P.sin - dx * P.cos); if (al < P.hl + 3 && ac < P.hw + 5) { groundColor(w, 0, x, y, z, 1, 3, pd); const f = smoothstep(P.hl + 3, P.hl - 1, al) * smoothstep(P.hw + 5, P.hw + 2.5, ac); for (let j = 0; j < 3; j++) g[j] = lerp(g[j], pd[j], f); } }
-        for (let j = 0; j < 3; j++) { col[p * 4 + j] = g[j]; ver[p * 3 + j] = v[j]; top[p * 3 + j] = own[j]; }
+        for (const P of leg.pads || []) { const dx = x - P.x, dz = z - P.z, al = Math.abs(dx * P.sin + dz * P.cos), ac = Math.abs(dz * P.sin - dx * P.cos); if (al < P.hl + 3 && ac < P.hw + 5) { groundColor(w, 0, x, y, z, 1, 3, pd); const f = smoothstep(P.hl + 3, P.hl - 1, al) * smoothstep(P.hw + 5, P.hw + 2.5, ac); for (let j = 0; j < 6; j++) g[j] = lerp(g[j], pd[j], f); } }
+        for (let j = 0; j < 3; j++) { col[p * 4 + j] = g[j]; ver[p * 3 + j] = v[j]; top[p * 4 + j] = own[j]; mat[p * 4 + j] = g[3 + j] * 255; } top[p * 4 + 3] = surf === 'sand' ? 1 : 0;
         road[p * 4] = S.d[p]; road[p * 4 + 1] = s; road[p * 4 + 2] = hw; road[p * 4 + 3] = (leg.prev || leg.from ? smoothstep(mouth, mouth + 14, s) : 1);
         kind[p * 4 + KIND[surf]] = 1;
       }
@@ -75,7 +76,7 @@ export class Road {
       if (c === 0 || c === C - 1) { const x = S.pos[a * 3], z = S.pos[a * 3 + 2], e = 4, gx = route.height(x - e, z) - route.height(x + e, z), gz = route.height(x, z - e) - route.height(x, z + e), q2 = 1 / Math.hypot(gx, 2 * e, gz); nor[a * 3] = gx * q2; nor[a * 3 + 1] = 2 * e * q2; nor[a * 3 + 2] = gz * q2; }   // the outer edge is lit like the land it meets
     }
     const G = new THREE.BufferGeometry(), A = (n, a, s) => G.setAttribute(n, new THREE.BufferAttribute(a, s));
-    A('position', pos, 3); A('normal', nor, 3); A('color', col, 4); A('aRoad', road, 4); A('aKind', kind, 4); A('aTop', top, 3); A('aVerge', ver, 3); G.setIndex(new THREE.BufferAttribute(idx, 1)); G.computeBoundingSphere();
+    A('position', pos, 3); A('normal', nor, 3); A('color', col, 4); A('aRoad', road, 4); A('aKind', kind, 4); A('aTop', top, 4); G.setAttribute('aMat', new THREE.BufferAttribute(mat, 4, true)); A('aVerge', ver, 3); G.setIndex(new THREE.BufferAttribute(idx, 1)); G.computeBoundingSphere();
     const m = new THREE.Mesh(G, this.M.road); m.position.set(ox, oy, oz); m.receiveShadow = true; m.renderOrder = 1; m.matrixAutoUpdate = false; m.updateMatrix(); this.root.add(m); return m;
   }
   // A worn footpath from the road to a detour's end: two pale tracks in the grass, a trodden round place where it stops.
@@ -107,7 +108,7 @@ export class Road {
     for (const [B, mat, ord] of [[matte, this.M.patch, 2], [wet, this.M.puddle, 3]]) {
       if (!B.i.length) continue; const g = new THREE.BufferGeometry(), A = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), s));
       A('position', B.p, 3); A('normal', B.n, 3); A('color', B.c, 4); A('aP', B.q, 2); g.setIndex(B.i); g.computeBoundingSphere();
-      const m = new THREE.Mesh(g, mat); m.position.set(ox, oy, oz); m.renderOrder = ord; m.receiveShadow = !L0(mat); this.root.add(m); e.patches.push(m);
+      const m = new THREE.Mesh(g, mat); m.position.set(ox, oy, oz); m.renderOrder = ord; if (L0(mat)) m.layers.set(SOFT); this.root.add(m); e.patches.push(m);
     }
   }
 }

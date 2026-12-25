@@ -9,7 +9,7 @@ export class Marks {
     this.pos = A('position', 3); this.nor = A('normal', 3); this.col = A('color', 4); this.ap = A('aP', 4); for (let i = 0; i < N * 4; i++) this.nor.array[i * 3 + 1] = 1;
     const idx = new Uint16Array(N * 6); for (let i = 0; i < N; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6); g.setIndex(new THREE.BufferAttribute(idx, 1));
     // aP: across -1..1, along (m), when it was made, loose ground 0..1. The colour's 4th value = how strong.
-    this.mat = lit('marks', { params: { transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 },
+    this.mat = lit('marks', { own: true, params: { transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 },
       vPars: 'attribute vec4 aP; varying vec4 vP; varying float vPA;', vColor: 'vTag = 0.0; vPA = color.a;', vEnd: 'vP = aP;', fPars: 'varying vec4 vP; varying float vPA;',
       fColor: `{ float n = vnoise(vec2(vP.x * 3.0, vP.y * 2.2), 512.0), near = 1.0 - smoothstep(5.0, 18.0, length(vRay)), knob = step(0.42, fract(vP.y * 7.0 + (vP.x < 0.0 ? 0.0 : 0.5)));
         float a = vPA * smoothstep(1.0, 0.62, abs(vP.x)) * (1.0 - smoothstep(${(LIFE * 0.45).toFixed(1)}, ${LIFE.toFixed(1)}, uTime - vP.z));

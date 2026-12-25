@@ -26,7 +26,7 @@ function ico(detail) {
 
 export class Geo {
   constructor() {
-    this.p = []; this.n = []; this.c = []; this.s = []; this.layer = 0; this.ao = 1;
+    this.p = []; this.n = []; this.c = []; this.s = []; this.layer = 0; this.ao = 1; this.dir = 0;
     this.m = new THREE.Matrix4(); this.stack = [];
     this.rgb = [1, 1, 1]; this.tag = 0; this.grade = null; this.smooth = null;
     this._v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -34,7 +34,13 @@ export class Geo {
   }
   col(hex, tag = 0) { this.rgb = typeof hex === 'object' ? hex : lin(hex); this.tag = tag; return this; }
   // What the next shapes are made of (surf.js): g.surf('bark'). Stays until the next surf().
-  surf(name) { this.layer = surfId(name); return this; }
+  surf(name) { this.layer = surfId(name); this.way = null; return this; }
+  // Which way the grain (planks, wood, bark, straw, brushed metal) of the next shapes runs: 'x' | 'y' | 'z' of the shape, or null = along its longest side.
+  grain(way = null) { this.way = way; return this; }
+  // Longest side (or `way`) of a shape w x h x d -> 0, 1/4, 1/2 = up, along x, along z of the finished model. Travels in the fraction of the layer number.
+  _run(w, h, d) {
+    const k = this.way ? 'xyz'.indexOf(this.way) : h >= w && h >= d ? 1 : w >= d ? 0 : 2, e = this.m.elements, x = Math.abs(e[k * 4]), y = Math.abs(e[k * 4 + 1]), z = Math.abs(e[k * 4 + 2]); this.dir = y >= x && y >= z ? 0 : x >= z ? 0.25 : 0.5;
+  }
   // Baked light: colour multiplied from lo (at height y0) to hi (at y1).
   shade(y0, y1, lo, hi) { this.grade = y1 === undefined ? null : [y0, y1, lo, hi]; return this; }
   in(x, y, z, ry, fn, s = 1, rx = 0, rz = 0) {
@@ -48,7 +54,7 @@ export class Geo {
     this.p.push(v.x, v.y, v.z); this.n.push(n.x, n.y, n.z);
     let k = 1; const g = this.grade;
     if (g) { const t = Math.min(1, Math.max(0, (v.y - g[0]) / (g[1] - g[0]))); k = lerp(g[2], g[3], t); }
-    this.c.push(this.rgb[0] * k, this.rgb[1] * k, this.rgb[2] * k, this.tag); this.s.push(this.layer, this.ao);
+    this.c.push(this.rgb[0] * k, this.rgb[1] * k, this.rgb[2] * k, this.tag); this.s.push(this.layer + this.dir, this.ao);
   }
   tri(ax, ay, az, bx, by, bz, cx, cy, cz, smoothFrom) {
     const [a, b, c] = this._v;
@@ -65,15 +71,15 @@ export class Geo {
   quad(a, b, c, d) { this.tri(...a, ...b, ...c); this.tri(...a, ...c, ...d); return this; }
   // Box standing on (x, y, z); tx/tz = size of the top relative to the bottom.
   box(x, y, z, w, h, d, tx = 1, tz = tx) {
-    const a = w / 2, b = d / 2, e = a * tx, f = b * tz, t = y + h;
+    const a = w / 2, b = d / 2, e = a * tx, f = b * tz, t = y + h; this._run(w, h, d);
     const A = [x - a, y, z - b], B = [x + a, y, z - b], C = [x + a, y, z + b], D = [x - a, y, z + b];
     const E = [x - e, t, z - f], F = [x + e, t, z - f], G = [x + e, t, z + f], H = [x - e, t, z + f];
     this.quad(D, C, G, H); this.quad(B, A, E, F); this.quad(C, B, F, G); this.quad(A, D, H, E); this.quad(H, G, F, E); this.quad(A, B, C, D);
-    return this;
+    this.dir = 0; return this;
   }
   // Round post / cone along y, r0 at the bottom, r1 on top.
   cyl(x, y, z, r0, r1, h, n = 6, caps = true, turn = 0) {
-    const t = y + h;
+    const t = y + h; this._run(0, 1, 0);
     for (let i = 0; i < n; i++) {
       const u = (i / n) * Math.PI * 2 + turn, v = ((i + 1) / n) * Math.PI * 2 + turn;
       const cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
@@ -83,7 +89,7 @@ export class Geo {
       if (caps && r1 > 1e-4) this.tri(x, t, z, ...c, ...d);
       if (caps && r0 > 1e-4) this.tri(x, y, z, ...a, ...b);
     }
-    return this;
+    this.dir = 0; return this;
   }
   // Triangle with its own normal per corner (each [x, y, z]), for shapes that must look round.
   triN(a, b, c, na, nb, nc) {
@@ -109,7 +115,7 @@ export class Geo {
   }
   // Box with soft edges that catch the light (r = size of the bevel). Stands on (x, y, z) like box(). 44 triangles.
   rbox(x, y, z, w, h, d, r = 0.03) {
-    const H = [w / 2, h / 2, d / 2], c = [x, y + h / 2, z]; r = Math.min(r, H[0] * 0.95, H[1] * 0.95, H[2] * 0.95);
+    const H = [w / 2, h / 2, d / 2], c = [x, y + h / 2, z]; r = Math.min(r, H[0] * 0.95, H[1] * 0.95, H[2] * 0.95); this._run(w, h, d);
     // corner (sx, sy, sz) as it lies on the face of axis a
     const V = (s, a) => s.map((q, i) => c[i] + q * (i === a ? H[i] : H[i] - r)), ax = (a, q) => [0, 1, 2].map(i => (i === a ? q : 0));
     const put = (a, b, e, na, nb, ne) => { const u = b.map((q, i) => q - a[i]), v = e.map((q, i) => q - a[i]), f = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], o = a.map((q, i) => q - c[i]);
@@ -122,7 +128,7 @@ export class Geo {
       const q = (k, f) => { const v = [0, 0, 0]; v[a] = s; v[b] = t; v[e] = k; return V(v, f); }, na = ax(a, s), nb = ax(b, t);
       put(q(-1, a), q(1, a), q(1, b), na, na, nb); put(q(-1, a), q(1, b), q(-1, b), na, nb, nb); } }
     for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) { const v = [i, j, k]; put(V(v, 0), V(v, 1), V(v, 2), ax(0, i), ax(1, j), ax(2, k)); }
-    return this;
+    this.dir = 0; return this;
   }
   // Round hose through points [[x, y, z], ...]; r = radius or a list with one radius per point.
   tube(pts, r = 0.05, n = 6) {
@@ -181,4 +187,33 @@ export class Geo {
     return g;
   }
 }
-export const make = fn => { const g = new Geo(); fn(g); return g.build(); };
+// Baked shade: how much of the sky each corner sees past the rest of the model and the ground under it. The model is thrown into a coarse grid
+// of small boxes; from every corner seven looks go out through that grid. A few milliseconds even for a house.
+const LOOKS = (() => { const a = [[0, 0, 1, 1.3]]; for (let i = 0; i < 6; i++) { const u = i / 6 * Math.PI * 2, s = i % 2 ? 0.80 : 0.93; a.push([Math.cos(u) * s, Math.sin(u) * s, Math.sqrt(1 - s * s), i % 2 ? 0.75 : 0.45]); } const t = a.reduce((q, l) => q + l[3], 0); for (const l of a) l[3] /= t; return a; })();
+const NX = 26, GRID = new Float32Array(NX * NX * NX), HALF = new Float32Array(13 * 13 * 13);
+export function bakeShade(p, n, s, stand = true) {
+  const nv = p.length / 3; if (nv < 36) return; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+  for (let i = 0; i < p.length; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  const cell = Math.max((Math.max(x1 - x0, y1 - y0, z1 - z0)) / 22, 0.012), k = 1 / cell, ox = x0 - cell * 2, oy = y0 - cell * 2, oz = z0 - cell * 2, foot = Math.min(0.5, (y1 - y0) * 0.3) + 0.02; stand = stand && y0 > -1.2 && y0 < 0.35; GRID.fill(0); HALF.fill(0);
+  for (let i = 0; i < p.length; i += 9) {
+    const ax = p[i], ay = p[i + 1], az = p[i + 2], ux = p[i + 3] - ax, uy = p[i + 4] - ay, uz = p[i + 5] - az, vx = p[i + 6] - ax, vy = p[i + 7] - ay, vz = p[i + 8] - az, cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, area = Math.sqrt(cx * cx + cy * cy + cz * cz) * 0.5 * k * k;
+    const m = Math.max(1, Math.min(24, Math.ceil(Math.sqrt(area * 2)))), w = area / (m * m);
+    for (let a = 0; a < m; a++) for (let b = 0; b < m; b++) { let u = (a + 0.5) / m, v = (b + 0.5) / m; if (u + v > 1) { u = 1 - u; v = 1 - v; } const X = (ax + ux * u + vx * v - ox) * k | 0, Y = (ay + uy * u + vy * v - oy) * k | 0, Z = (az + uz * u + vz * v - oz) * k | 0; GRID[(Z * NX + Y) * NX + X] += w; HALF[((Z >> 1) * 13 + (Y >> 1)) * 13 + (X >> 1)] += w * 0.25; }
+  }
+  for (let i = 0; i < nv; i++) {
+    const a = i * 3, nx = n[a], ny = n[a + 1], nz = n[a + 2], px = (p[a] - ox) * k + nx * 0.9, py = (p[a + 1] - oy) * k + ny * 0.9, pz = (p[a + 2] - oz) * k + nz * 0.9;
+    let tx, ty, tz; if (Math.abs(ny) < 0.9) { const l = 1 / Math.hypot(nx, nz); tx = nz * l; ty = 0; tz = -nx * l; } else { tx = 1; ty = 0; tz = 0; const d = nx; tx -= nx * d; ty -= ny * d; tz -= nz * d; const l = 1 / Math.hypot(tx, ty, tz); tx *= l; ty *= l; tz *= l; }
+    const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx; let see = 0;
+    for (const L of LOOKS) {
+      const dx = tx * L[0] + bx * L[1] + nx * L[2], dy = ty * L[0] + by * L[1] + ny * L[2], dz = tz * L[0] + bz * L[1] + nz * L[2]; let t = 1;
+      for (let q = 0; q < 5; q++) {
+        const r = q < 2 ? 0.7 + q * 1.1 : 3.4 + (q - 2) * 2.6, X = px + dx * r, Y = py + dy * r, Z = pz + dz * r; if (X < 0 || Y < 0 || Z < 0 || X >= NX || Y >= NX || Z >= NX) break;
+        const o = q < 2 ? GRID[((Z | 0) * NX + (Y | 0)) * NX + (X | 0)] : HALF[((Z >> 1) * 13 + (Y >> 1)) * 13 + (X >> 1)] * 1.2; t *= 1 - Math.min(o, 1) * (q < 2 ? 0.75 : 0.62 - (q - 2) * 0.13); if (t < 0.06) break;
+      }
+      see += t * L[3];
+    }
+    if (stand) { const h = (p[a + 1] - y0) / foot; if (h < 1) see *= 1 - 0.42 * (1 - h) * (1 - h) * (1 - Math.max(ny, 0) * 0.6); }
+    s[i * 2 + 1] *= Math.max(0.12, Math.min(1, see * 1.08));
+  }
+}
+export const make = (fn, shade = true) => { const g = new Geo(); fn(g); if (shade) bakeShade(g.p, g.n, g.s); return g.build(); };
