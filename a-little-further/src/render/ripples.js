@@ -43,7 +43,7 @@ const PUT_F = 'varying vec2 q; varying vec4 vS; varying vec4 vT; void main() { f
 
 export class Ripples {
   constructor() { this.q = 'high'; this.n = 0; this.k = 1; this.S = []; this.x = this.z = 0; this.fx = this.fz = 0; this.on = 0; this.acc = 0; this.last = new Map(); this.bed = null; this.t = 0; this.steps = 0; }
-  get able() { return this.ok === true && this.n > 0; }
+  get able() { return this.ready === true && this.n > 0; }
   setQuality(q) { this.q = q; if (this.R) this.size(this.R); }
   build(R) {
     this.R = R; this.ok = R.extensions.has('EXT_color_buffer_float') || R.extensions.has('EXT_color_buffer_half_float'); if (!this.ok) return;
@@ -55,8 +55,11 @@ export class Ripples {
     this.depth = new Float32Array(BN * BN).fill(-1); this.cx = new Int32Array(BN).fill(1 << 30); this.bedData = new Uint16Array(BN * BN).fill(half(-1)); const b = this.bed = new THREE.DataTexture(this.bedData, BN, BN, THREE.RedFormat, THREE.HalfFloatType); b.wrapS = b.wrapT = THREE.RepeatWrapping; b.minFilter = b.magFilter = THREE.LinearFilter; b.needsUpdate = true; U_RIPPLE.uBed.value = b;
     this.size(R);
   }
-  // While the game loads: make everything and run one step, so nothing is compiled on the road.
-  warm(R) { this.build(R); if (!this.able) return; const s = this.on; this.on = 1; this.drop(0, 0, 1, 0); this.on = s; this.bed.needsUpdate = true; this.work(R, 1, SPAN / this.n, 0, 0); this.clean = false; }
+  // While the game loads: make everything and have the two programs compiled in the background; until they are there the water has no waves.
+  warm(R) {
+    this.build(R); if (!this.ok) return; const G = new THREE.Group(), done = () => { this.ready = true; t.dispose(); }, t = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }); G.add(this.s1.children[0].clone(), this.s2.children[0].clone());
+    R.setRenderTarget(t); try { R.compileAsync(G, this.cam, this.s1).then(done, done); } finally { R.setRenderTarget(null); }
+  }
   size() {
     const n = this.ok ? SIZE[this.q] || 0 : 0; if (n === this.n) return; this.n = n; for (const t of this.T || []) t.dispose(); this.T = null; this.on = 0; U_RIPPLE.uRipA.value.w = 0; U_RIPPLE.uRip.value = flat; if (!n) return;
     this.T = [0, 1].map(() => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false })); this.clean = false; this.step.uniforms.uK.value.set((SPEED / HZ / (SPAN / n)) ** 2, 1 / n, SPAN / n, 0.9925);
@@ -76,7 +79,7 @@ export class Ripples {
   }
   // near: the water by the bike { level, flow: [x, z] in m/s } or null. x, z: the middle of the square. ox, oz: the drawing space.
   update(R, dt, near, route, x, z, ox, oz, stones) {
-    if (!this.R) this.build(R); const A = U_RIPPLE.uRipA.value; if (!this.able || !near || this.k < 0.2) { this.on = 0; A.w = 0; this.S.length = 0; this.level = undefined; return; }
+    const A = U_RIPPLE.uRipA.value; if (!this.able || !near || this.k < 0.2) { this.on = 0; A.w = 0; this.S.length = 0; this.level = undefined; return; }
     const left = this.dig(route, x, z, near.level, stones, this.on ? 6 : 14); if (left > 2 && !this.on) { A.w = 0; return; }
     this.fx += near.flow[0] * dt; this.fz += near.flow[1] * dt; this.acc = Math.min(this.acc + dt * HZ, 3.2); const c = SPAN / this.n, n = this.clean ? Math.floor(this.acc) : 1;
     if (n > 0) { this.acc = Math.max(0, this.acc - n); this.work(R, n, c, x, z); }        // on a quick screen some pictures have no step: then what falls in waits for the next one

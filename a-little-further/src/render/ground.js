@@ -1,5 +1,6 @@
 // The ground: 128 m tiles made of the 64 m chunks tracks hands out (world/terrain.js). Fine near the rider and along roads,
 // coarse far away, coloured per corner by region, height, steepness and big soft patches. Also the sea, lakes and streams.
+import { RELIEF } from '../world/relief.js';
 import * as THREE from 'three';
 import { REGIONS, REGION_IDS } from './palettes.js';
 import { lin, mixc } from './geo.js';
@@ -132,25 +133,25 @@ export class Ground {
     return this.waterMesh(p, c, w.x, w.level, w.z);
   }
   stream(w) {
-    // A fine sheet, out to w + 6 m on both sides, where the land has risen above it and cuts it off. It knows how deep it really is at every point, so its edge follows
-    // the shore and fades out there, on every level. Colour: r = how shallow (1 = shore), g = depth in metres + 2 (0 = not known).
-    const p = [], c = [], o = w.pts[0], L = w.pts.length, K = 16, R = this.route, rows = [];
+    // A fine sheet, out to w + 6 m on both sides. Where the land rises out of the water it goes on, draped over the land, up to 0.42 m above the water: there the shader
+    // (water.js) draws the living edge: lapping, foam, the dark wet strip. Colour: r = depth of the wheel tracks, g = depth in metres + 2 (0 = not known, under 2 = dry), b, a = along and across the road.
+    const p = [], c = [], o = w.pts[0], L = w.pts.length, K = 24, R = this.route, H = R.ground.hit, rows = [], a0 = Math.floor((w.leg.startDist + w.s) / 1024) * 1024, DRY = -0.42, rut = (RELIEF[w.leg.spec.road] || RELIEF.gravel)[3];
     const side = i => { const a = w.pts[Math.max(i - 1, 0)], b = w.pts[Math.min(i + 1, L - 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l]; };
     for (let i = 0; i < L - 1; i++) {
-      const a = w.pts[i], b = w.pts[i + 1], A = side(i), B = side(i + 1), n = Math.min(a.far ?? 0, b.far ?? 0) < 26 ? 10 : 4;
+      const a = w.pts[i], b = w.pts[i + 1], A = side(i), B = side(i + 1), n = Math.min(a.far ?? 0, b.far ?? 0) < 20 ? 11 : 4;
       for (let q = 0; q < n + (i === L - 2 ? 1 : 0); q++) {
         const u = q / n, x = lerp(a.x, b.x, u), y = lerp(a.y, b.y, u), z = lerp(a.z, b.z, u), nx = lerp(A[0], B[0], u), nz = lerp(A[1], B[1], u), e = lerp(a.w, b.w, u) + 6, row = [];
-        for (let k = 0; k <= K; k++) { const f = (k / K * 2 - 1) * e, X = x + nx * f, Z = z + nz * f, d = Math.max(-1, Math.min(3, y - R.height(X, Z))); row.push([X, y, Z, Math.min(1, Math.max(0.35, 1 - d * 0.9)), d + 2]); }
+        for (let k = 0; k <= K; k++) { const f = (k / K * 2 - 1) * e, X = x + nx * f, Z = z + nz * f, h = R.height(X, Z), d = Math.max(-1, Math.min(3, y - h)), on = H.leg === w.leg; row.push([X, Math.max(y, Math.min(h, y + 0.6) + 0.02), Z, rut, d + 2, on ? w.leg.startDist + (H.i + H.t) * w.leg.step - a0 : 0, on ? H.d : 99]); }
         rows.push(row);
       }
     }
-    const put = v => { p.push(v[0] - o.x, v[1] - o.y, v[2] - o.z); c.push(v[3], v[4], 0, 1); };
-    for (let i = 0; i < rows.length - 1; i++) { const A = rows[i], B = rows[i + 1]; for (let k = 0; k < K; k++) { if (Math.max(A[k][4], A[k + 1][4], B[k][4], B[k + 1][4]) < 1.98) continue; for (const v of [A[k + 1], A[k], B[k], B[k + 1], A[k + 1], B[k]]) put(v); } }      // dry pieces are left out
+    const put = v => { p.push(v[0] - o.x, v[1] - o.y, v[2] - o.z); c.push(v[3], v[4], v[5], v[6]); };
+    for (let i = 0; i < rows.length - 1; i++) { const A = rows[i], B = rows[i + 1]; for (let k = 0; k < K; k++) { if (Math.max(A[k][4], A[k + 1][4], B[k][4], B[k + 1][4]) < 2 + DRY) continue; for (const v of [A[k + 1], A[k], B[k], B[k + 1], A[k + 1], B[k]]) put(v); } }      // dry pieces are left out
     const m = this.waterMesh(p, c, o.x, o.y, o.z, true), rp = [], rc = [];
     // and what trickles down the wheel tracks towards the ford: thin, like a long puddle
     for (const r of w.rills || []) for (let i = 0, N = r.pts.length; i < N - 1; i++) {
       const at = j => { const a = r.pts[Math.max(j - 1, 0)], b = r.pts[Math.min(j + 1, N - 1)], q = r.pts[j], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, k = r.w * (0.8 + 0.25 * Math.sin(j * 2.1)), nx = -(b.z - a.z) / l * k, nz = (b.x - a.x) / l * k, u = (r.s0 + (r.s1 - r.s0) * j / (N - 1) - w.s), f = Math.min(1, Math.max(0, (Math.max(Math.abs(r.s0 - w.s), Math.abs(r.s1 - w.s)) - Math.abs(u)) / 6)); return [-1, 0, 1].map(e => [q.x + nx * e, q.y + 0.016, q.z + nz * e, e ? 0 : f]); };
-      const A = at(i), B = at(i + 1); for (let k = 0; k < 2; k++) for (const v of [A[k + 1], A[k], B[k], B[k + 1], A[k + 1], B[k]]) { rp.push(v[0] - o.x, v[1] - o.y, v[2] - o.z); rc.push(0.43, 0.50, 0.55, v[3]); }
+      const A = at(i), B = at(i + 1), dn = r.pts[N - 1].y < r.pts[0].y ? 1 : -1, fx = (B[1][0] - A[1][0]) * dn, fz = (B[1][2] - A[1][2]) * dn; for (let k = 0; k < 2; k++) for (const v of [A[k], A[k + 1], B[k], A[k + 1], B[k + 1], B[k]]) { rp.push(v[0] - o.x, v[1] - o.y, v[2] - o.z); rc.push(2, fx, fz, v[3]); }
     }
     if (rp.length) { const n = this.waterMesh(rp, rc, 0, 0, 0); n.material = this.M.puddle; m.add(n); m.geometry.addEventListener('dispose', () => n.geometry.dispose()); }
     return m;

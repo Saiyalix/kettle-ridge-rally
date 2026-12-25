@@ -211,7 +211,7 @@ export class Dirt {
 
 // ---- the same on every bike --------------------------------------------------------------------------------------------------------
 // The bones. What hangs where: bike-model.js. spring and damper: the shock (between a point on the body and one on the swingarm); link: its rocker.
-export const BONE = { body: 0, steer: 1, fork: 2, wheelF: 3, arm: 4, wheelR: 5, engine: 6, chainA: 7, chainB: 8, flag: 9, dog: 10, spring: 11, damper: 12, link: 13 };
+export const BONE = { body: 0, steer: 1, fork: 2, wheelF: 3, arm: 4, wheelR: 5, engine: 6, chainA: 7, chainB: 8, flag: 9, dog: 10, spring: 11, damper: 12, shaft: 13, link: 14, tie: 15 };
 // How far the handlebar is turned (radians, + = left). More when slow; at speed the lean does the work. Bike and rider both use this, so the hands stay on the grips.
 export const barAngle = pose => { const sp = Math.abs(pose.speed || 0); return -(pose.steer || 0) * mix(0.42, 0.05, sm(1, 18, sp)) + (pose.slide ? clamp(-pose.slide, -0.4, 0.4) : 0); };
 // A tyre: outer radius r, where the rim begins (lip), half width w. at(angle round the wheel, angle across the tread, lift) = a point on its skin, seen from the axle.

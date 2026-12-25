@@ -1,11 +1,12 @@
 // Water: lakes, streams, the sea, and puddles and ice on the road. Owner: sky and water.
 // You see the bottom where it is shallow, colour deepens with depth. It keeps its own blue-green at every hour: the mirrored sky is capped, darker and
 // bluer than the sky, clouds faint in it. Long flat ripples, a dark shore with the trees behind it, a road of glitter to the sun, foam creeps up the beach, rain draws rings, a puddle is a mirror.
-// Mesh colour: water: r = how shallow (1 = shore). puddle: rgb = what it is (screen colour), a = how much of it, 0 at the rim.
+// Mesh colour: water: r = how shallow (1 = shore), g = 0. A stream over land we know (ground.js): r = depth of the wheel tracks (m), g = metres of water + 2 (under 2: dry), b, a = metres along and across the road. puddle: rgb = what it is (screen colour), a = how much of it, 0 at the rim. What trickles down a wheel track: r = 2, g, b = which way it runs (x, z).
 import * as THREE from 'three';
 import { S, LIB, SKY, SHADE, level } from './soft.js';
 import { Ripples, RIPPLE, U_RIPPLE } from './ripples.js';
 import { Mirror, MIRROR, U_MIRROR } from './mirror.js';
+import { RELIEF_GLSL } from '../world/relief.js';
 import { clamp, lerp } from '../core/math.js';
 
 let mats = null;
@@ -61,18 +62,18 @@ export function before(R, scene, camera, b, dt) {
   camera.updateMatrixWorld(); _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); const ex = camera.position.x + V.ox, ez = camera.position.z + V.oz, sees = o => { o.updateWorldMatrix(true, false); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return _f.intersectsSphere(_s.copy(g.boundingSphere).applyMatrix4(o.matrixWorld)); };
   seen.level = null; seen.d = nearest(route, ex, ez, 60, seen, w => { const m = V.ground.waters?.get(w); return m && sees(m); }); if (seen.d > 60) seen.level = null;
   if (V.ground.tiles) for (const t of V.ground.tiles.values()) if (t.sea) { const g = t.sea.geometry; if (!sees(t.sea)) continue; if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, q = Math.hypot(Math.max(B.min.x + t.sea.position.x - ex, 0, ex - t.sea.position.x - B.max.x), Math.max(B.min.z + t.sea.position.z - ez, 0, ez - t.sea.position.z - B.max.z)); if (q < 60 && q < seen.d) { seen.d = q; seen.level = 0; } }
-  if (seen.level === null && lv === 'high') pool(route, b);
+  if (seen.level === null || seen.d > 30) pool(route, b, lv === 'high' ? 26 : 12);
   mirror.render(R, scene, camera, seen.level, dt);
 }
 const _l = [], _a = {};
 const sea = (R, x, z) => { for (let i = 0; i < 8; i++) if (R.height(x + Math.sin(i * 0.785) * 11, z + Math.cos(i * 0.785) * 11) < 0) return true; return R.height(x, z) < 0; };
 // No lake or stream: then the next puddle or sheet of ice on the road.
-function pool(R, b) { const L = R.current; let bd = 26; if (L) for (const t of L.things) { if (t.kind !== 'puddle' && t.kind !== 'ice') continue; const dx = t.x - b.x, dz = t.z - b.z, d = Math.hypot(dx, dz); if (d < bd && dx * Math.sin(b.heading) + dz * Math.cos(b.heading) > -4) { bd = d; seen.level = L.at(t.s, t.d, _a).y + 0.025; } } }
+function pool(R, b, reach) { const L = R.current; let bd = reach; if (L) for (const t of L.things) { if (t.kind !== 'puddle' && t.kind !== 'ice') continue; const dx = t.x - b.x, dz = t.z - b.z, d = Math.hypot(dx, dz); if (d < bd && dx * Math.sin(b.heading) + dz * Math.cos(b.heading) > -4) { bd = d; seen.level = L.at(t.s, t.d, _a).y + 0.025; } } }
 
 function water(patch) {
   return new THREE.ShaderMaterial({
     name: patch ? 'puddle' : 'water', transparent: true, depthWrite: !patch, side: patch ? THREE.FrontSide : THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    polygonOffset: patch, polygonOffsetFactor: -5, polygonOffsetUnits: -10, defines: { LEVEL: 2 },
+    polygonOffset: true, polygonOffsetFactor: patch ? -5 : -2.5, polygonOffsetUnits: patch ? -10 : -5, defines: { LEVEL: 2 },
     uniforms: { ...S, ...U_RIPPLE, ...U_MIRROR, uDeep: { value: new THREE.Vector3(0.15, 0.55, 0.65) }, uShallow: { value: new THREE.Vector3(0.5, 0.85, 0.8) } },
     vertexShader: /* glsl */`
       varying vec3 vRay; varying vec3 vW; varying vec4 vC; attribute vec4 color; ${patch ? '' : 'varying vec3 vIn;'}
@@ -87,7 +88,7 @@ function water(patch) {
     fragmentShader: /* glsl */`
       varying vec3 vRay; varying vec3 vW; varying vec4 vC; ${patch ? '' : 'varying vec3 vIn;   // place in the lake from its middle; z: 1 = lake or stream, 0 = sea'}
       uniform float uTime; uniform float uWind; uniform float uRain; uniform vec3 uDeep; uniform vec3 uShallow;
-      ${LIB}${SKY}${SHADE}${MIRROR}${patch ? '' : RIPPLE}
+      ${LIB}${SKY}${SHADE}${MIRROR}${patch ? '' : RIPPLE + RELIEF_GLSL}
       // Rings where drops fall: one drop per square of the grid, each at its own moment.
       vec2 drops(vec2 p) {
         vec2 c = floor(p), f = fract(p) - 0.5; vec4 h = fract(sin(vec4(dot(c, vec2(12.99, 78.23)), dot(c, vec2(39.35, 11.13)), dot(c, vec2(73.16, 52.24)), dot(c, vec2(27.17, 61.7)))) * 43758.5453);
@@ -104,8 +105,10 @@ function water(patch) {
       void main() {
         float d = length(vRay); vec3 v = vRay / d; float t = uTime, near = 1.0 - smoothstep(20.0, 160.0, d);
         ${patch ? `
-          float n0 = texture(uNoise3, vec3(vW.xz * 0.21, 0.3)).g, m = vC.a + (n0 - 0.5) * 0.30, a = smoothstep(0.36, 0.46, m); if (a < 0.01) discard; float ice = smoothstep(0.86, 0.92, vC.b), rim = 1.0 - smoothstep(0.42, 0.66, m);
-          vec4 w1 = texture(uNoise3, vec3(vW.xz * 0.55 + t * 0.012, t * 0.05)); vec2 n = (w1.ga - 0.5) * mix(0.030 + 0.05 * min(uWind, 1.2), 0.012, ice);
+          float rill = step(1.5, vC.r), n0 = texture(uNoise3, vec3(vW.xz * 0.21, 0.3)).g, m = vC.a + (n0 - 0.5) * 0.30; vec2 run = normalize(vC.gb + 1e-4), rq = vec2(dot(vW.xz, run) - t * 0.9, dot(vW.xz, vec2(-run.y, run.x)));
+          if (rill > 0.5) m += (texture(uNoise3, vec3(vW.xz * 1.1, 0.5)).b - 0.5) * 0.9 - 0.08;
+          float a = smoothstep(0.36, 0.46, m); if (a < 0.01) discard; float ice = smoothstep(0.86, 0.92, vC.b) * (1.0 - rill), rim = 1.0 - smoothstep(0.42, 0.66, m);
+          vec4 w1 = texture(uNoise3, vec3(mix(vW.xz * 0.55 + t * 0.012, vec2(rq.x * 0.9, rq.y * 2.6), rill), t * 0.05)); vec2 n = (w1.ga - 0.5) * mix(mix(0.030 + 0.05 * min(uWind, 1.2), 0.012, ice), 0.34, rill);
         ` : `
           vec2 q = vW.xz - (abs(vW.y - uBedA.w) < 0.35 ? uFlow.xy : vec2(0.0)); vec4 w1 = texture(uNoise3, vec3(q * vec2(0.10, 0.15) + t * vec2(0.010, 0.017), t * 0.030)); vec2 n = (w1.ga - 0.5) * (0.10 + 0.12 * uWind);
           #if LEVEL > 0
@@ -140,9 +143,14 @@ function water(patch) {
         #else
           vec3 mirror = clearSky(r);
         #endif
-        #if LEVEL > 1
-          vec4 wm = mirrorAt(vW, n * 1.2, ice * 1.8); mirror = mirror * (1.0 - wm.a) + wm.rgb; fr = mix(fr, max(fr, 0.22), wm.a);
-        #endif
+        // what stands along the road: a dark, uneven line above the horizon, wherever the mirror (mirror.js) does not know better
+        { float az = atan(r.x, r.z) * 3.0, up = 0.05 + 0.10 * texture(uNoise3, vec3(az * 0.40, 0.2, 0.9)).g + 0.07 * texture(uNoise3, vec3(az * 1.9, 0.6, 0.1)).r; vec3 line = mix(uGndL * vec3(0.20, 0.24, 0.22) + uSkyL * 0.05, hazeAt(r), 0.22); float ln = smoothstep(up + 0.035, up - 0.02, r.y) * 0.85;
+          #if LEVEL > 0
+            vec4 wm = mirrorAt(vW, n * 1.2, ice * 1.8); ln *= 1.0 - uMirA.y * smoothstep(1.6, 0.25, abs(vW.y - uMirA.x)); mirror = mix(mirror, line, ln); mirror = mirror * (1.0 - wm.a) + wm.rgb;
+          #else
+            mirror = mix(mirror, line, ln);
+          #endif
+        }
         ` : `
           // waves lean towards you, so far water mirrors the sky higher up, not the bright rim; the backs of the ripples show the water itself
           r = normalize(vec3(r.x, r.y + 0.20, r.z)); vec3 mirror = clearSky(r);
@@ -156,10 +164,10 @@ function water(patch) {
         vec3 spec = uSunL * sh * (pow(nh, 260.0) * 9.0 + pow(nh, 40.0) * 0.25);
         ${patch ? `
           vec3 base = toLin(vC.rgb); float crack = smoothstep(0.035, 0.0, abs(texture(uNoise3, vec3(vW.xz * 0.16, 0.7)).r - 0.5)) + 0.5 * smoothstep(0.03, 0.0, abs(texture(uNoise3, vec3(vW.zx * 0.4, 0.2)).g - 0.5));
-          float f2 = mix(0.10 + 0.90 * fr, 0.06 + 0.60 * fr, ice); vec3 body = mix(base * lit * 0.20, base * lit * (0.85 + 0.25 * crack), ice);
+          base = mix(base, vec3(0.16, 0.20, 0.22), rill); float f2 = mix(clamp(0.14 + 0.98 * pow(1.0 - nv, 2.9), 0.0, 0.90), 0.06 + 0.60 * fr, ice); vec3 body = mix(base * lit * 0.16, base * lit * (0.85 + 0.25 * crack), ice);
           vec3 col = body * (1.0 - f2) + mirror * f2 + spec * mix(1.0, 0.35, ice); float al = a * mix(0.55 + 0.45 * f2, 0.90, ice); col = mix(col, body, rim * 0.55) * al;
         ` : `
-          float s = clamp(vC.r, 0.0, 1.0), known = step(0.5, vC.g), real = max(mix(vC.g - 2.0, bed, ro), 0.0), dep = mix((1.0 - s) * 4.2 * (0.9 + 0.35 * w1.r), real * (1.0 + 1.8 * smoothstep(0.24, 0.6, real)), max(known, ro));      // metres of water
+          float known = step(0.5, vC.g), s = mix(clamp(vC.r, 0.0, 1.0), clamp(1.0 - (vC.g - 2.0) * 0.9, 0.35, 1.0), known), real = max(mix(vC.g - 2.0, bed, ro), 0.0), dep = mix((1.0 - s) * 4.2 * (0.9 + 0.35 * w1.r), real * (1.0 + 1.8 * smoothstep(0.24, 0.6, real)), max(known, ro));      // metres of water
           float path = dep / max(-v.y, 0.22), murk = 1.0 - exp(-path * 0.55);
           lit = mix(lit, dot(lit, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.86, 1.04, 1.12), 0.70);             // a low yellow sun must not turn it to sand
           vec3 body = mix(toLin(uShallow), toLin(uDeep), smoothstep(0.10, 1.5, dep)) * lit;
@@ -167,7 +175,7 @@ function water(patch) {
           float inland = vIn.z, rim = mix(smoothstep(0.66, 0.86, s), 0.55 - 0.55 * smoothstep(0.0, 0.10, real), max(known, ro)) * inland, far = (1.0 - known) * smoothstep(0.0, 0.7, dot(vIn.xy, normalize(vRay.xz)) / (length(vIn.xy) + 4.0)) * smoothstep(0.02, 0.62, s + (w1.r - 0.5) * 0.5) * inland;
           vec3 trees = toLin(vec3(0.19, 0.30, 0.27)) * lit;
           #if LEVEL > 0
-            vec4 wm = mirrorAt(vW, n * 1.4, 0.6 + 1.2 * smoothstep(8.0, 50.0, d)); far *= 1.0 - uMirA.y * smoothstep(1.6, 0.25, abs(vW.y - uMirA.x));
+            vec4 wm = mirrorAt(vW, n * 1.4, 0.6 + 1.2 * smoothstep(8.0, 50.0, d) + 1.6 * min(length(rp.xy) * 2.0, 1.0)); far *= 1.0 - uMirA.y * smoothstep(1.6, 0.25, abs(vW.y - uMirA.x));
           #endif
           mirror = mix(mirror, trees, far * 0.85); body = mix(body, trees, max(rim * 0.75, far * 0.70)); murk = max(murk, rim * 0.8);
           #if LEVEL > 0
@@ -178,7 +186,7 @@ function water(patch) {
           float road = pow(max(normalize(vec3(H.x, H.y * 2.6, H.z)).y, 0.0), 40.0);
           #if LEVEL > 0
             float gl = texture(uNoise3, vec3(mat2(0.87, 0.43, -0.52, 0.77) * q + t * vec2(0.05, 0.08), t * 0.55)).a * texture(uNoise3, vec3(mat2(0.57, -1.16, 1.29, 0.50) * q - t * 0.06, t * 0.4)).b + (w2.b - 0.5) * 0.30 + (w1.b - 0.5) * 0.15;   // turned differently, so no pattern repeats
-            gl = mix(gl, 0.31, smoothstep(50.0, 160.0, d) * 0.7); float cl = inland * smoothstep(34.0, 7.0, d), th = 0.24 + 0.17 * cl; spec *= (0.12 + 0.88 * smoothstep(th, th + 0.16, gl)) * (1.0 - 0.7 * cl); spec += uSunL * sh * road * smoothstep(th, th + 0.14, gl) * 7.0 * (1.0 - 0.75 * smoothstep(0.55, 0.9, uSunDir.y)) * (1.0 - 0.6 * cl);      // close by, small sparks only: the worked-out waves do the rest
+            gl = mix(gl, 0.31, smoothstep(50.0, 160.0, d) * 0.7); float cl = inland * smoothstep(34.0, 7.0, d), th = 0.24 + 0.17 * cl + 0.10 * smoothstep(12.0, 2.5, d); spec *= (0.12 + 0.88 * smoothstep(th, th + 0.16, gl)) * (1.0 - 0.7 * cl); spec += uSunL * sh * road * smoothstep(th, th + 0.14, gl) * 7.0 * (1.0 - 0.75 * smoothstep(0.55, 0.9, uSunDir.y)) * (1.0 - 0.6 * cl);      // close by, small sparks only: the worked-out waves do the rest
           #else
             float cl = inland * smoothstep(34.0, 7.0, d), th = 0.56 + 0.12 * cl; spec *= (0.2 + 0.8 * smoothstep(0.42, 0.62, w1.a)) * (1.0 - 0.75 * cl); spec += uSunL * sh * road * smoothstep(th, th + 0.16, w1.a) * 1.6 * (1.0 - 0.7 * cl);
           #endif
@@ -195,7 +203,22 @@ function water(patch) {
               col += uSunL * sh * vec3(0.30, 0.40, 0.40) * (1.0 - murk) * (1.0 - fr) * (net * 0.8 + clamp(rp.z * 9.0, -0.12, 0.5) * ro) * smoothstep(0.02, 0.16, dep) * (1.0 - foam);
             }
           #endif
-          float wob = 0.045 * texture(uNoise3, vec3(vW.xz * 0.55, 0.4)).g + 0.02 * w2.g - 0.012, thin = mix(mix(1.0, smoothstep(0.0, 0.05, vC.g - 2.0 - wob), known), smoothstep(0.0, 0.045, bed - wob), ro); col *= thin; al *= thin;      // no hard line where it meets the land
+// the living edge. over: metres of water above the ground right here: the wheel tracks hold it longer, stones stick out, and it breathes in and out
+          vec4 sn = texture(uNoise3, vec3(vW.xz * 0.55, 0.4)); float over = mix(mix(9.0, vC.g - 2.0, known), bed, ro), wetS = 0.0;
+          if (over < 0.3) {
+            float rq = (abs(vC.a) - 0.95) / 0.42; over += known * vC.r * 2.0 * exp(-rq * rq) - 0.045 * (sn.g - 0.5) - 0.110 * (texture(uNoise3, vec3(vW.xz * 0.13, 0.8)).g - 0.5) + 0.004 * sin(t * 1.15 + sn.b * 14.0) + 0.003 * sin(t * 2.1 + sn.r * 17.0);
+            #if LEVEL > 0
+              vec4 sm = texture(uNoise3, vec3(vW.xz * 2.7, 0.15)); over -= 0.016 * reliefLong(vW.xz) + 0.006 * reliefShort(vW.xz) + 0.034 * smoothstep(0.50, 0.72, sm.g);
+            #else
+              vec4 sm = sn.brga;
+            #endif
+            float band = 0.030 + 0.110 * smoothstep(0.25, 0.75, sn.a), skin = smoothstep(0.0, 0.010, over), thick = smoothstep(0.0, 0.07, over);
+            float rimL = smoothstep(0.0, 0.004, over) * smoothstep(0.018, 0.006, over) * smoothstep(0.36, 0.60, sm.b * 0.6 + sn.r * 0.4) * (1.0 - smoothstep(25.0, 70.0, d));
+            col *= mix(0.45, 1.0, thick) * skin; al *= mix(0.45, 1.0, thick) * skin; float fa = rimL * 0.42; col = col * (1.0 - fa) + (uSkyL * 0.8 + uSunL * sh * 0.55) * fa; al = al * (1.0 - fa) + fa;
+            // what it wetted before: dark, with a dull shine of the sky
+            wetS = known * smoothstep(-band, -band * 0.35, over + 0.012 * (sm.r - 0.5)) * (1.0 - smoothstep(0.0, 0.05, over)); float wa = wetS * 0.58; vec3 wet = (mirror * (0.012 + 0.42 * pow(1.0 - max(-v.y, 0.0), 7.0)) + uSunL * sh * pow(nh, 24.0) * 0.08) * (0.4 + 1.2 * sm.g);
+            col += (vec3(lit * 0.012) * wa + wet * wetS) * (1.0 - al); al += wa * (1.0 - al);
+          }
         `}
         float hz = hazeAmount(d);${patch ? '' : ' hz *= 0.80 + 0.20 * hz;'} col = mix(col, hazeAt(vRay) * al, hz); gl_FragColor = vec4(finish(col / max(al, 1e-3)) * al, al);
       }`,

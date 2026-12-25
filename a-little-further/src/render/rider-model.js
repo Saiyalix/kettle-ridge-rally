@@ -89,7 +89,7 @@ function riderShape(hi, B) {
     else k.add(tube(arc(0, 0.031, 1.9, -2.1), 0.0135, { seg: 5, sides: 5 }), 'glove', { m: hm.clone().multiply(at(v3(0, 0, 0), 0, 0, 0, [3.4, 1, 1])) });
 
     // leg
-    const L0 = W(b + 2, 0, 0, 0), Kn = W(b + 3, 0, 0, 0), An = W(b + 3, 0, 0.33, 0), dl = Kn.clone().sub(L0).normalize(), ds = An.clone().sub(Kn).normalize(), bk2 = dl.clone().add(ds).normalize(), legW = p => (near(p, L0, dl) < 0.2 ? [1, 1 - sm(-0.01, 0.17, near(p, L0, dl))] : [b + 3, sm(-0.065, 0.065, near(p, Kn, bk2))]);
+    const L0 = W(b + 2, 0, 0, 0), Kn = W(b + 3, 0, 0, 0), An = W(b + 3, 0, 0.33, 0), dl = Kn.clone().sub(L0).normalize(), ds = An.clone().sub(Kn).normalize(), bk2 = dl.clone().add(ds).normalize(), legW = p => (near(p, L0, dl) < 0.2 && near(p, Kn, bk2) < 0 ? [1, 1 - sm(-0.01, 0.17, near(p, L0, dl))] : [b + 3, sm(-0.065, 0.065, near(p, Kn, bk2))]);
     k.bone(b + 2).add(limb(L0.clone().addScaledVector(dl, -0.05), Kn, An, (t, q) => [Math.sqrt(1 - Math.pow(clamp(1 - (q + 0.473) / 0.08, 0, 0.97), 2)) * curve([[0, 0.088], [0.12, 0.094], [0.35, 0.084], [0.58, 0.072], [0.72, 0.07], [0.9, 0.056], [1, 0.052]], t), 0.98], H(17, 9), H(12, 7), hi ? (q, a, t) => 0.004 * Math.sin(q * 120 + Math.cos(a) * 2) * sm(0.15, 0.03, Math.abs(q)) * (0.6 + 0.4 * Math.cos(a)) + 0.003 * Math.sin(q * 70 + a * 2) * sm(0.7, 0.85, t) : null), 'pants', { w: legW });
     { const kf = dl.clone().sub(ds).normalize(), kv = bk2.clone().cross(kf).normalize(), ta = Math.tan(Math.acos(clamp(dl.dot(ds), -1, 1)) / 2), c = Kn.clone().addScaledVector(kf, 0.0625); k.add(sheet(H(6, 3), H(12, 7), (u, v) => { const a = v * 6.28318, m2 = Math.pow(u, 0.8), C2 = Math.cos(a), S2 = Math.sin(a), r = Math.pow(Math.pow(Math.abs(C2), 3) + Math.pow(Math.abs(S2), 3), -1 / 3) * m2; return { p: c.clone().addScaledVector(bk2, C2 * r * 0.08).addScaledVector(kv, S2 * r * 0.054).addScaledVector(kf, 0.013 * (1 - u * u * u * u) - 0.027 * r * r * S2 * S2 - drop(C2 * r * 0.08, ta) + 0.001) }; }, { out: kf, lips: '', t: 0.004 }), 'pad', { w: legW });
       if (hi) { for (const o of [-0.04, 0.05]) k.add(new THREE.TorusGeometry(0.0725 - o * 0.06, 0.005, 4, 14), 'cloth', { m: along(Kn.clone().addScaledVector(o < 0 ? dl : ds, Math.abs(o) * (o < 0 ? -1 : 1)), Kn.clone().addScaledVector(o < 0 ? dl : ds, 1)).multiply(at(v3(0, 0, 0), Math.PI / 2, 0, 0, [1, 1, 2])), w: legW }); for (const o of [-0.03, 0, 0.03]) k.add(tube([-1, -0.5, 0, 0.5, 1].map(q => c.clone().addScaledVector(bk2, o).addScaledVector(kv, q * 0.034).addScaledVector(kf, 0.0145 - 0.0115 * q * q - drop(o, ta))), 0.0025, { seg: 8, sides: 4 }), 'seam', { w: legW });
@@ -110,12 +110,13 @@ export function makeRider({ jacket = '#8a3b2e', quality = null, places = null } 
   const group = new THREE.Group(), B = Array.from({ length: 15 }, () => new THREE.Bone()), [root, torso, head] = B; for (const b of B) if (b !== root) root.add(b); group.add(root);
   const dirt = new Dirt(0.1, 0.8), colour = new THREE.Color(jacket); let level = null, mesh = null, skin = null, skeleton = null, ride = null;
   const build = q => { if (q === level) return; if (mesh) { group.remove(mesh); mesh.geometry.dispose(); skin.dispose(); } level = q; const hi = q; if (!shapes[hi]) { fineness(hi === 'mid' ? 0.56 : 1); shapes[hi] = riderShape(hi !== 'low', ride); fineness(1); } const shape = h => shapes[h]; if (!shapes[hi].baked) { shapes[hi].bakeShade([], 0.17); shapes[hi].baked = true; } skin = makeSkin(q); skin.userData.u.uJacket.value = colour; mesh = twoInOne(shape(hi), shape('low'), skin, skeleton); group.add(mesh); R.tris = { solid: shapes[hi].tris, shadow: shapes.low.tris }; };
-  const hip = v3(0, 0, 0), A = v3(0, 0, 0), E = v3(0, 0, 0), M = v3(0, 0, 0), pole = v3(0, 0, 0), grip = v3(0, 0, 0), foot = v3(0, 0, 0), up2 = v3(0, 0, 0), G2 = [v3(0, 0, 0), v3(0, 0, 0)]; let look = 0, hang = 0, stand = 0, down = 0, sit = 0, tuck = 0, kick = 0, t = 0, seatY = null, ry = 0, rv = 0, tipS = 0, vS = 0, jolt = 0;
+  const hip = v3(0, 0, 0), A = v3(0, 0, 0), E = v3(0, 0, 0), M = v3(0, 0, 0), pole = v3(0, 0, 0), grip = v3(0, 0, 0), foot = v3(0, 0, 0), up2 = v3(0, 0, 0), G2 = [v3(0, 0, 0), v3(0, 0, 0)]; let look = 0, hang = 0, stand = 0, down = 0, sit = 0, tuck = 0, kick = 0, t = 0, seatY = null, ry = 0, rv = 0, tipS = 0, vS = 0, foothold = 1, jolt = 0;
   const ramp = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, lim = (v, a) => Math.max(-a, Math.min(a, v));
   const R = {
     group,
     // pose: { steer, lean, speed, grounded, brake, slide, y (height of the bike), pitch, sink (how far the seat is pressed down) and where the springs tip the
-    // body comes from group.rotation.x), stand 0..1 (how far off the seat), shake 0..1 (how rough it feels), chatter (the quick part of y, m) }. Without stand: grounded and rough decide.
+    // body comes from group.rotation.x), stand 0..1 (how far off the seat), shake 0..1 (how rough it feels), chatter (the quick part of y, m), side (how
+    // steeply the ground beside the bike rises to its left, m per m: for the foot that holds the bike up) }. Without stand: grounded and rough decide.
     // Off the seat the legs are the spring: the bike jumps about below, hips and head stay calm, knees and elbows make up the difference.
     // Into a bend: hips slide to the inside, knee and shoulder out, eyes on the exit. Braking: sits up. Fast: tucks in. In the air: stands on the
     // pegs. Slow and very sideways: the inside foot comes off the peg. The body has its own soft spring on the seat.
@@ -127,7 +128,11 @@ export function makeRider({ jacket = '#8a3b2e', quality = null, places = null } 
       const nose = (pose.pitch || 0) - group.rotation.x; tipS += (nose - tipS) * ease(3.2); const quick = lim(nose - tipS, 0.3), keep = quick * (0.35 + 0.5 * stand); jolt += ((dt > 0 ? pose.shake || 0 : 0) - jolt) * ease(10); const J = jolt * (Math.sin(t * 41) + 0.6 * Math.sin(t * 27.3 + 1)) * 0.5;
       const H = Math.abs(hang), fl = ramp(28, 44, sp) * 0.008, crouch = Math.max(0, -off);
       hip.copy(P.seat); hip.y += 0.105 + stand * 0.13 - H * 0.02 + off * (0.55 + 0.45 * stand); hip.z += stand * 0.05 - sit * 0.05 - tuck * 0.05; hip.x = -hang * 0.125; hip.y += J * 0.004; if (hip.y < P.seat.y + 0.07) hip.y = P.seat.y + 0.07;
-      torso.position.copy(hip); torso.rotation.set(0.2 + stand * 0.24 + tuck * 0.26 - sit * 0.17 + H * 0.08 + crouch * 1.6 + keep + Math.sin(t * 27) * fl + J * 0.012, -hang * 0.17 - look * 0.05, hang * 0.15 + Math.sin(t * 33) * fl);
+      // standing still: one foot flat on the ground. On a slope the one that is uphill, else the left. The higher the seat, the further the hips slide over.
+      const side = pose.side || 0, slope = Math.atan(side) - lean, rise = Math.tan(lim(slope, 0.5)); if (down < 0.3) foothold = rise < -0.1 ? -1 : 1;
+      const f = foothold, fx = f * (P.peg.x + 0.16), fz = P.peg.z + 0.09, fy = 0.026 + fx * rise; let tilt = 0, heel = 0;
+      if (down > 0.01) { hip.y -= 0.03 * down; const need = Math.hypot(hip.x * 0.85 + f * 0.09 - fx, hip.y - 0.24 - fy, hip.z + 0.05 - fz) - 0.705; if (need > 0) { hip.x += f * Math.min(0.1, need * 1.6) * down; tilt = Math.min(0.05, need * 0.8) * down; heel = lim(Math.max(0, need - 0.075) * 1.2, 0.09) * down; } }
+      torso.position.copy(hip); torso.rotation.set(0.2 + stand * 0.24 + tuck * 0.26 - sit * 0.17 + H * 0.08 + crouch * 1.6 + keep + Math.sin(t * 27) * fl + J * 0.012, -hang * 0.17 - look * 0.05, hang * 0.15 + f * tilt * 2.4 + Math.sin(t * 33) * fl);
       const bar = barAngle(pose); for (const s of [-1, 1]) G2[s > 0 ? 1 : 0].copy(P.grip).setX(s * P.grip.x).sub(P.head).applyAxisAngle(P.axis, bar).add(P.head);
       // arms are only so long: where they would let go of the bars, the body follows the hands
       for (let k = 0; k < 4; k++) { torso.updateMatrix(); for (const s of [-1, 1]) { A.set(s * 0.2, 0.42, 0.01).applyMatrix4(torso.matrix); grip.copy(G2[s > 0 ? 1 : 0]).sub(A); const l = grip.length(); if (l > 0.575) torso.position.addScaledVector(grip, 0.8 * (1 - 0.575 / l)); } } torso.updateMatrix(); hip.copy(torso.position);
@@ -136,10 +141,12 @@ export function makeRider({ jacket = '#8a3b2e', quality = null, places = null } 
         const b = S[s], inn = Math.max(0, -s * hang); A.set(s * 0.2, 0.42, 0.01).applyMatrix4(torso.matrix);       // inn: this is the side of the bend
         grip.copy(G2[s > 0 ? 1 : 0]);
         pole.set(s * (0.9 + 0.5 * tuck + 0.5 * stand), -0.55 + 0.35 * inn + 0.45 * stand, -0.35); joint(M, A, grip, 0.3, 0.29, pole); aim(B[b], A, M); aim(B[b + 1], M, grip); B[b + 4].position.copy(grip); B[b + 4].rotation.set(0.25, 0, 0); R.reach = Math.max(R.reach || 0, A.distanceTo(grip));
-        A.set(hip.x * 0.85 + s * 0.09, hip.y - 0.02, hip.z + 0.02); foot.set(s * (P.peg.x + 0.05), P.peg.y + 0.035, P.peg.z - 0.03); let toe = 0;
-        if (s === 1 && down > 0.01) { foot.x += down * 0.17; foot.y += (0.03 - foot.y) * down; foot.z += down * 0.12; }                             // left foot down when standing still
+        A.set(hip.x * 0.85 + s * 0.09, hip.y - 0.02 - (s === f ? tilt : -0.3 * tilt), hip.z + 0.02); foot.set(s * (P.peg.x + 0.05), P.peg.y + 0.035, P.peg.z - 0.03); let toe = 0, roll = 0;
+        if (s === f && down > 0.01) { foot.x += (fx - foot.x) * down; foot.y += (fy + heel - foot.y) * down; foot.z += (fz - foot.z) * down; toe = heel * 5; roll = slope * down; }
         const out = kick * (-s * (Math.abs(lean) > 0.05 ? lean : -(pose.slide || 0)) > 0 ? 1 : 0); if (out > 0.01) { const x = 0.5; foot.x += (s * x - foot.x) * out; foot.y += (x * Math.tan(Math.min(0.75, Math.abs(lean))) + 0.09 - foot.y) * out; foot.z += 0.42 * out; toe = -0.3 * out; }
-        E.copy(foot); E.y += 0.22; E.z -= 0.03 + 0.06 * out; pole.set(s * (0.35 + 1.5 * inn + 0.5 * out + 0.25 * stand), 0.1 + 0.25 * inn, 1); joint(M, A, E, 0.42, 0.33, pole); aim(B[b + 2], A, M); aim(B[b + 3], M, E); B[b + 5].position.copy(foot); B[b + 5].rotation.set(toe, s * (0.05 + 0.3 * inn), 0);
+        B[b + 5].rotation.set(toe, s * (0.05 + 0.3 * inn), roll); E.set(0, 0.22, -0.03).applyEuler(B[b + 5].rotation).add(foot);
+        { const l = A.distanceTo(E); if (l > 0.742) { grip.copy(A).sub(E).multiplyScalar(1 - 0.742 / l); E.add(grip); foot.add(grip); } R.leg = Math.max(R.leg || 0, l); }       // a leg is only so long: the foot comes along before the knee comes apart
+        pole.set(s * (0.35 + 1.5 * inn + 0.5 * out + 0.25 * stand), 0.1 + 0.25 * inn, 1); joint(M, A, E, 0.42, 0.33, pole); aim(B[b + 2], A, M); aim(B[b + 3], M, E); B[b + 5].position.copy(foot);
       }
     },
     setQuality(q) { build(q === 'low' || q === 'mid' ? q : 'high'); },
