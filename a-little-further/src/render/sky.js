@@ -13,7 +13,7 @@ const srgbOf = hex => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) 
 // Blended, but still drawn before everything see-through (three draws `transparent` things last).
 const BLEND = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation };
 const FAR = 'gl_Position = gl_Position.xyww;';                              // at the very back: hidden by everything solid
-const MAP = { high: [2560, 512, 128, 28], mid: [1536, 384, 192, 20], low: [704, 176, 88, 16] };      // cloud picture: wide, high, slices, steps through a cloud
+const MAP = { high: [2560, 512, 128, 28], mid: [1536, 384, 192, 24], low: [704, 176, 88, 16] };      // cloud picture: wide, high, slices, steps through a cloud
 const _n = new THREE.Vector3();
 
 export class Sky {
@@ -86,11 +86,11 @@ export class Sky {
   // Far hills: three rings per region, each behind the next, with mist lying between them. They rise and sink when you ride into another region.
   makeHills() {
     this.hills = {};
-    this.hillMat = new THREE.ShaderMaterial({ name: 'hills', depthWrite: false, side: THREE.DoubleSide, uniforms: { ...this.u, uRise: { value: 1 } },
+    this.hillMat = new THREE.ShaderMaterial({ name: 'hills', depthWrite: false, side: THREE.DoubleSide, uniforms: { ...this.u, uRise: { value: 1 }, uSoftK: { value: 1 } },
       vertexShader: `attribute vec4 color; varying vec3 vC; varying float vL; varying vec3 vR; varying vec3 vN; uniform float uRise; void main() { vec3 p = position; p.y = p.y > 0.0 ? p.y * uRise : p.y; vC = color.rgb; vL = color.a; vR = p; vN = normal; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * p, 1.0); ${FAR} }`,
-      fragmentShader: /* glsl */`varying vec3 vC; varying float vL; varying vec3 vR; varying vec3 vN; uniform float uVeil; uniform float uRise; uniform float uNightK; uniform float uTime; ${LIB}${SKY}
+      fragmentShader: /* glsl */`varying vec3 vC; varying float vL; varying vec3 vR; varying vec3 vN; uniform float uVeil; uniform float uRise; uniform float uSoftK; ${LIB}${SKY}      // uSoftK: 1 = rolling hills with woods and meadows, 0 = mountains: plain facets
         void main() { vec3 h = clearSky(normalize(vR)); float R = length(vR.xz), e = vR.y / R; vec3 w = vR * 0.0042; float n = texture(uNoise3, w).r, n1 = texture(uNoise3, w + uSunDir * 0.07).r, n2 = texture(uNoise3, w * 3.7).b, n3 = texture(uNoise3, w * 3.7 + uSunDir * 0.08).b, wood = smoothstep(0.44, 0.56, texture(uNoise3, w * 1.7 + 0.4).g + (n2 - 0.5) * 0.25);
-          float dl = clamp(dot(normalize(vN * vec3(0.55, 1.0, 0.55) + vec3(0.0, 0.35, 0.0)), uSunDir) * 0.70 + 0.22 + (n - n1) * 1.5 + (n2 - n3) * 0.7 * wood, 0.0, 1.0); vec3 c = vC * mix(1.12, 0.62, wood) * (uSunL * dl * 1.05 + mix(uGndL, uSkyL, clamp(vN.y * 0.5 + 0.6, 0.0, 1.0)) * (0.75 + 0.35 * n));       // valleys, meadows and woods that catch the sun
+          float dl = clamp(dot(normalize(vN * vec3(0.55, 1.0, 0.55) + vec3(0.0, 0.35, 0.0)), uSunDir) * 0.70 + 0.22 + ((n - n1) * 0.5 + (n2 - n3) * 0.22 * wood) * uSoftK, 0.0, 1.0); vec3 c = vC * mix(1.0, mix(1.04, 0.80, wood), uSoftK) * (uSunL * dl * 1.05 + mix(uGndL, uSkyL, clamp(vN.y * 0.5 + 0.6, 0.0, 1.0)) * (0.92 + 0.12 * (n - 0.5) * uSoftK));       // valleys, meadows and woods that catch the sun
           float mist = smoothstep(0.035 + 0.03 * n, -0.012, e - vL * 0.05);                                                                                  // lies at the foot of every ring, thicker further back
           float f = max(vL, mist * 0.92); f = clamp(f + (1.0 - uRise) * 0.7, 0.0, 1.0); f = mix(f, 1.0, uVeil); gl_FragColor = vec4(finish(mix(c, h, f)), 1.0); }` });
     REGION_IDS.forEach((id, ri) => {
@@ -113,10 +113,10 @@ export class Sky {
         for (let i = 0; i < n; i++) { const j = (i + 1) % n; face(top[i], top[j], cap2[i], true); face(top[j], cap2[j], cap2[i], true); face(cap2[i], cap2[j], mid[i]); face(cap2[j], mid[j], mid[i]); g.col(C, haze); g.tri(...mid[i], ...mid[j], ...base[i]); g.tri(...mid[j], ...base[j], ...base[i]); }
       };
       const peak = H.shape === 'peak';
-      layer(1000, 150, H.height * (peak ? 1.35 : 0.9), 300 + ri * 7, H.far, 0.62, H.cap); layer(930, 170, H.height * (peak ? 1.0 : 0.62), 100 + ri * 7, H.far, peak ? 0.30 : 0.34, H.cap); layer(860, 150, H.height * (peak ? 0.40 : 0.36), 200 + ri * 7, H.near, peak ? 0.16 : 0.2, null);
+      layer(1000, peak ? 84 : 150, H.height * (peak ? 1.35 : 0.9), 300 + ri * 7, H.far, 0.62, H.cap); layer(930, peak ? 92 : 170, H.height * (peak ? 1.05 : 0.62), 100 + ri * 7, H.far, peak ? 0.24 : 0.34, H.cap); layer(860, peak ? 96 : 150, H.height * (peak ? 0.42 : 0.36), 200 + ri * 7, H.near, peak ? 0.16 : 0.2, null);
       // the ring is seen from inside: make every face look inwards
       const N = g.n, P = g.p; for (let i = 0; i < N.length; i += 3) if (N[i] * P[i] + N[i + 2] * P[i + 2] > 0) { N[i] *= -1; N[i + 1] *= -1; N[i + 2] *= -1; }
-      const m = new THREE.Mesh(g.build(), this.hillMat.clone()); m.material.uniforms = { ...this.hillMat.uniforms, uRise: { value: 0 } }; m.frustumCulled = false; m.renderOrder = 92; m.visible = false; this.group.add(m); this.hills[id] = m;
+      const m = new THREE.Mesh(g.build(), this.hillMat.clone()); m.material.uniforms = { ...this.hillMat.uniforms, uRise: { value: 0 }, uSoftK: { value: peak ? 0 : 1 } }; m.frustumCulled = false; m.renderOrder = 92; m.visible = false; this.group.add(m); this.hills[id] = m;
     });
   }
   // The picture of the clouds: three of them, two on show (the older melts into the newer), one being drawn, slice by slice.
@@ -136,7 +136,7 @@ export class Sky {
         }
         void main() {
           float y = max(vU.y * vU.y, 0.012), az = (vU.x - 0.5) * 6.2831853, c = sqrt(1.0 - y * y); vec3 d = vec3(sin(az) * c, y, cos(az) * c); float t0 = LO / y, len = min((HI - LO) / y, 7.0), st = len / float(STEPS), lod = clamp(log2(t0 * 0.10), 0.0, 2.5);
-          float T = 1.0, lit = 0.0, amb = 0.0, t = t0 + st * (STEPS < 20 ? 0.5 : 1.0) * (STEPS < 20 ? 1.0 : fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))));
+          float T = 1.0, lit = 0.0, amb = 0.0, t = t0 + st * (STEPS < 28 ? 0.5 : 0.25 + 0.5 * fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))));
           for (int i = 0; i < STEPS; i++) { vec3 p = d * t; float k = dens(p, lod, 1.0);
             if (k > 0.002) { float s = 0.0; for (int j = 1; j < 4; j++) s += dens(p + uSun * (0.075 * float(j * j)), lod + 0.4, j == 1 ? 1.0 : 0.0) * float(j) * 0.13; float h = (p.y - LO) / (HI - LO), a = 1.0 - exp(-k * st * 14.0);
               float l = exp(-s * 2.6) * 0.78 + exp(-s * 0.4) * 0.22; lit += T * a * l * (0.50 + 0.50 * smoothstep(0.0, 0.35, h)); amb += T * a * (uBelly + (1.0 - uBelly) * smoothstep(0.0, 0.55, h)); T *= 1.0 - a; if (T < 0.01) break; }

@@ -67,9 +67,10 @@ vec3 pic(vec2 p) { vec3 c = texture2D(t, p).rgb; if (uDof.x > 0.01) c = mix(c, t
 vec3 see(vec2 p) { return toneGrade(pic(p) + texture2D(tB, p).rgb * uMix.x + uRayC * (texture2D(tR, p).r * uMix.y)); }
 float lum(vec3 c) { return sqrt(dot(c, vec3(0.299, 0.587, 0.114))); }
 void main() {
-  // edges once more: where the brightness jumps, look along the edge (the soft layer has no other smoothing)
+  // edges once more: where the brightness jumps, look along the edge. Only at the outline of things (the distance jumps too): print on a flat surface, HONDA on the jacket or the number plate, must stay sharp.
+  float z0 = lin(texture2D(tD, u).r), z1 = lin(texture2D(tD, u + uStep * vec2(1.0, 0.0)).r), z2 = lin(texture2D(tD, u - uStep * vec2(1.0, 0.0)).r), z3 = lin(texture2D(tD, u + uStep * vec2(0.0, 1.0)).r), z4 = lin(texture2D(tD, u - uStep * vec2(0.0, 1.0)).r); float jump = max(abs(z1 + z2 - 2.0 * z0), abs(z3 + z4 - 2.0 * z0)) / z0;
   vec3 c = see(u); float m = lum(c), a = lum(see(u + uStep * vec2(-0.5, -0.5))), b = lum(see(u + uStep * vec2(0.5, -0.5))), d = lum(see(u + uStep * vec2(-0.5, 0.5))), e = lum(see(u + uStep * vec2(0.5, 0.5))), lo = min(m, min(min(a, b), min(d, e))), hi = max(m, max(max(a, b), max(d, e)));
-  if (hi - lo > max(0.045, hi * 0.13)) { vec2 q = vec2(-(a + b - d - e), a + d - b - e); q = clamp(q / (min(abs(q.x), abs(q.y)) + 0.03), -5.0, 5.0) * uStep; vec3 A = 0.5 * (see(u - q / 6.0) + see(u + q / 6.0)), B = A * 0.5 + 0.25 * (see(u - q * 0.5) + see(u + q * 0.5)); float l = lum(B); c = l < lo || l > hi ? A : B; }
+  if (jump > 0.02 && hi - lo > max(0.045, hi * 0.13)) { vec2 q = vec2(-(a + b - d - e), a + d - b - e); q = clamp(q / (min(abs(q.x), abs(q.y)) + 0.03), -5.0, 5.0) * uStep; vec3 A = 0.5 * (see(u - q / 6.0) + see(u + q / 6.0)), B = A * 0.5 + 0.25 * (see(u - q * 0.5) + see(u + q * 0.5)); float l = lum(B); c = l < lo || l > hi ? A : B; }
   vec2 v = u - 0.5; c *= 1.0 - uMix.z * smoothstep(0.16, 0.62, dot(v, v) * 1.35);
   c = mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
   c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy + uMix.w, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0; gl_FragColor = vec4(c, 1.0);

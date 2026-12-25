@@ -53,7 +53,7 @@ export class View {
     this.air = makeAir(); this.w = {}; for (const id of WEATHER_IDS) this.w[id] = 0; this.hillsW = {}; for (const id of REGION_IDS) this.hillsW[id] = 0; this.mix = { a: 'meadow', b: 'meadow', t: 0 }; this.weights = new Float32Array(REGION_IDS.length); this.firstAir = true;
     this.bikeGroup = new THREE.Group(); this.root.add(this.bikeGroup); this.makeBike(); this.beam = this.makeBeam(); this.bikeGroup.add(this.beam);
     this.places = new Map(); this.signs = new Map(); this.sails = new THREE.InstancedMesh(make(sailShape), M.sails, 8); this.sails.frustumCulled = false; this.sails.count = 0; this.sails.visible = false; this.root.add(this.sails); this.makeLightBeam(); this.makeBalloon();
-    this.t = 0; this.plan = { x: 1e9, z: 1e9 }; this.legsDirty = true; this.ready = false; this.route = null; this.wetness = 0; this.stat = { calls: 0, triangles: 0 }; this.emit = { dust: 0, clod: 0, ex: 0, smoke: 0, splash: 0 }; this.wasInWater = false; this.look = [1, 1, 1];
+    this.t = 0; this.plan = { x: 1e9, z: 1e9 }; this.legsDirty = true; this.ready = false; this.route = null; this.wetness = 0; this.stat = { calls: 0, triangles: 0 }; this.emit = { dust: 0, clod: 0, smoke: 0, splash: 0 }; this.wasInWater = false; this.look = [1, 1, 1];
     this.quality = null; this.setQuality(quality); this.drawn = 0; this.warmed = -1; this.warm = warmJobs(this);
   }
   reliefDone() { U.uDetOn.value = 1; }
@@ -213,7 +213,6 @@ export class View {
       if ((surf === 'puddle' || surf === 'ford') && sp > 2) { e.splash += dt * (6 + sp); while (e.splash > 1) { e.splash -= 1; L.drops(b.x + s * 0.7, b.y, b.z + c * 0.7, s * sp * 0.5, c * sp * 0.5, 2); } }
     }
     this.tyres(b, s, c, sp, bx, bz, slide, slip, tar, wet, brk, pull);
-    if (b.engine !== false && !(b.down > 0)) { e.ex += dt * (sp < 1 ? 2.2 : (b.gas || 0) > 0.5 && sp < 9 ? 6 : 0); if (e.ex > 1) { e.ex = 0; L.add({ x: b.x - s * 1.12 - c * 0.2, y: b.y + 0.78, z: b.z - c * 1.12 + s * 0.2, vx: s * sp * 0.7 - s * 0.7, vy: 0.25, vz: c * sp * 0.7 - c * 0.7, r: 0.9, g: 0.9, b: 0.92, life: 0.7, s0: 0.05, s1: 0.22, a: 0.16, drag: 1.5 }); } }
     void o;
   }
   // Marks on the ground: rubber on tarmac only when a tyre slips; on loose ground always a track, a deep one when it digs.

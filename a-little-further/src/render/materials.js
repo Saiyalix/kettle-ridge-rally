@@ -153,7 +153,10 @@ export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd 
               else if (a.x > a.z) { if (gr > 1.5) { U_ = vec3(0.0, 1.0, 0.0); V_ = vec3(0.0, 0.0, 1.0); } else { U_ = vec3(0.0, 0.0, 1.0); V_ = vec3(0.0, 1.0, 0.0); } }
               else { if (gr > 0.5 && gr < 1.5) { U_ = vec3(0.0, 1.0, 0.0); V_ = vec3(1.0, 0.0, 0.0); } else { U_ = vec3(1.0, 0.0, 0.0); V_ = vec3(0.0, 1.0, 0.0); } }
               vec2 uv = vec2(dot(vMp, U_), dot(vMp, V_)) * vSA.x, ux = vec2(dot(dx, U_), dot(dx, V_)), uy = vec2(dot(dy, U_), dot(dy, V_));
-              vec4 t = det(vSB.x, uv, ux * vSA.x, uy * vSA.x); float amt = k * min(vSA.y * 1.2, 1.0); sHgt = t.z;
+              vec4 t = det(vSB.x, uv, ux * vSA.x, uy * vSA.x); float amt = k * min(vSA.y * 1.2, 1.0);
+              if (vSB.x > ${LAYER.sand - 0.5}) {      // loose ground on a wide flat yard: a second, turned copy in patches, so no grid shows, and calmer further off
+                const mat2 TU = mat2(0.8, 0.6, -0.6, 0.8); vec4 o = det(vSB.x, TU * uv * 0.73 + 0.37, TU * ux * vSA.x * 0.73, TU * uy * vSA.x * 0.73); o.xy = o.xy * TU;
+                t = mix(t, o, smoothstep(0.38, 0.62, vnoise(vMp.xz * 0.55 + 90.0, 512.0) + (o.z - t.z) * 0.25)); amt *= mix(1.0, 0.45, smoothstep(6.0, 20.0, dd)); k *= mix(1.0, 0.35, smoothstep(5.0, 16.0, dd)); diffuseColor.rgb *= 0.94 + 0.12 * vnoise(vMp.xz * 0.21 + 70.0, 512.0); } sHgt = t.z;
               diffuseColor.rgb *= 1.0 + ((t.w - 0.45) * 0.42 + (t.z - 0.55) * 0.45) * amt;
               #if LEVEL > 0
                 vec2 sl = t.xy * vSA.y * k * 0.85; N = bumpBy(N, rdx, rdy, dot(sl, ux) * length(rdx) / max(length(dx), 1e-6), dot(sl, uy) * length(rdy) / max(length(dy), 1e-6)); sAO *= 1.0 - amt * 0.30 * smoothstep(0.45, 0.05, t.z); sRough = clamp(sRough + (0.5 - t.w) * 0.16 * amt, 0.05, 1.0);
@@ -276,7 +279,7 @@ export function makeMaterials() {
             float cell = floor(s / 17.0), r1 = hsh(vec2(mod(cell, 512.0), 3.0)), r2 = hsh(vec2(mod(cell, 512.0), 11.0)); vec2 pc = vec2((r2 - 0.5) * hw * 1.1, (cell + 0.3 + 0.4 * r1) * 17.0), pw = vec2(0.5 + 0.9 * r2, 1.0 + 3.4 * fract(r1 * 7.0)), pd = abs(q - pc) - pw;
             float pe = max(pd.x, pd.y), px = max(fwidth(pe), 0.004), patch_ = r1 < 0.30 ? 1.0 - smoothstep(-px, px, pe) : 0.0, seam = r1 < 0.30 ? (1.0 - smoothstep(0.02, 0.03 + px, abs(pe))) * min(1.0, 0.03 / px) : 0.0;
             // cracks: the seams between broken plates, only where the road is tired; and now and then one right across
-            float crack = 0.0, tired = smoothstep(0.68, 0.80, vnoise(q * vec2(0.28, 0.14) + 71.0, 4096.0)) * (1.0 - patch_);
+            float crack = 0.0, tired = smoothstep(0.74, 0.84, vnoise(q * vec2(0.28, 0.14) + 71.0, 4096.0)) * (1.0 - patch_);
             if (gd < 45.0) {
               float w = 0.0035, fade = 1.0 - smoothstep(14.0, 42.0, gd), pw2 = max(length(qx), length(qy) * 0.5);
               if (tired > 0.01) { vec2 g2 = q * vec2(1.15, 0.85) + (vec2(vnoise(q * 3.1, 4096.0), vnoise(q * 3.1 + 50.0, 4096.0)) - 0.5) * 0.34, ic = floor(g2); float d1 = 9.0, d2 = 9.0; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { vec2 o = ic + vec2(i, j), h2 = vec2(hsh(mod(o, 4096.0)), hsh(mod(o, 4096.0) + 37.0)), v = o + 0.15 + 0.7 * h2 - g2; float dd = dot(v, v); if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd; } float e = (sqrt(d2) - sqrt(d1)) * 0.5; crack = (1.0 - smoothstep(w * 0.4, w + pw2, e)) * min(0.85, w * 2.6 / pw2) * tired * step(0.3, nF + tired * 0.25); }
@@ -285,7 +288,7 @@ export function makeMaterials() {
             }
             vec4 t = rdet(${LAYER.asphalt}, 0.8333, q, qx, qy); float amp = k * (1.0 - 0.75 * blur);
             col = top * (1.0 - 0.07 * pol + (nF - 0.5) * 0.10 * near) * (1.0 - 0.17 * patch_) * (1.0 + ((t.w - 0.42) * 0.62 + (t.z - 0.55) * 0.25) * amp * (1.0 - 0.45 * pol));
-            col *= 1.0 - 0.38 * seam - 0.62 * crack; sl = t.xy * amp * (0.8 - 0.45 * pol); h = t.z; rgh = mix(0.86, 0.60, pol) - 0.12 * seam; ao = 1.0 - 0.18 * smoothstep(0.4, 0.1, t.z) * amp;
+            col *= 1.0 - 0.38 * seam - 0.46 * crack; sl = t.xy * amp * (0.8 - 0.45 * pol); h = t.z; rgh = mix(0.86, 0.60, pol) - 0.12 * seam; ao = 1.0 - 0.18 * smoothstep(0.4, 0.1, t.z) * amp;
             float dash = smoothstep(0.0, max(fwidth(s), 0.02), abs(mod(s, 9.0) - 4.5) - 1.5), ln = max(stripe(d, 0.085) * (1.0 - dash), stripe(ad - hw + 0.34, 0.075)) * mark * (1.0 - 0.7 * patch_);
             float worn = smoothstep(0.05, 0.42, t.z + (vnoise(q * vec2(3.0, 0.8) + 19.0, 4096.0) - 0.34) * 1.1); ln *= mix(1.0, worn, 0.75 * near) * (1.0 - 0.8 * crack);
             col = mix(col, vec3(0.90, 0.86, 0.74), ln * 0.92); rgh = mix(rgh, 0.55, ln); sl *= 1.0 - 0.5 * ln; col *= 1.0 + (nS - 0.5) * 0.24 * blur;
