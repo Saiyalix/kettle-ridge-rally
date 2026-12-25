@@ -20,11 +20,11 @@ export class Sky {
   constructor(scene) {
     this.group = new THREE.Group(); scene.add(this.group); this.scene = scene; this.t = 0; this.quality = 'high';
     const V = () => ({ value: new THREE.Vector3() });
-    this.u = { ...S, uSunC: V(), uMoonDir: V(), uSunTrue: V(), uStar: { value: 0 }, uVeil: { value: 0 }, uNightK: { value: 0 }, uBow: { value: 0 }, uTexel: { value: 0.0018 }, uMoonC: { value: new THREE.Vector3(1.0, 0.95, 0.80) } };
+    this.u = { ...S, uSunC: V(), uMoonDir: V(), uSunTrue: V(), uStar: { value: 0 }, uVeil: { value: 0 }, uNightK: { value: 0 }, uBow: { value: 0 }, uTexel: { value: new THREE.Vector2() }, uMoonC: { value: new THREE.Vector3(1.0, 0.95, 0.80) } };
     const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), new THREE.ShaderMaterial({ name: 'sky', side: THREE.BackSide, depthWrite: false, uniforms: this.u, defines: { LEVEL: 2 },
       vertexShader: `varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position * 100.0, 1.0); ${FAR} }`,
       fragmentShader: /* glsl */`
-        varying vec3 vD; uniform vec3 uSunC; uniform vec3 uMoonDir; uniform vec3 uSunTrue; uniform vec3 uMoonC; uniform float uVeil; uniform float uNightK; uniform float uStar; uniform float uBow; uniform float uTime; uniform float uTexel;
+        varying vec3 vD; uniform vec3 uSunC; uniform vec3 uMoonDir; uniform vec3 uSunTrue; uniform vec3 uMoonC; uniform float uVeil; uniform float uNightK; uniform float uStar; uniform float uBow; uniform float uTime; uniform vec2 uTexel;
         ${LIB}${SKY}
         void main() {
           vec3 d = normalize(vD); float e = d.y; vec3 c = clearSky(d);
@@ -44,8 +44,8 @@ export class Sky {
           }
           vec3 disc = uSunC * 9.0 * smoothstep(0.99868, 0.99902, s) * smoothstep(-0.05, 0.0, e) * up;
           vec4 q;
-          #if LEVEL > 0                                                      // four looks, half a dot apart: round, soft edges
-            { vec3 sx = normalize(vec3(d.z, 0.0, -d.x) + 1e-5), sy = cross(d, sx); sx *= uTexel; sy *= uTexel; q = 0.25 * (cloudRaw(d + sx + sy * 0.4) + cloudRaw(d - sx - sy * 0.4) + cloudRaw(d - sx * 0.4 + sy) + cloudRaw(d + sx * 0.4 - sy)); }
+          #if LEVEL > 0                                                      // four looks, half a dot aside: exactly even out the 2 x 2 pattern the picture is sampled in
+            { vec2 o = uTexel, k = vec2(o.x, -o.y); q = 0.25 * (cloudTap(d, o) + cloudTap(d, -o) + cloudTap(d, k) + cloudTap(d, -k)); }
             if (q.a > 0.004) { float cl = max(uMapK.y, 0.05); q /= cl;        // close by the picture is too coarse: soft billows with their own light and shade
               vec2 p = d.xz / max(e, 0.05) * 1.35 + uMapOff.xy, so = normalize(uSunDir.xz + 1e-4) * 0.12; float k = smoothstep(0.03, 0.14, e) * smoothstep(0.3, 0.9, cl), f = texture(uNoise3, vec3(p * 0.62, 0.5)).b * 0.65 + texture(uNoise3, vec3(p * 1.5, 0.2)).b * 0.35;
               float a2 = smoothstep(0.08, 0.92, clamp(q.a * 1.35 - 0.12 - (0.62 - f) * 0.75 * (1.0 - q.a), 0.0, 1.0)); q *= mix(1.0, a2 / max(q.a, 0.02), k);
@@ -90,7 +90,7 @@ export class Sky {
       vertexShader: `attribute vec4 color; varying vec3 vC; varying float vL; varying vec3 vR; varying vec3 vN; uniform float uRise; void main() { vec3 p = position; p.y = p.y > 0.0 ? p.y * uRise : p.y; vC = color.rgb; vL = color.a; vR = p; vN = normal; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * p, 1.0); ${FAR} }`,
       fragmentShader: /* glsl */`varying vec3 vC; varying float vL; varying vec3 vR; varying vec3 vN; uniform float uVeil; uniform float uRise; uniform float uSoftK; ${LIB}${SKY}      // uSoftK: 1 = rolling hills with woods and meadows, 0 = mountains: plain facets
         void main() { vec3 h = clearSky(normalize(vR)); float R = length(vR.xz), e = vR.y / R; vec3 w = vR * 0.0042; float n = texture(uNoise3, w).r, n1 = texture(uNoise3, w + uSunDir * 0.07).r, n2 = texture(uNoise3, w * 3.7).b, n3 = texture(uNoise3, w * 3.7 + uSunDir * 0.08).b, wood = smoothstep(0.44, 0.56, texture(uNoise3, w * 1.7 + 0.4).g + (n2 - 0.5) * 0.25);
-          float dl = clamp(dot(normalize(vN * vec3(0.55, 1.0, 0.55) + vec3(0.0, 0.35, 0.0)), uSunDir) * 0.70 + 0.22 + ((n - n1) * 0.5 + (n2 - n3) * 0.22 * wood) * uSoftK, 0.0, 1.0); vec3 c = vC * mix(1.0, mix(1.04, 0.80, wood), uSoftK) * (uSunL * dl * 1.05 + mix(uGndL, uSkyL, clamp(vN.y * 0.5 + 0.6, 0.0, 1.0)) * (0.92 + 0.12 * (n - 0.5) * uSoftK));       // valleys, meadows and woods that catch the sun
+          float dl = clamp(dot(normalize(vN * mix(vec3(0.55, 1.0, 0.55), vec3(0.18, 1.0, 0.18), uSoftK) + vec3(0.0, 0.35, 0.0)), uSunDir) * 0.70 + 0.22 + ((n - n1) * 0.5 + (n2 - n3) * 0.22 * wood) * uSoftK, 0.0, 1.0); vec3 c = vC * mix(1.0, mix(1.04, 0.80, wood), uSoftK) * (uSunL * dl * 1.05 + mix(uGndL, uSkyL, clamp(mix(vN.y, 0.5, 0.7 * uSoftK) * 0.5 + 0.6, 0.0, 1.0)) * (0.92 + 0.12 * (n - 0.5) * uSoftK));       // valleys, meadows and woods that catch the sun
           float mist = smoothstep(0.035 + 0.03 * n, -0.012, e - vL * 0.05);                                                                                  // lies at the foot of every ring, thicker further back
           float f = max(vL, mist * 0.92); f = clamp(f + (1.0 - uRise) * 0.7, 0.0, 1.0); f = mix(f, 1.0, uVeil); gl_FragColor = vec4(finish(mix(c, h, f)), 1.0); }` });
     REGION_IDS.forEach((id, ri) => {
@@ -116,7 +116,7 @@ export class Sky {
       layer(1000, peak ? 84 : 150, H.height * (peak ? 1.35 : 0.9), 300 + ri * 7, H.far, 0.62, H.cap); layer(930, peak ? 92 : 170, H.height * (peak ? 1.05 : 0.62), 100 + ri * 7, H.far, peak ? 0.24 : 0.34, H.cap); layer(860, peak ? 96 : 150, H.height * (peak ? 0.42 : 0.36), 200 + ri * 7, H.near, peak ? 0.16 : 0.2, null);
       // the ring is seen from inside: make every face look inwards
       const N = g.n, P = g.p; for (let i = 0; i < N.length; i += 3) if (N[i] * P[i] + N[i + 2] * P[i + 2] > 0) { N[i] *= -1; N[i + 1] *= -1; N[i + 2] *= -1; }
-      const m = new THREE.Mesh(g.build(), this.hillMat.clone()); m.material.uniforms = { ...this.hillMat.uniforms, uRise: { value: 0 }, uSoftK: { value: peak ? 0 : 1 } }; m.frustumCulled = false; m.renderOrder = 92; m.visible = false; this.group.add(m); this.hills[id] = m;
+      const m = new THREE.Mesh(g.build(), this.hillMat.clone()); m.material.uniforms = { ...this.hillMat.uniforms, uRise: { value: 0 }, uSoftK: { value: peak ? 0 : H.shape === 'mesa' ? 0.4 : 1 } }; m.frustumCulled = false; m.renderOrder = 92; m.visible = false; this.group.add(m); this.hills[id] = m;
     });
   }
   // The picture of the clouds: three of them, two on show (the older melts into the newer), one being drawn, slice by slice.
@@ -136,7 +136,7 @@ export class Sky {
         }
         void main() {
           float y = max(vU.y * vU.y, 0.012), az = (vU.x - 0.5) * 6.2831853, c = sqrt(1.0 - y * y); vec3 d = vec3(sin(az) * c, y, cos(az) * c); float t0 = LO / y, len = min((HI - LO) / y, 7.0), st = len / float(STEPS), lod = clamp(log2(t0 * 0.10), 0.0, 2.5);
-          float T = 1.0, lit = 0.0, amb = 0.0, t = t0 + st * (STEPS < 28 ? 0.5 : 0.25 + 0.5 * fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))));
+          float T = 1.0, lit = 0.0, amb = 0.0, t = t0 + st * (STEPS < 20 ? 0.5 : 0.125 + 0.25 * mod(floor(gl_FragCoord.x) * 2.0 + floor(gl_FragCoord.y) * 3.0, 4.0));       // 2 x 2 pattern: four times as many layers for the same work
           for (int i = 0; i < STEPS; i++) { vec3 p = d * t; float k = dens(p, lod, 1.0);
             if (k > 0.002) { float s = 0.0; for (int j = 1; j < 4; j++) s += dens(p + uSun * (0.075 * float(j * j)), lod + 0.4, j == 1 ? 1.0 : 0.0) * float(j) * 0.13; float h = (p.y - LO) / (HI - LO), a = 1.0 - exp(-k * st * 14.0);
               float l = exp(-s * 2.6) * 0.78 + exp(-s * 0.4) * 0.22; lit += T * a * l * (0.50 + 0.50 * smoothstep(0.0, 0.35, h)); amb += T * a * (uBelly + (1.0 - uBelly) * smoothstep(0.0, 0.55, h)); T *= 1.0 - a; if (T < 0.01) break; }
@@ -150,7 +150,7 @@ export class Sky {
   }
   // Once per frame, before the picture is drawn: the next slice. The first time (and after a change of quality) bigger ones, so the sky is there at once.
   prepare(R) {
-    const M = MAP[this.quality] || MAP.high; if (this.fresh || !this.maps) { this.fresh = false; if (this.size !== M) { this.size = M; this.maps?.forEach(m => m.dispose()); this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(M[0], M[1], { depthBuffer: false, wrapS: THREE.RepeatWrapping, generateMipmaps: false })); this.cm.defines.STEPS = M[3]; this.u.uTexel.value = 0.75 * TAU / M[0]; this.cm.needsUpdate = true; this.slice = 0; this.made = 0; } }
+    const M = MAP[this.quality] || MAP.high; if (this.fresh || !this.maps) { this.fresh = false; if (this.size !== M) { this.size = M; this.maps?.forEach(m => m.dispose()); this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(M[0], M[1], { depthBuffer: false, wrapS: THREE.RepeatWrapping, generateMipmaps: false })); this.cm.defines.STEPS = M[3]; this.u.uTexel.value.set(0.5 / M[0], 0.5 / M[1]); this.cm.needsUpdate = true; this.slice = 0; this.made = 0; } }
     const m = this.maps[2], big = this.made === 0, w = M[0] / M[2] * (big ? 8 : 1); if (this.slice === 0) { this.stamp[2].copy(this.at); this.cu.uAt.value.copy(this.at); this.cu.uCover.value = this.cover; this.cu.uWisp.value = this.wisp; this.cu.uBelly.value = this.belly; this.cu.uSun.value.copy(this.sunAt); }
     m.scissor.set(this.slice * w, 0, w, M[1]); m.scissorTest = true; const was = R.getRenderTarget(), auto = R.autoClear, sh = R.shadowMap.autoUpdate, info = R.info.autoReset; R.autoClear = false; R.shadowMap.autoUpdate = false; R.info.autoReset = false; R.setRenderTarget(m); R.render(this.cs, this.cc); R.setRenderTarget(was); R.autoClear = auto; R.shadowMap.autoUpdate = sh; R.info.autoReset = info;
     if (++this.slice * w >= M[0]) { this.slice = 0; this.made++; this.maps = [this.maps[1], this.maps[2], this.maps[0]]; this.stamp = [this.stamp[1], this.stamp[2], this.stamp[0]]; S.uMapB.value = this.maps[1].texture; S.uMapA.value = (this.made > 1 ? this.maps[0] : this.maps[1]).texture; if (this.made === 1) this.stamp[0].copy(this.stamp[1]); }

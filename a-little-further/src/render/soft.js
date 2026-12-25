@@ -28,11 +28,12 @@ export const SKY = /* glsl */`
 uniform sampler2D uMapA; uniform sampler2D uMapB; uniform vec4 uMapK; uniform vec4 uMapOff; uniform vec3 uCloudLit; uniform vec3 uCloudDark; uniform vec3 uSkyTop; uniform vec3 uSkyMidL;
 vec3 clearSky(vec3 d) { float e = d.y; vec3 c = mix(hazeAt(d), uSkyMidL, smoothstep(0.005, 0.30, e)); return mix(c, uSkyTop, smoothstep(0.10, 0.80, e)); }
 vec2 mapUv(vec3 d) { return vec2(atan(d.x, d.z) * 0.15915494 + 0.5, sqrt(clamp(d.y, 0.0, 1.0))); }
-vec4 cloudRaw(vec3 d) {
+vec4 cloudTap(vec3 d, vec2 o) {           // o: a step aside in the picture
   if (d.y < 0.004 || uMapK.y < 0.004) return vec4(0.0); vec2 p = d.xz / max(d.y, 0.02) * 1.35;
-  vec4 a = textureLod(uMapA, mapUv(normalize(vec3(p.x + uMapOff.x, 1.35, p.y + uMapOff.y))), 0.0), b = textureLod(uMapB, mapUv(normalize(vec3(p.x + uMapOff.z, 1.35, p.y + uMapOff.w))), 0.0);
+  vec4 a = textureLod(uMapA, mapUv(normalize(vec3(p.x + uMapOff.x, 1.35, p.y + uMapOff.y))) + o, 0.0), b = textureLod(uMapB, mapUv(normalize(vec3(p.x + uMapOff.z, 1.35, p.y + uMapOff.w))) + o, 0.0);
   return mix(a, b, uMapK.x) * uMapK.y;
 }
+vec4 cloudRaw(vec3 d) { return cloudTap(d, vec2(0.0)); }
 vec4 cloudLight(vec4 m, vec3 d) {          // turns the picture into light: rgb times a
   float s = max(dot(d, uSunDir), 0.0), thin = m.b; vec3 c = uCloudLit * (m.r * (1.0 + 0.5 * s * s) + thin * (pow(s, 6.0) * 0.7 + pow(s, 40.0) * 1.1)) + uCloudDark * m.g;
   float far = 1.0 - smoothstep(0.02, 0.22, d.y); return vec4(mix(c, hazeAt(d) * m.a, 0.75 * far), m.a) * (1.0 - 0.5 * far * far);
