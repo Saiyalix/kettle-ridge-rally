@@ -36,7 +36,7 @@ const VERT = /* glsl */`
     vec3 p;
     if (kind > 1.5 && kind < 3.5) {                                     // grains and drops: drawn out along the way they fly
       vec3 v = aV.xyz; float sp = length(v); vec3 a = sp > 0.3 ? v / sp : vec3(0.0, 1.0, 0.0), s = normalize(cross(a, to) + vec3(1e-4, 0.0, 0.0));
-      float len = kind > 2.5 ? min(sp * 0.032, 0.20) : min(sp * 0.012, 0.22); p = c + s * position.x * max(aP.w, d * (kind > 2.5 ? 0.0016 : 0.0011)) + a * position.y * (aP.w + len);
+      float len = kind > 2.5 ? min(sp * 0.018, 0.09) : min(sp * 0.012, 0.22); p = c + s * position.x * max(aP.w, d * (kind > 2.5 ? 0.0016 : 0.0011)) + a * position.y * (aP.w + len);
       vC.a *= smoothstep(0.5, 1.6, d);
     } else if (kind > 5.5) { p = c + vec3(position.x, 0.0, position.y) * aP.w; vC.a *= 1.0 - smoothstep(10.0, 26.0, d); }
     else if (kind > 3.5 && kind < 4.5) p = c + X * position.x * aP.w * 0.62 + vec3(0.0, 1.0, 0.0) * position.y * aP.w * 1.5;
@@ -174,8 +174,8 @@ export class Effects {
   wade(b, L, front, back, sp, s, c, bx, bz, few, often, wide = 1.2) {
     const f = clamp(sp / 13, 0, 1.3), go = smoothstep(0.8, 7, sp) * clamp(Math.max(front, back) / 0.2, 0.3, 1.2), hit = 1 + 0.7 * this.boost;
     if (go > 0.02) {
-      for (const [i, q, d] of [[0, 0.74, front], [1, -0.70, back]]) if (d > 0.015) { const k = clamp(d / 0.2, 0.35, 1.15) * smoothstep(0.8, 5, sp) * (i ? 0.72 : 1) * hit; for (const e of [-1, 1]) this.curtain.feed(i, e, b.x + s * q, L, b.z + c * q, bx, bz, -c * e, s * e, (0.8 + 3.2 * f) * k, Math.min((1.4 + 2.7 * f) * k, 4.6), Math.min(1, 0.45 + 0.6 * k)); }
-      often('drop', few * (36 + 200 * f) * go * hit, () => { const e = R() < 0.5 ? 1 : -1, q = R() < 0.6 ? 0.76 : -0.70, z = R(), o = (0.7 + 3.1 * f) * (0.35 + 0.8 * z), up = (1.2 + 2.7 * f) * (0.35 + 0.85 * z); this.drop(b.x + s * q - c * e * 0.14, L + 0.05, b.z + c * q + s * e * 0.14, bx * 0.50 - c * e * o, up, bz * 0.50 + s * e * o, 0.006 + R() * R() * 0.012, L, 1.3); });
+      for (const [i, q, d] of [[0, 0.74, front], [1, -0.70, back]]) if (d > 0.015) { const k = clamp(d / 0.2, 0.35, 1.15) * smoothstep(0.8, 5, sp) * (i ? 0.72 : 1) * hit; for (const e of [-1, 1]) this.curtain.feed(i, e, b.x + s * q, L, b.z + c * q, bx, bz, -c * e, s * e, (0.8 + 3.2 * f) * k, Math.min((1.2 + 2.1 * f * f) * k, 3.7), Math.min(1, 0.45 + 0.6 * k)); }
+      often('drop', few * (36 + 200 * f) * go * hit, () => { const e = R() < 0.5 ? 1 : -1, q = R() < 0.6 ? 0.76 : -0.70, z = R(), o = (0.7 + 3.1 * f) * (0.35 + 0.8 * z), up = (1.0 + 1.5 * f) * (0.35 + 0.80 * z); this.drop(b.x + s * q - c * e * 0.14, L + 0.05, b.z + c * q + s * e * 0.14, bx * 0.50 - c * e * o, up, bz * 0.50 + s * e * o, 0.006 + R() * R() * 0.012, L, 1.3); });
       often('spray', few * (5 + 16 * f) * f * go * hit, () => { const e = R() < 0.5 ? 1 : -1, q = R() < 0.5 ? 0.5 : -0.8; this.cloud(b.x + s * q - c * e * 0.3, L + 0.16, b.z + c * q + s * e * 0.3, bx * 0.40 - c * e * (0.6 + 1.6 * f * R()), 0.6 + 1.0 * R(), bz * 0.40 + s * e * (0.6 + 1.6 * f * R()), MIST, 0.25, 1.1 + 1.0 * R(), 0.6 + 0.6 * R(), 0.20 * go, { drag: 1.6, floor: L, in: 9, wet: 1 }); });      // fine mist that stays behind
     }
     if (!ripples.on) often('ring', few * (4 + sp * 0.5), () => this.ring(b.x + s * R1() * 0.8 + R1() * wide, L + 0.03, b.z + c * R1() * 0.8 + R1() * wide, (0.9 + R() * 1.2) * Math.min(1, 0.3 + wide * 0.6)));
@@ -214,7 +214,7 @@ export class Effects {
   // Water thrown up to both sides, with mist and rings.
   splash(x, y, z, h, v, n) {
     if (plop(x + Math.sin(h) * 0.5, z + Math.cos(h) * 0.5, 0.35 + 0.65 * v)) y += ripples.depthAt(x, z); const s = Math.sin(h), q = Math.cos(h); this.boost = Math.max(this.boost, 0.4 + 0.6 * v);      // the curtain opens wider for a moment
-    for (let i = 0; i < n * 4; i++) { const e = i % 2 ? 1 : -1, u = R(), o = 0.8 + u * (1.6 + 2.8 * v), f = R() * 4 * v; this.drop(x - q * e * 0.15 + s * (R() - 0.3), y + 0.08, z + s * e * 0.15 + q * (R() - 0.3), -q * e * o + s * f, 1.2 + (0.3 * R() + 0.7 * u) * (1.8 + 3.0 * v), s * e * o + q * f, 0.006 + R() * R() * 0.013, y, 0.9); }
+    for (let i = 0; i < n * 4; i++) { const e = i % 2 ? 1 : -1, u = R(), o = 0.8 + u * (1.6 + 2.8 * v), f = R() * 4 * v; this.drop(x - q * e * 0.15 + s * (R() - 0.3), y + 0.08, z + s * e * 0.15 + q * (R() - 0.3), -q * e * o + s * f, 1.0 + (0.3 * R() + 0.7 * u) * (1.3 + 1.7 * v), s * e * o + q * f, 0.006 + R() * R() * 0.013, y, 0.9); }
     for (let i = 0; i < 10; i++) { const e = i % 2 ? 1 : -1, o = 0.9 + R() * (1.4 + 2.0 * v); this.cloud(x + s * R1() * 1.2, y + 0.15, z + q * R1() * 1.2, -q * e * o + s * 2 * v, 1.0 + R() * (0.8 + 1.4 * v), s * e * o + q * 2 * v, MIST, 0.25, 1.1 + v * 0.9 + R() * 0.6, 0.6 + R() * 0.5, 0.17, { drag: 1.6, floor: y, in: 14, wet: 1 }); }
     for (let i = 0; i < 4; i++) this.ring(x + R1() * 0.8, y + 0.03, z + R1() * 0.8, 1.6 + R() * 2, 1.2 + R() * 0.5);
   }
