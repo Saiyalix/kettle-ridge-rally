@@ -20,7 +20,7 @@ export const LIB = BASE + FINISH + '\n', SHADE = SUNLIGHT + '\n';          // LI
 export const DEPTH = /* glsl */`
 #ifdef DEEP
 uniform highp sampler2D uDepth; uniform vec2 uRes; uniform vec2 uNearFar;
-float solidAt(vec2 px) { float z = texture2D(uDepth, px / uRes).r * 2.0 - 1.0; return 2.0 * uNearFar.x * uNearFar.y / (uNearFar.y + uNearFar.x - z * (uNearFar.y - uNearFar.x)); }
+float solidAt(vec2 px) { float z = texture2D(uDepth, px / uRes).r; if (z <= 0.0) return 1e4; z = z * 2.0 - 1.0; return 2.0 * uNearFar.x * uNearFar.y / (uNearFar.y + uNearFar.x - z * (uNearFar.y - uNearFar.x)); }
 #endif`;
 // The sky as others see it (water, puddles, chrome): clearSky = air without clouds, cloudAt = the clouds (rgb already times a), skyAt = both.
 // The cloud picture: x = way round, y = height above the horizon; r = lit by the sun, g = lit by the sky, b = how thin, a = how much.
@@ -47,5 +47,5 @@ export function quads(n, attrs) {
 export const soft = m => { m.layers.set(SOFT); return m; };       // drawn after the solid world, where there are passes for it
 export const AIR = { air: null, hills: {} };                         // the air of now and the weight of each region, for whoever needs them (sky.js fills it in)
 export const LEVEL = { low: 0, mid: 1, high: 2 };
-// The level of a material: #define LEVEL 0..2, and DEEP where it may look at the depth of the world.
+// The level of a material: #define LEVEL 0..2, and DEEP (best level only) where it may look at the depth of the world. uDepth is filled just before the soft things are drawn.
 export function level(m, q, deep) { const lv = LEVEL[q] ?? 2, d = !!deep && lv === 2, D = m.defines; if (D.LEVEL === lv && !!D.DEEP === d) return; D.LEVEL = lv; if (d) D.DEEP = 1; else delete D.DEEP; m.needsUpdate = true; }

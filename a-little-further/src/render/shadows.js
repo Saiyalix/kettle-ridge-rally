@@ -15,7 +15,7 @@ const _d = new THREE.Vector3(), _c = new THREE.Vector3(), _r = new THREE.Vector3
 export class Shadows {
   constructor(scene, sun, renderer) {
     this.sun = sun; this.lights = [sun, new THREE.DirectionalLight(0, 0), new THREE.DirectionalLight(0, 0)]; scene.add(this.lights[1], this.lights[2]); this.set = []; this.turn = 0;
-    this.raw = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+    this.fine = renderer.extensions.has('EXT_color_buffer_float'); this.raw = this.fine || renderer.extensions.has('EXT_color_buffer_half_float');
     for (const l of this.lights) { scene.add(l.target); l.castShadow = false; l.shadow.autoUpdate = false; l.shadow.camera.near = 1; } this.lights[1].visible = this.lights[2].visible = false;
     for (let i = 0; i < 3; i++) U['uSd' + i] = U['uSd' + i] || { value: null };
   }
@@ -23,7 +23,7 @@ export class Shadows {
     this.set = SETS[q] || []; const n = this.set.length;
     this.lights.forEach((l, i) => {
       const S = this.set[i], on = !!S; l.castShadow = on; if (i) l.visible = on; U['uSh' + i].value = NONE; U['uSd' + i].value = null; if (l.shadow.map) { l.shadow.map.depthTexture?.dispose(); l.shadow.map.dispose(); l.shadow.map = null; } if (!on) return;
-      const m = l.shadow.map = new THREE.WebGLRenderTarget(S.size, S.size, this.raw ? { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false } : {}), d = m.depthTexture = new THREE.DepthTexture(S.size, S.size, THREE.UnsignedIntType);
+      const m = l.shadow.map = new THREE.WebGLRenderTarget(S.size, S.size, this.raw ? { type: this.fine ? THREE.FloatType : THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false } : {}), d = m.depthTexture = new THREE.DepthTexture(S.size, S.size, THREE.UnsignedIntType);
       d.format = THREE.DepthFormat; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; l.shadow.mapSize.set(S.size, S.size);
       const c = l.shadow.camera; c.left = c.bottom = -S.half; c.right = c.top = S.half; c.far = S.reach + S.half * 2 + 40; c.updateProjectionMatrix(); U['uSh' + i].value = d; if (i < 2 && this.raw) U['uSd' + i].value = m.texture;
       U.uShS.value[i].set(1 / S.size, S.half * 2, c.far - c.near, this.raw && i < 2 ? 1 : 0);
@@ -47,18 +47,28 @@ export class Shadows {
 export const SUNSOFT = /* glsl */`
 uniform sampler2D uSd0; uniform sampler2D uSd1; uniform vec4 uShS[3];
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-vec2 vogel(float i, float n, float a) { float r = sqrt((i + 0.5) / n), t = i * 2.39996323 + a; return r * vec2(cos(t), sin(t)); }
+// Four pixels side by side look at different spots (turn.x = angle, turn.y = 0..1 further out) and share what they found (quadMean, call it outside of any if): four times the samples, no speckles.
+vec2 quadTurn() { vec2 f = floor(gl_FragCoord.xy), q = floor(f * 0.5), o = f - q * 2.0; float k = o.x + o.y * 2.0; return vec2(ign(q) * 6.2831853 + k * 1.5707963, (k + 0.5) * 0.25); }
+float quadMean(float v) { vec2 o = 0.5 - mod(floor(gl_FragCoord.xy), 2.0); v = clamp(v + dFdx(v) * o.x, 0.0, 1.0); return clamp(v + dFdy(v) * o.y, 0.0, 1.0); }
+vec2 vogel(float i, float n, vec2 a) { float r = sqrt((i + a.y) / n), t = i * 2.39996323 + a.x; return r * vec2(cos(t), sin(t)); }
+#ifdef ALF_LIGHT
+#define SH_BIAS 0.075
+#else
+#define SH_BIAS 0.012
+#endif
 #if LEVEL > 1
 float shPick(int k, vec3 p) { return k == 0 ? textureLod(uSh0, p, 0.0) : k == 1 ? textureLod(uSh1, p, 0.0) : textureLod(uSh2, p, 0.0); }
 float shOne(int k, vec3 w, vec3 n, float slope, inout float thick) {
-  vec4 S = uShS[k]; float px = S.x * S.y; vec3 p = (uShM[k] * vec4(w + n * px * (1.2 + 1.6 * slope), 1.0)).xyz; if (!shIn(p)) return 1.0; p.z -= (0.012 + px * 0.6) / S.z;
-  float a = ign(gl_FragCoord.xy) * 6.2831853, wide = 1.3 * S.x;
+  vec4 S = uShS[k]; float px = S.x * S.y; vec3 p = (uShM[k] * vec4(w + n * px * (1.2 + 1.6 * slope), 1.0)).xyz; if (!shIn(p)) return 1.0; p.z -= (SH_BIAS + px * 0.6) / S.z;
+  vec2 a = quadTurn(); float wide = 1.3 * S.x;
+  // the face we stand on goes on to all sides: how much nearer to the sun is it there? Without this every slope throws specks on itself
+  mat4 M = uShM[k]; float nz = max(dot(n, uSunDir), 0.16); vec2 tilt = clamp(vec2(dot(n, vec3(M[0].x, M[1].x, M[2].x)), dot(n, vec3(M[0].y, M[1].y, M[2].y))) * S.y / nz, -4.0, 4.0) * S.y / S.z; float eps = (0.02 + px * 0.5) / S.z;
   if (S.w > 0.5) {                                                       // how far above is what throws the shadow? The further, the softer
     float seek = min((k == 0 ? 0.42 : 1.1) / S.y, 0.05), sum = 0.0, c = 0.0;
-    for (int i = 0; i < 7; i++) { vec2 q = p.xy + vogel(float(i), 7.0, a) * seek; float z = 1.0 - (k == 0 ? textureLod(uSd0, q, 0.0).r : textureLod(uSd1, q, 0.0).r); if (z > 0.0005 && z < p.z - 0.0004) { sum += z; c += 1.0; } }
+    for (int i = 0; i < 10; i++) { vec2 q = p.xy + (i == 0 ? vec2(0.0) : vogel(float(i), 10.0, a)) * seek; vec2 o = q - p.xy; float z = 1.0 - (k == 0 ? textureLod(uSd0, q, 0.0).r : textureLod(uSd1, q, 0.0).r); if (z > 0.0005 && z < p.z + min(dot(o, tilt), 0.0) - eps) { sum += z; c += 1.0; } }
     if (c < 0.5) return 1.0; float gap = (p.z - sum / c) * S.z; thick = max(thick, gap); wide = clamp(gap * 0.045 / S.y, 1.1 * S.x, k == 0 ? 26.0 * S.x : 14.0 * S.x);
   }
-  float s = 0.0; for (int i = 0; i < 12; i++) s += shPick(k, vec3(p.xy + vogel(float(i), 12.0, a) * wide, p.z)); return s / 12.0;
+  float s = 0.0; for (int i = 0; i < 12; i++) { vec2 o = vogel(float(i), 12.0, a) * wide; s += shPick(k, vec3(p.xy + o, p.z + min(dot(o, tilt), 0.0))); } return s / 12.0;
 }
 float shEdge(int k, vec3 w) { vec2 p = abs((uShM[k] * vec4(w, 1.0)).xy * 2.0 - 1.0); return max(p.x, p.y); }
 float sunSoft(vec3 w, vec3 n, out float thick) {
@@ -70,7 +80,7 @@ float sunSoft(vec3 w, vec3 n, out float thick) {
 }
 #elif LEVEL > 0
 float sunSoft(vec3 w, vec3 n, out float thick) {
-  thick = 0.0; float cl = cloudShade(w); if (uShK.x < 0.5) return cl; vec4 S = uShS[0]; float px = S.x * S.y; vec3 p = (uShM[0] * vec4(w + n * px * (1.2 + 1.6 * (1.0 - clamp(dot(n, uSunDir), 0.0, 1.0))), 1.0)).xyz; if (!shIn(p)) return cl; p.z -= (0.012 + px * 0.6) / S.z;
+  thick = 0.0; float cl = cloudShade(w); if (uShK.x < 0.5) return cl; vec4 S = uShS[0]; float px = S.x * S.y; vec3 p = (uShM[0] * vec4(w + n * px * (1.2 + 1.6 * (1.0 - clamp(dot(n, uSunDir), 0.0, 1.0))), 1.0)).xyz; if (!shIn(p)) return cl; p.z -= (SH_BIAS + px * 0.6) / S.z;
   float r = 1.35 * S.x, s = 0.25 * textureLod(uSh0, p, 0.0) + 0.1875 * (textureLod(uSh0, p + vec3(r, r * 0.4, 0.0), 0.0) + textureLod(uSh0, p + vec3(-r * 0.4, r, 0.0), 0.0) + textureLod(uSh0, p + vec3(-r, -r * 0.4, 0.0), 0.0) + textureLod(uSh0, p + vec3(r * 0.4, -r, 0.0), 0.0));
   vec2 q = abs(p.xy * 2.0 - 1.0); return mix(1.0, mix(s, 1.0, smoothstep(0.8, 0.97, max(q.x, q.y))), uShK.y) * cl;
 }

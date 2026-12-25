@@ -45,9 +45,13 @@ export function crease(geo, deg = 40) {
 const raw = (pos, idx, uv) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g; };
 
 // ---- shapes -----------------------------------------------------------------------------------------------------------------
+// The balanced picture uses the detailed shapes with fewer steps round every curve. fine: 1 = all, 0.6 = the balanced version.
+let fine = 1;
+export const fineness = f => { fine = f; };
+const few = (n, least) => (fine === 1 || n <= least ? n : Math.max(least, Math.round(n * fine)));
 // Turned on a lathe round the y axis. profile: [radius, height] from bottom to top (outside).
 export function lathe(profile, seg = 16, deg = 32, arc = Math.PI * 2) {
-  const n = profile.length, pos = [], idx = [], full = arc > 6.28, m = full ? seg : seg + 1;
+  if (seg > 6) seg = few(seg, 6); const n = profile.length, pos = [], idx = [], full = arc > 6.28, m = full ? seg : seg + 1;
   for (let i = 0; i < m; i++) { const a = i / seg * arc, s = Math.sin(a), c = Math.cos(a); for (const [r, y] of profile) pos.push(s * r, y, c * r); }
   for (let i = 0; i < seg; i++) for (let j = 0; j < n - 1; j++) { const a = i * n + j, b = ((i + 1) % m) * n + j; if (profile[j][0] > 1e-6) idx.push(a, b, a + 1); if (profile[j + 1][0] > 1e-6) idx.push(b, b + 1, a + 1); }
   return crease(raw(pos, idx), seg >= 8 ? Math.max(deg, 360 / seg + 6) : deg);
@@ -58,14 +62,14 @@ export function rod(a, b, r, r2 = r, seg = 8, bevel = 0) {
 }
 // A bent tube through points with rounded corners. r may be a function of 0..1 along it.
 export function tube(points, r, { closed = false, seg = 0, sides = 6, tension = 0.25, caps = true } = {}) {
-  const c = new THREE.CatmullRomCurve3(points, closed, 'catmullrom', tension), n = seg || points.length * 5; c.arcLengthDivisions = Math.min(120, n * 2); const f = typeof r === 'function', g = new THREE.TubeGeometry(c, n, f ? 1 : r, sides, closed), p = g.attributes.position;
+  const c = new THREE.CatmullRomCurve3(points, closed, 'catmullrom', tension), n = few(seg || points.length * 5, 4); if (fine < 1 && sides > 4) sides--; c.arcLengthDivisions = Math.min(120, n * 2); const f = typeof r === 'function', g = new THREE.TubeGeometry(c, n, f ? 1 : r, sides, closed), p = g.attributes.position;
   if (f) { const q = v3(0, 0, 0); for (let i = 0; i <= n; i++) { c.getPointAt(i / n, q); const k = r(i / n); for (let j = 0; j <= sides; j++) { const o = i * (sides + 1) + j; p.setXYZ(o, q.x + (p.getX(o) - q.x) * k, q.y + (p.getY(o) - q.y) * k, q.z + (p.getZ(o) - q.z) * k); } } }
   if (caps && !closed) { const idx = Array.from(g.index.array); for (let j = 1; j < sides - 1; j++) { idx.push(0, j + 1, j); const o = n * (sides + 1); idx.push(o, o + j, o + j + 1); } g.setIndex(idx); }
   return g;
 }
-export const ball = (r, a = 12, b = 9) => new THREE.SphereGeometry(r, a, b);
+export const ball = (r, a = 12, b = 9) => new THREE.SphereGeometry(r, few(a, 6), few(b, 4));
 const KEEP = new Map(), keep = (key, fn) => { let g = KEEP.get(key); if (!g) KEEP.set(key, g = fn()); return g; };
-export const cyl = (r, h, seg = 14, r2 = r, k = 0) => keep(`c${r},${h},${seg},${r2},${k}`, () => lathe(k ? [[0, -h / 2], [r - k, -h / 2], [r, -h / 2 + k], [r2, h / 2 - k], [r2 - k, h / 2], [0, h / 2]] : [[0, -h / 2], [r, -h / 2], [r2, h / 2], [0, h / 2]], seg));
+export const cyl = (r, h, seg = 14, r2 = r, k = 0) => keep(`c${fine},${r},${h},${seg},${r2},${k}`, () => lathe(k ? [[0, -h / 2], [r - k, -h / 2], [r, -h / 2 + k], [r2, h / 2 - k], [r2 - k, h / 2], [0, h / 2]] : [[0, -h / 2], [r, -h / 2], [r2, h / 2], [0, h / 2]], seg));
 export const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 // Box with cut edges: catches a line of light. 44 triangles.
 export const bbox = (w, h, d, k = 0.004) => keep(`b${w},${h},${d},${k}`, () => cutBox(w, h, d, k));
@@ -80,7 +84,7 @@ function cutBox(w, h, d, k) {
 }
 // Box with properly round edges (n rows per corner).
 export function rbox(w, h, d, r, n = 2) {
-  if (n < 2) return bbox(w, h, d, r * 0.6);
+  if (n > 1 && fine < 1) n--; if (n < 2) return bbox(w, h, d, r * 0.6);
   const X = w / 2 - r, Y = h / 2 - r, Z = d / 2 - r, g = new THREE.BoxGeometry(1, 1, 1, n * 2 + 1, n * 2 + 1, n * 2 + 1), p = g.attributes.position, N = g.attributes.normal, s = (v, H) => { const i = Math.round((v + 0.5) * (n * 2 + 1)); return i <= n ? [-H, (i / n - 1)] : [H, (i - n - 1) / n]; };
   for (let i = 0; i < p.count; i++) { const [cx, ex] = s(p.getX(i), X), [cy, ey] = s(p.getY(i), Y), [cz, ez] = s(p.getZ(i), Z), k = v => Math.tan(v * Math.PI / 4); _n.set(k(ex), k(ey), k(ez)).normalize(); p.setXYZ(i, cx + _n.x * r, cy + _n.y * r, cz + _n.z * r); N.setXYZ(i, _n.x, _n.y, _n.z); }
   return g;
@@ -106,11 +110,13 @@ export function loft(rings, { deg = 50, caps = true, open = false } = {}) {
 export function oval(c, u, v, a, b, n, k = 2.6) { const out = []; for (let i = 0; i < n; i++) { const t = (i + 0.5) / n * Math.PI * 2, C = Math.cos(t), S = Math.sin(t), r = Math.pow(Math.pow(Math.abs(C), k) + Math.pow(Math.abs(S), k), -1 / k); out.push(c.clone().addScaledVector(u, C * r * a).addScaledVector(v, S * r * b)); } return out; }
 // Swept along a path in the side view: sections half `hy` tall and `hx` wide.
 export function sweep(points, hy, hx, { seg = 20, n = 12, k = 2.6, tension = 0.5, deg = 50 } = {}) {
+  seg = few(seg, 6); n = few(n, 6);
   const c = new THREE.CatmullRomCurve3(points, false, 'catmullrom', tension); c.arcLengthDivisions = seg * 2; const rings = [], X = v3(1, 0, 0); for (let i = 0; i <= seg; i++) { const t = i / seg, p = c.getPointAt(t), d = c.getTangentAt(t), up = d.clone().cross(X).normalize(), sd = up.clone().cross(d).normalize(); rings.push(oval(p, up, sd, typeof hy === 'function' ? hy(t) : hy, typeof hx === 'function' ? hx(t) : hx, n, k)); }
   return loft(rings, { deg });
 }
 // An open skin fn(u, v) -> { p: Vector3, uv: [u, v] }, wound so that it faces `out`; its open edges in `lips` ('u0 u1 v0 v1') turn inwards by `t`.
-export function sheet(nu, nv, fn, { out, lips = '', t = 0.006, deg = 60, su = x => x, sv = x => x } = {}) {
+export function sheet(nu, nv, fn, { out, lips = '', t = 0.006, deg = 60, su = x => x, sv = x => x, exact = false } = {}) {
+  if (!exact) { nu = few(nu, 3); nv = few(nv, 3); }
   const pos = [], uv = [], idx = [], G = []; let hasUv = false;
   for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const q = fn(su(i / nu), sv(j / nv)); G.push(q.p); pos.push(q.p.x, q.p.y, q.p.z); if (q.uv) { hasUv = true; uv.push(q.uv[0], q.uv[1]); } }
   const w = nv + 1; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = i * w + j; idx.push(a, a + w, a + w + 1, a, a + w + 1, a + 1); }

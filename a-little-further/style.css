@@ -489,4 +489,6 @@ html.has-touch.riding[data-input=touch] #touch { visibility: visible; }
   .fork, .banner, .way, .lastword { top: calc(174px + var(--t)); } .lastword { width: calc(100vw - 2 * var(--edge)); } .clocks { left: auto; right: 16px; top: -72px; } .odo > em { display: none; } .signarm { width: 48vw; --tip: 22px; font-size: 13px; } .signarm .tip .ic, .signarm .words, .signarm .l > .ic:first-child + span + .ic + span { display: none; }
   .hud .tl { gap: 5px; } .hud .dial { width: 43px; } .hud .sky, .hud .with, .legend { display: none; } .odo .next span:last-child { max-width: 44vw; } .signarm .h { flex-wrap: wrap; gap: 0 8px; } .bagged { grid-template-columns: 1fr; } #touch .bar { width: 150px; } .prompt { bottom: calc(190px + var(--b)); max-width: 80vw; }
 }
+/* the lightest graphics level: no soft shadows that have to be worked out while riding */
+html[data-picture=low] :is(.fork, .hud .arm, .toast) { filter: none; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition-duration: .01s !important; } }

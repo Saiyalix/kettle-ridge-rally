@@ -155,7 +155,11 @@ export function teachThree(SUNSOFT) {
   C.lights_fragment_begin = C.lights_fragment_begin.slice(0, a) + /* glsl */`
     vec3 alfN = normalize((vec4(normal, 0.0) * viewMatrix).xyz), alfP = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz, alfV = normalize((vec4(vViewPosition, 0.0) * viewMatrix).xyz);
     #if NUM_DIR_LIGHTS > 0
-      getDirectionalLightInfo(directionalLights[0], directLight); float alfT; if (dot(alfN, uSunDir) > 0.0) directLight.color *= sunSoft(alfP, alfN, alfT);
+      getDirectionalLightInfo(directionalLights[0], directLight); float alfT, alfS = 1.0; if (dot(alfN, uSunDir) > -0.1) alfS = sunSoft(alfP, alfN, alfT);
+      #if LEVEL > 1
+        alfS = quadMean(alfS);
+      #endif
+      directLight.color *= alfS;
       RE_Direct(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     #endif
     reflectedLight.directDiffuse += material.diffuseColor * lampsIn(alfP, alfN, 0.2);

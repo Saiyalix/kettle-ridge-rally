@@ -41,15 +41,15 @@ export function photo(g) {
   g.surf('stone'); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.3, r = 0.10 + 0.05 * rnd(i); g.col(shadeOf('#b9b0a0', 0.85 + 0.3 * rnd(i, 1))); stone(g, Math.cos(a) * 0.17, r * 0.25, Math.sin(a) * 0.17, r, r * 0.72, r, i); }
 }
 // A stone: lumps and flat faces from a few cuts.
-export function stone(g, x, y, z, rx, ry, rz, seed = 0, n = N(9, 7, 6), m = N(6, 5, 4)) {
+export function stone(g, x, y, z, rx, ry, rz, seed = 0, n = N(9, 7, 6), m = N(6, 5, 4), tint = null) {
   const cut = Array.from({ length: 7 }, (_, i) => { const a = rnd(seed, i) * TAU, u = rnd(seed, i + 20) * 1.7 - 0.7, c = Math.sqrt(Math.max(0, 1 - u * u)); return [Math.cos(a) * c, u, Math.sin(a) * c, 0.72 + 0.2 * rnd(seed, i + 40)]; });
   const mod = (a, v) => { const t = Math.PI * (v - 0.5), d = [Math.cos(a) * Math.cos(t), Math.sin(t), Math.sin(a) * Math.cos(t)]; let k = 1; for (const c of cut) { const q = d[0] * c[0] + d[1] * c[1] + d[2] * c[2]; if (q > 0.05) k = Math.min(k, c[3] / q); } return k + 0.03 * Math.sin(a * 5 + v * 11 + seed); };
-  return ball(g, x, y, z, rx, ry, rz, n, m, mod);
+  return ball(g, x, y, z, rx, ry, rz, n, m, mod, tint);
 }
 
 // ---- trouble
 export function rock(g) {
-  g.surf('rock').col([1, 1, 1], 1); stone(g, 0, 0.22, 0, 0.54, 0.46, 0.50, 3, N(18, 13, 9), N(11, 8, 6)); if (LV.d) { stone(g, 0.40, 0.06, 0.24, 0.15, 0.12, 0.14, 5); stone(g, -0.36, 0.05, 0.30, 0.11, 0.09, 0.10, 8); stone(g, -0.30, 0.04, -0.36, 0.09, 0.07, 0.10, 9); }
+  g.surf('rock').col([1, 1, 1], 1); stone(g, 0, 0.22, 0, 0.54, 0.46, 0.50, 3, N(18, 13, 9), N(11, 8, 6), q => { const m = N(11, 8, 6), v = 0.5 + 0.5 * Math.min(1, Math.max(0, (q / m - 0.32) / 0.25)); return [v, v, v, 1]; }); if (LV.d) { stone(g, 0.40, 0.06, 0.24, 0.15, 0.12, 0.14, 5); stone(g, -0.36, 0.05, 0.30, 0.11, 0.09, 0.10, 8); stone(g, -0.30, 0.04, -0.36, 0.09, 0.07, 0.10, 9); }
 }
 export function log(g) {
   // bark with ridges and knots, a cut face with rings, a strip of moss

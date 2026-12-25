@@ -116,7 +116,7 @@ export function inkPicture() {
   if (ink) return ink; const cv = document.createElement('canvas'); cv.width = INK_W; cv.height = INK_H; const g = cv.getContext('2d', { alpha: false }); g.fillStyle = BARE; g.fillRect(0, 0, INK_W, INK_H);
   sidePicture(g, false); sidePicture(g, true);
   const honda = (name, c) => { const [x, y, w] = PIC[name]; hondaText(g, x + 6, y + 6, (w - 12) / HONDA_ASPECT, c); }; honda('back', LIGHT); honda('small', GREY);
-  { const [x, y, w, h] = PIC.plate; g.strokeStyle = GREY; g.lineWidth = 8; g.beginPath(); g.roundRect(x + 14, y + 14, w - 28, h - 28, 22); g.stroke(); g.fillStyle = GREY; g.font = 'bold 118px Arial, sans-serif'; g.textAlign = 'center'; g.fillText('XL', x + w / 2, y + 134); g.fillText('650-V', x + w / 2, y + 250); g.textAlign = 'left'; }
+  { const [x, y, w, h] = PIC.plate; g.strokeStyle = GREY; g.lineWidth = 7; g.beginPath(); g.roundRect(x + 9, y + 9, w - 18, h - 18, 22); g.stroke(); g.fillStyle = GREY; g.font = 'bold 142px Arial, sans-serif'; g.lineWidth = 11; g.lineJoin = 'round'; g.textAlign = 'center'; for (const [s, ty] of [['XL', 137], ['650-V', 264]]) { g.fillText(s, x + w / 2, y + ty, w - 44); g.strokeText(s, x + w / 2, y + ty, w - 44); } g.textAlign = 'left'; }
   dial(g, 'speedo', 0, 20, 0, 10); dial(g, 'revs', 0, 1, 8, 10);
   { const [x, y] = PIC.clock; g.fillStyle = GREY; g.font = 'bold 84px monospace'; g.fillText('12045 km', x + 8, y + 86); }
   ink = new THREE.CanvasTexture(cv); ink.anisotropy = 8; ink.generateMipmaps = true; return ink;
@@ -197,7 +197,7 @@ int tag = int(vMat.w + 0.5); int layer = int(vMat.z + 0.5); diffuseColor.rgb = v
   #ifdef HOLES
   if (hole > 0.5) discard;
   #endif
-  vec3 grey = tag == 1 ? vec3(0.108, 0.090, 0.078) : diffuseColor.rgb * 0.2;
+  vec3 grey = tag == 1 ? vec3(0.108, 0.090, 0.078) : diffuseColor.rgb * (layer == 0 && vMat.y < 0.05 ? 0.006 : 0.2);          // the number plate is printed in real black
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0116, 0.102, 0.0513), k.r); diffuseColor.rgb = mix(diffuseColor.rgb, grey, k.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.83, 0.74), k.b * (layer == 2 ? 0.32 : 1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008), hole); }
 #endif
 vec3 kA = abs(vObjN), kX = dFdx(vObj), kY = dFdy(vObj); vec2 kU, kUx, kUy;

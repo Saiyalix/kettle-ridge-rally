@@ -23,7 +23,7 @@ const POSE = ['x', 'y', 'z', 'heading', 'lean', 'pitch', 'slide', 'steer', 'fork
 const ANGLES = new Set(['course', 'heading']);
 
 // Where and when the bike rides behind the title. The last one is for people who play in the evening.
-const SHOW = [{ region: 'meadow', time: 17.9 }, { region: 'pines', time: 17.6 }, { region: 'coast', time: 18.2 }, { region: 'autumn', time: 17.8 }, { region: 'coast', time: 19.2 }];
+const SHOW = [{ region: 'meadow', time: 17.9 }, { region: 'pines', time: 16.6 }, { region: 'coast', time: 18.2 }, { region: 'autumn', time: 17.8 }, { region: 'coast', time: 18.7 }];
 
 class App {
   constructor() {

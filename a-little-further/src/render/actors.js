@@ -18,7 +18,7 @@ const MOVE = /* glsl */`
       float ph = aAnim.x + leg + (position.z < 0.0 ? 0.55 : 0.0), a = sin(ph) * aAnim.y, k = max(cos(ph), 0.0) * aAnim.y * 1.5, d = hip - position.y, e = max(hip * 0.48 - position.y, 0.0);
       transformed.z += sin(a) * d - sin(k) * e; transformed.y += (1.0 - cos(a)) * d + (1.0 - cos(k)) * e;
     } else if (T_ > 3.5 && T_ < 4.5) {
-      vec3 q = position - vec3(0.0, aJoint.yz); float w = smoothstep(-0.16, 0.16, q.z), n = aAnim.z * 1.25 * w, y = aAnim.w * w, c = cos(n), s = sin(n), cy = cos(y), sy = sin(y); q *= 1.0 + 0.30 * aAnim.z * w;
+      vec3 q = position - vec3(0.0, aJoint.yz); float w = smoothstep(-0.06 * hip, 0.30 * hip, q.z), n = aAnim.z * 1.25 * w, y = aAnim.w * w, c = cos(n), s = sin(n), cy = cos(y), sy = sin(y); q *= 1.0 + 0.30 * aAnim.z * w;
       q = vec3(q.x, q.y * c - q.z * s, q.y * s + q.z * c); q = vec3(q.x * cy + q.z * sy, q.y, q.z * cy - q.x * sy); transformed = q + vec3(0.0, aJoint.y - aJoint.w * aAnim.z * w, aJoint.z); NORMAL_
     } else if (T_ > 6.5) { float w = max(position.y - 0.5, 0.0); transformed.x += sin(uTime * 9.0) * w * 0.35 * aAnim.y + sin(uTime * 2.3) * w * 0.10; }
   }
@@ -79,7 +79,7 @@ export class Actors {
       else if (k === 'mud') { if (d < 90) this.put('clods', o.x, o.y, o.z, o.heading, [o.data?.wide || 1, 1, o.data?.len || 1.5]); }
       else if (k === 'can' || k === 'tools' || k === 'parcel') { const g = 1.25 * (1 + clamp((d - 25) / 95, 0, 1.3) * 0.9), y = o.y + 0.25 + 0.48 * g + Math.sin(t * 2 + h * 9) * 0.08 * g; this.put(k, o.x, y, o.z, t * 1.1 + h * 6, g); this.put('halo', o.x, y, o.z, 0, 0.9 * g + 0.12 * Math.sin(t * 2.2 + h * 9)); if (d > 14 && d < 230) this.glint(o, y + 0.25 * g, d, dt, 1.4); }
       else if (k === 'photo') { this.put('photo', o.x, this.route.height(o.x, o.z) - 0.05, o.z, o.heading + Math.PI - (o.data?.side || 1) * 0.35, 1.15); this.put('halo', o.x, o.y + 1.1, o.z, 0, 1.5 + 0.12 * Math.sin(t * 2.2)); if (d > 14 && d < 230) this.glint(o, o.y + 2.1, d, dt, 1.4); }
-      else if (k === 'rock') { const R = REGIONS[leg.spec.region].rock; this.put('rock', o.x, o.y - 0.04, o.z, o.heading, (o.r || 0.42) / 0.42, lin(R)); if (this.low) this.put('blob', o.x, o.y + 0.03, o.z, 0, 0.75 * o.r / 0.42); }
+      else if (k === 'rock') { this.put('rock', o.x, o.y - 0.04, o.z, o.heading, (o.r || 0.42) / 0.42, onRoad(leg.spec.region, leg.spec.road)); if (this.low) this.put('blob', o.x, o.y + 0.03, o.z, 0, 0.75 * o.r / 0.42); }
       else if (k === 'log') this.put('log', o.x, o.y, o.z, o.heading, [o.data?.len || 3, 1, 1]);
       else if (k === 'branch') { const L = o.data?.len || 2.4; this.put('branch', o.x, o.y, o.z, o.heading + (h > 0.5 ? Math.PI : 0), [L, 1.15, 1.25], lin(REGIONS[leg.spec.region].leaf[leg.spec.region === 'pines' || leg.spec.region === 'snow' ? 'pine' : 'oak'])); }
       else if (k === 'cone') this.put('cone', o.x, o.y, o.z, h * 6, 1.05);
@@ -87,7 +87,7 @@ export class Actors {
       else if (k === 'sheep' || k === 'cow') {
         const sp = Math.abs(o.v || 0), run = clamp(sp / 4, 0, 1); o._ph = (o._ph || h * 6) + dt * (sp * (k === 'cow' ? 3.2 : 4.6)); const seen = Math.hypot(o.x - v.bike.x, o.z - v.bike.z) < 34 + h * 16, graze = sp < 0.15 && !seen ? (Math.sin(t * 0.35 + h * 20) > -0.1 ? 1 : 0) : 0; o._nod = damp(o._nod || 0, graze, 2.2, dt); if (o._h === undefined) o._h = o.heading; o._h += wrapAngle(o.heading - o._h) * (1 - Math.exp(-7 * dt));
         const chew = o._nod * 0.06 * Math.sin(t * 5 + h * 9), hop = k === 'sheep' ? Math.abs(Math.sin(o._ph)) * 0.10 * run : Math.abs(Math.sin(o._ph)) * 0.03 * run;
-        const look = seen && sp < 2 ? clamp(wrapAngle(Math.atan2(v.bike.x - o.x, v.bike.z - o.z) - o._h), -1.1, 1.1) : 0.25 * Math.sin(t * 0.4 + h * 30) * (1 - o._nod); o._look = damp(o._look || 0, look, 3, dt); o._st = damp(o._st || 0, sp > 0.15 ? 0.34 + run * 0.32 : 0, 6, dt);
+        const look = seen && sp < 2 ? clamp(wrapAngle(Math.atan2(v.bike.x - o.x, v.bike.z - o.z) - o._h), k === 'cow' ? -0.6 : -0.95, k === 'cow' ? 0.6 : 0.95) : 0.25 * Math.sin(t * 0.4 + h * 30) * (1 - o._nod); o._look = damp(o._look || 0, look, 3, dt); o._st = damp(o._st || 0, sp > 0.15 ? 0.34 + run * 0.32 : 0, 6, dt);
         this.put(k, o.x, o.y + hop, o.z, o._h, o.scale || 1, k === 'cow' ? COWS[o._id % 4] : WHITE, [o._ph, o._st, o._nod * 0.95 + chew, o._look], 0, Math.sin(o._ph) * 0.025 * o._st); if (this.low) this.put('blob', o.x, o.y + 0.03, o.z, o._h, k === 'cow' ? [0.6, 1, 1.1] : [0.5, 1, 0.75]);
       } else if (k === 'tractor' || k === 'camper') {
         const sp = Math.abs(o.v || 0), b = 0.012 + 0.018 * clamp(sp / 5, 0, 1); o._tilt = v.slope ? v.slope(o) : 0; this.put(k, o.x, o.y + Math.sin(t * 17 + h) * b, o.z, o.heading, 1, WHITE, null, -o._tilt, Math.sin(t * 6.1) * 0.008); if (this.low) this.put('blob', o.x, o.y + 0.03, o.z, o.heading, [1.4, 1, k === 'camper' ? 3.6 : 2.6]);
@@ -136,6 +136,11 @@ export class Actors {
     for (const s of [1, -1]) { const x = s * (w + 0.12); g.surf('wood').col('#fbf4e2'); g.rbox(x, iy - 0.8, lip, 0.055, 2.05, 0.055, 0.012); g.surf('paint').col('#f0c544'); g.lathe(x, iy + 1.25, lip, [[0.04, 0], [0.045, 0.03], [0.02, 0.06], [0, 0.065]], N(9, 7, 5)); g.surf('cloth').col('#e2583e'); const k = N(6, 4, 1), W = i => [x + s * (0.03 + 0.55 * i / k), Math.sin(i / k * 5) * 0.045 * i / k], T = i => 0.20 * (1 - i / k); for (let i = 0; i < k; i++) { const [xa, za] = W(i), [xb, zb] = W(i + 1), q = [[xa, iy + 1.02 - T(i), lip + za], [xb, iy + 1.02 - T(i + 1), lip + zb], [xb, iy + 1.02 + T(i + 1), lip + zb], [xa, iy + 1.02 + T(i), lip + za]]; g.quad(...q); g.quad(...q.slice().reverse()); } }
     const q = new THREE.Mesh(g.build(), this.M.solid); q.position.set(o.x, y0, o.z); q.rotation.y = o.heading; q.castShadow = true; q.receiveShadow = true; this.root.add(q); return q;
   }
+}
+// Rocks on the road must stand out from it: clearly paler than a dark road, clearly darker than a pale one (sand, snow, light gravel).
+const _rocks = {}, light = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+function onRoad(region, road) {
+  return _rocks[region + road] ||= (() => { const P = REGIONS[region], stone = lin(P.rock), way = lin(P.road[road] || P.road.tarmac), L = light(way), want = L < 0.36 ? Math.max(0.58, L * 2.0) : L * 0.34, k = want / light(stone); return stone.map((v, i) => { const c = v * k, grey = want * [1.08, 1, 0.78][i]; return Math.min(0.92, k > 1 ? c + (grey - c) * 0.45 : c); }); })();
 }
 const ROAD_EDGE = { tarmac: lin('#6e6d72'), gravel: lin('#a89a86'), dirt: lin('#8a6a4c') };
 // What lies beside Walter's bike: its own engine, or its seat, on a cloth with tools.

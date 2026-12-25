@@ -1,6 +1,7 @@
 // Warming up while the start picture is still on the screen: everything that would be seen (or built) for the first time during a ride is
 // done once here, one small piece per frame, so the first stop, the first lake or the first signpost doesn't make the game stutter.
 import * as THREE from 'three';
+import { SOFT } from './light.js';
 import { Place } from './places.js';
 import { makeForkSign } from './sign.js';
 
@@ -10,11 +11,18 @@ export const reliefJobs = view => { const r = view.detail.jobs(), jobs = []; for
 // A list of small jobs. `keep` (a group near the camera, drawn once, then hidden) keeps its materials alive so nothing has to be prepared twice.
 export function warmJobs(view) {
   const M = view.M, keep = new THREE.Group(), jobs = [], g = new THREE.BufferGeometry(), A = (n, s, f = 0) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * s).fill(f), s)); keep.name = 'warm'; keep.visible = false; view.scene.add(keep);
-  A('position', 3); A('normal', 3, 0.5); A('uv', 2); A('color', 4, 1); A('aP', 4, 1); const put = (m, sh) => { const q = new THREE.Mesh(g, m); q.frustumCulled = false; q.receiveShadow = !!sh; keep.add(q); };       // a triangle without size
+  A('position', 3); A('normal', 3, 0.5); A('uv', 2); A('color', 4, 1); A('aP', 4, 1); const bare = g.clone(); bare.deleteAttribute('normal');      // particles and water have no normals, and with them they would count as another shader
+  const put = (m, sh, soft) => { if (!m) return; const q = new THREE.Mesh(m.isShaderMaterial ? bare : g, m); q.frustumCulled = false; q.receiveShadow = !!sh; if (soft) q.layers.set(SOFT); keep.add(q); };       // a triangle without size
   jobs.push(...reliefJobs(view));
-  jobs.push(() => { put(M.water); put(M.puddle); put(M.patch, true); put(M.glow); put(view.marks.mat, true); put(view.wind.mesh.material); put(view.lh.material); put(M.solid, true); });
+  jobs.push(() => { put(M.water, false, true); put(M.puddle, false, true); put(view.fx.mat, false, true); for (const k in view.weather.items) { const w = view.weather.items[k]; put(w.material, false, w.layers.mask !== 1); } for (const k of ['flock', 'flies', 'plane']) { const w = view.life[k]; if (w) put(w.material, false, w.layers.mask !== 1); } put(M.patch, true); put(M.glow); put(view.marks.mat, true); put(view.wind.mesh.material, false, view.wind.mesh.layers.mask !== 1); put(view.lh.material); put(M.solid, true); keep.children[keep.children.length - 1].castShadow = true; });
   for (const k of ['cafe', 'fuel', 'garage', 'market', 'camp', 'view']) jobs.push(() => { const p = new Place(STOP(k), 'meadow', M); if (k !== 'cafe') { p.dispose(); return; } p.group.traverse(o => { o.frustumCulled = false; }); p.group.scale.setScalar(1e-4); keep.add(p.group); });
   jobs.push(() => { const s = makeForkSign({ x: 0, y: -900, z: 0, heading: 0, left: ROAD, right: ROAD }, M); s.group.traverse(o => { o.frustumCulled = false; }); s.group.scale.setScalar(1e-4); keep.add(s.group); });
-  jobs.push(() => { keep.visible = true; view.warmed = view.drawn; });                                   // drawn once, together with the first real picture
-  return { jobs, total: jobs.length, done: () => { keep.visible = false; } };
+  // One picture that nobody sees (view.render draws the real one right after it): everything that exists is switched on, so its shaders are there before the ride.
+  const off = [], seen = [], W = { jobs, total: jobs.length, step: 0, ok: false };
+  jobs.push(() => { for (const k of ['ground', 'road', 'plant', 'grass', 'cover']) { if (!M[k]) continue; put(M[k], true); if (k === 'ground' || k === 'road') continue; const q = keep.children.pop(), i = new THREE.InstancedMesh(g, M[k], 1); i.setColorAt(0, new THREE.Color(1, 1, 1)); i.frustumCulled = false; i.receiveShadow = true; q.parent = null; keep.add(i); } }); W.total = jobs.length;
+  // When the small jobs are done: the graphics card gets all shaders in one go and makes them side by side, while the road is being built.
+  W.compile = () => { W.step = 1; const go = () => { W.ok = true; }; view.precompile_().then(go, go); };
+  // (three makes the shadow shaders for the lights of the picture before. This is the first picture, so it hears about the lights here, or they are all made twice. Not on high: there the picture before is the soft layer, without lights, just like now.)
+  const on = () => { if (view.lv !== 'high') view.renderer.compile(new THREE.Object3D(), view.camera, view.scene); view.post.all = true; view.scene.traverse(o => { if (!o.visible && !o.isLight) { off.push(o); o.visible = true; }   /* not the lights: another number of lights means other shaders, all of them a second time */  if (o.isMesh && o.frustumCulled) { seen.push(o); o.frustumCulled = false; } }); };
+  W.on = on; W.done = () => { W.step = 3; view.post.all = false; for (const o of off) o.visible = false; for (const o of seen) o.frustumCulled = true; off.length = seen.length = 0; keep.visible = false; }; return W;
 }

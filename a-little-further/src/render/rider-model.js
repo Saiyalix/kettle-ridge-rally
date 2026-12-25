@@ -1,7 +1,7 @@
 // The rider: touring jacket, adventure helmet with peak and mirrored visor, gloves, boots. Sits on the Transalp (same origin as bike-model.js).
 // One soft skin over 15 bones, modelled in the normal riding pose, so that this is the pose that looks best. How the rider moves is all in update().
 import * as THREE from 'three';
-import { Kit, Dirt, v3, at, along, lathe, tube, ball, cyl, bbox, rbox, loft, sheet, spl, mix, clamp, sm, curve } from './bike-parts.js';
+import { Kit, Dirt, v3, at, along, lathe, tube, ball, cyl, bbox, rbox, fineness, loft, sheet as skinOf, spl, mix, clamp, sm, curve } from './bike-parts.js';
 import { RIDER, twoInOne } from './bike-model.js';
 import { makeSkin, picUv } from './decals.js';
 import { U } from './materials.js';
@@ -16,6 +16,7 @@ function joint(out, a, b, la, lb, pole) {
   const x = (la * la - lb * lb + D * D) / (2 * D), h = Math.sqrt(Math.max(0, la * la - x * x));
   t2.copy(pole).addScaledVector(t1, -pole.dot(t1)).normalize(); return out.copy(a).addScaledVector(t1, x).addScaledVector(t2, h);
 }
+const sheet = (nu, nv, fn, o) => skinOf(nu, nv, fn, { ...o, exact: true });         // patches lie on each other here: they must keep the same steps
 const drop = (x, ta) => ta * (Math.sqrt(x * x + 0.0016) - 0.04);                   // how far a bent limb falls away beside its joint
 const S = { '-1': 3, 1: 9 };                                    // bones: 0 root, 1 torso, 2 head; per side: +0 upper arm, +1 forearm, +2 thigh, +3 shin, +4 hand, +5 boot
 
@@ -33,7 +34,7 @@ function riderShape(hi, B) {
   // ---- body
   k.bone(1); const n = H(24, 14), ys = hi ? [-0.075, -0.045, -0.01, 0.025, 0.06, 0.095, 0.13, 0.17, 0.22, 0.27, 0.32, 0.365, 0.41, 0.435, 0.46, 0.487, 0.508] : [-0.075, 0.0, 0.08, 0.2, 0.3, 0.38, 0.43, 0.465, 0.508], N = ys.length - 1;
   const hem = q => sm(0.045, -0.075, q.clone().applyMatrix4(inv).y), inv = new THREE.Matrix4().copy(T).invert(), body = (y0, y1, a0, a1, nu, nv, o, mat, x = {}) => k.add(sheet(nu, nv, (u, v) => ({ p: bodyAt(mix(y0, y1, u), mix(a0, a1, v), (typeof o === 'function' ? o(u, v) : o) + (hi ? 0 : 0.007)) }), { out: p => v3(p.x, 0, p.z), ...x }), mat, { m: T });
-  k.add(sheet(N, n, (u, v) => ({ p: bodyAt(ys[Math.round(u * N)], v * 6.28318) }), { out: p => v3(p.x, 0, p.z), lips: 'u0', t: 0.012, deg: 70 }), 'jacket', { m: T, flex: hem });
+  k.add(sheet(N, n, (u, v) => ({ p: bodyAt(ys[Math.round(u * N)], v * 6.28318) }), { out: p => v3(p.x, 0, p.z), exact: true, lips: 'u0', t: 0.012, deg: 70 }), 'jacket', { m: T, flex: hem });
   { const e = (y, x, f, b, m2 = H(18, 10)) => Array.from({ length: m2 }, (_, i) => { const a = (i + 0.5) / m2 * 6.28318, C = Math.cos(a), Q = Math.sin(a), r = Math.pow(Math.pow(Math.abs(C), 2.6) + Math.pow(Math.abs(Q), 2.6), -1 / 2.6); return v3(C * r * x, y, Q * r * (Q > 0 ? f : b)); }); k.add(loft([e(-0.13, 0.12, 0.09, 0.115), e(-0.108, 0.155, 0.12, 0.142), e(-0.05, 0.166, 0.128, 0.146), e(0.0, 0.16, 0.12, 0.13)]), 'pants', { m: T }); }
   // the name on the back: what you look at for most of the trip
   k.add(sheet(H(3, 1), H(12, 6), (u, v) => { const x = mix(-0.142, 0.142, v), y = mix(0.388, 0.426, u), w = curveOf(1, y), b = -curveOf(3, y), t = Math.min(0.999, Math.abs(x) / w), z = -b * Math.pow(1 - Math.pow(t, 2.7), 1 / 2.7); return { p: v3(-x, y, z + 0.004 - 0.003), uv: picUv('back', v, u) }; }, { out: v3(0, 0, -1) }), 'jacket', { m: T, pic: true });
@@ -82,7 +83,7 @@ function riderShape(hi, B) {
     }
     // glove: gauntlet, back of the hand, fingers round the grip
     const g0 = E.clone().lerp(G, 0.745), hd = p => [b + 4, sm(0.0, 0.075, near(p, g0, db))]; k.bone(b + 1); const bk = v3(0, 1, 0).addScaledVector(db, -db.y).normalize(), hr = (t, w, th, lift) => { const c = E.clone().lerp(G, t).addScaledVector(bk, lift); const m2 = H(12, 7); return Array.from({ length: m2 }, (_, i) => { const a = i / m2 * 6.28318, C2 = Math.cos(a), S2 = Math.sin(a), r = Math.pow(Math.pow(Math.abs(C2), 2.8) + Math.pow(Math.abs(S2), 2.8), -1 / 2.8); return c.clone().addScaledVector(x, C2 * r * w).addScaledVector(bk, S2 * r * th); }); };
-    k.add(loft([hr(0.735, 0.046, 0.043, 0), hr(0.76, 0.0465, 0.043, 0.001), hr(0.83, 0.036, 0.031, 0.003), hr(0.89, 0.041, 0.026, 0.011), hr(0.96, 0.047, 0.021, 0.019), hr(1.02, 0.046, 0.014, 0.021)], { deg: 60 }), 'glove', { w: hd });
+    k.add(loft([hr(0.735, H(0.046, 0.038), H(0.043, 0.035), 0), hr(0.76, H(0.0465, 0.039), H(0.043, 0.036), 0.001), hr(0.83, 0.036, 0.031, 0.003), hr(0.89, 0.041, 0.026, 0.011), hr(0.96, 0.047, 0.021, 0.019), hr(1.02, 0.046, 0.014, 0.021)], { deg: 60 }), 'glove', { w: hd });
     k.bone(b + 4); const hm = M(b + 4), gc = [-0.012, 0.0], arc = (cx, r, a0, a1, sk = 0) => Array.from({ length: 6 }, (_, i) => { const a = mix(a0, a1, i / 5); return v3(cx + sk * i / 5, gc[0] + Math.sin(a) * r, gc[1] + Math.cos(a) * r); });
     if (hi) { for (let i = 0; i < 4; i++) { const cx = s * (-0.033 + i * 0.022), r = 0.0305 - Math.abs(i - 1.3) * 0.0008; k.add(tube(arc(cx, r, 1.75, -2.3), t => 0.0108 - 0.0022 * t, { seg: 7, sides: 5 }), 'glove', { m: hm }); k.add(ball(1, 6, 4), 'pad', { m: hm.clone().multiply(at(v3(cx, gc[0] + 0.0385, 0.007), 0, 0, 0, [0.0095, 0.006, 0.0125])) }); } k.add(tube(arc(s * -0.055, 0.03, 2.4, 4.6, s * 0.03), t => 0.0118 - 0.0025 * t, { seg: 6, sides: 5 }), 'glove', { m: hm }); k.add(bbox(0.036, 0.004, 0.016, 0.0015), 'pad', { m: along(E.clone().lerp(G, 0.815).addScaledVector(bk, 0.036), E.clone().lerp(G, 0.85).addScaledVector(bk, 0.039)).multiply(at(v3(0, 0, 0), Math.PI / 2)), bone: b + 1 }); }
     else k.add(tube(arc(0, 0.031, 1.9, -2.1), 0.0135, { seg: 5, sides: 5 }), 'glove', { m: hm.clone().multiply(at(v3(0, 0, 0), 0, 0, 0, [3.4, 1, 1])) });
@@ -105,8 +106,8 @@ function riderShape(hi, B) {
 
 export function makeRider({ jacket = '#8a3b2e', quality = null } = {}) {
   const group = new THREE.Group(), B = Array.from({ length: 15 }, () => new THREE.Bone()), [root, torso, head] = B; for (const b of B) if (b !== root) root.add(b); group.add(root);
-  const dirt = new Dirt(0.1, 0.8), colour = new THREE.Color(jacket); let level = null, mesh = null, skin = null, skeleton = null; const shapes = {};
-  const build = q => { if (q === level) return; if (mesh) { group.remove(mesh); mesh.geometry.dispose(); skin.dispose(); } level = q; const hi = q !== 'low', shape = h => shapes[h]; if (!shapes[hi].baked) { shapes[hi].bakeShade([], 0.17); shapes[hi].baked = true; } skin = makeSkin(q); skin.userData.u.uJacket.value = colour; mesh = twoInOne(shape(hi), shape(false), skin, skeleton); group.add(mesh); R.tris = { solid: shapes[hi].tris, shadow: shapes[false].tris }; };
+  const dirt = new Dirt(0.1, 0.8), colour = new THREE.Color(jacket); let level = null, mesh = null, skin = null, skeleton = null, ride = null; const shapes = {};
+  const build = q => { if (q === level) return; if (mesh) { group.remove(mesh); mesh.geometry.dispose(); skin.dispose(); } level = q; const hi = q; if (!shapes[hi]) { fineness(hi === 'mid' ? 0.56 : 1); shapes[hi] = riderShape(hi !== 'low', ride); fineness(1); } const shape = h => shapes[h]; if (!shapes[hi].baked) { shapes[hi].bakeShade([], 0.17); shapes[hi].baked = true; } skin = makeSkin(q); skin.userData.u.uJacket.value = colour; mesh = twoInOne(shape(hi), shape('low'), skin, skeleton); group.add(mesh); R.tris = { solid: shapes[hi].tris, shadow: shapes.low.tris }; };
   const hip = v3(0, 0, 0), A = v3(0, 0, 0), E = v3(0, 0, 0), M = v3(0, 0, 0), pole = v3(0, 0, 0), grip = v3(0, 0, 0), foot = v3(0, 0, 0), up2 = v3(0, 0, 0), G2 = [v3(0, 0, 0), v3(0, 0, 0)]; let look = 0, hang = 0, stand = 0, down = 0, sit = 0, tuck = 0, kick = 0, t = 0, seatY = null, ry = 0, rv = 0;
   const ramp = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, lim = (v, a) => Math.max(-a, Math.min(a, v));
   const R = {
@@ -142,6 +143,6 @@ export function makeRider({ jacket = '#8a3b2e', quality = null } = {}) {
     dirt, tris: {}, dispose() { if (mesh) { mesh.geometry.dispose(); skin.dispose(); skeleton.dispose(); } },
   };
   // the riding pose is the pose the skin is made in
-  R.update({ speed: 12 }, 0); group.updateMatrixWorld(true); skeleton = new THREE.Skeleton(B); shapes[true] = riderShape(true, B); shapes[false] = riderShape(false, B);
+  R.update({ speed: 12 }, 0); group.updateMatrixWorld(true); skeleton = new THREE.Skeleton(B); ride = B.map(b => ({ matrixWorld: b.matrixWorld.clone() })); shapes.low = riderShape(false, ride);
   if (quality) build(quality); return R;
 }

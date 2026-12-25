@@ -65,6 +65,9 @@ function crownOf(seed, { h, r, flat }, ring, low = 1) {
 // lod 0 near, 1 middle, 2 far
 export function broad(g, lod, o) {
   const { h = 8, r = 2.7, trunk: tr = 0.34, bark = BARK, seed = 1, flat = 0.82, ring = 5, low = 1, size = 0.62, far = 1 } = o, K = crownOf(seed, { h, r, flat }, ring, low), lean = rr(1, seed, -0.35, 0.35), base = K.cy - K.H * 0.5;
+  if (lod === 3) {                                                   // only for shadows: a few balls, a little smaller than the crown
+    g.cyl(0, 0, 0, tr * 0.9, tr * 0.5, K.cy, 3, false); body(g, [...K.L.filter((c, i) => i < ring && i % 2 === 0), K.L[ring], K.L[ring + 1]].map((c, i, A) => [c[0] * 0.92, c[1], c[2] * 0.92, c[3] * (i < A.length - 2 ? 1.12 : 1), c[4] * 1.0, c[5] * (i < A.length - 2 ? 1.12 : 1)]), K.C, 0, 0.04, seed, 1, -1e9, 0.7); return;
+  }
   if (lod === 2) {
     g.surf('bark').col(bark).cyl(0, 0, 0, tr, tr * 0.6, K.cy, 3, false); g.surf('leaf');
     body(g, K.L.slice(0, ring + 2).map(c => [c[0], c[1], c[2], c[3] * 1.12, c[4] * 1.12, c[5] * 1.12]), K.C, 0, 0.04, seed, 1.02, -1e9, 0.8); return;
@@ -75,6 +78,17 @@ export function broad(g, lod, o) {
   K.L.forEach((c, i) => { if (lod && (i % 2 || i >= ring)) return; if (i >= ring && i < ring + 2) return; const y = base * rr(i, seed + 8, 0.62, 0.95); branch(g, [lean * 0.35, y, lean * 0.15], [c[0] * 0.86, c[1] - c[4] * 0.35, c[2] * 0.86], tr * 0.42, lod ? 3 : 4); });
   g.surf('leaf'); body(g, thin(K.L, lod ? 0.93 : 0.92), K.C, 0, 0.06, seed, lod ? 0.94 : 0.86, -1e9, lod ? 0.9 : 0.8);
   const F = thin(K.L, 0.96); if (lod) sprays(g, F, K.C, 60, size * 2.0, seed + 20, { fingers: 1, wide: 0.75, lift: 0.5 }); else sprays(g, F, K.C, 160, size * 1.2, seed + 20, { fingers: 3, lift: 0.34, wide: 0.54, low: -0.75 });
+}
+// A tree far away: two or three balls and a stem, about 40 triangles.
+export function dot(g, { h, r, flat = 0.82, trunk: tr = 0.34, bark = BARK, seed = 1 }) {
+  const H = r * flat, cy = h - H; g.surf('bark').col(bark).cyl(0, 0, 0, tr, tr * 0.7, cy - H * 0.4, 3, false); g.surf('leaf');
+  body(g, [[r * 0.12, cy - H * 0.12, 0, r * 0.96, H * 0.66, r * 0.92], [-r * 0.16, h - H * 0.62, r * 0.1, r * 0.66, H * 0.62, r * 0.7]], [0, cy - H * 0.25, 0], 0, 0.10, seed, 1.02, -1e9, 0.9);
+}
+export function birchDot(g) { g.surf('bark').col('#ece7dc').cyl(0, 0, 0, 0.2, 0.14, 4, 3, false); g.surf('leaf'); body(g, [[0.1, 4.9, 0, 1.8, 1.7, 1.75], [0, 7.0, 0, 1.2, 1.95, 1.2]], [0, 5.4, 0], 0, 0.08, 9, 1.0, -1e9, 0.9); }
+// A fir far away: three cones, 20 triangles (with snow 32).
+export function firDot(g, { h, r, snow = false }) {
+  g.surf('bark').col(BARK2).cyl(0, 0, 0, 0.3, 0.24, h * 0.16, 3, false);
+  for (const [t0, t1, k] of [[0.11, 0.58, 0.96], [0.36, 0.80, 0.70], [0.62, 1.0, 0.44]]) { g.surf('needle').col(grey(0.84 + t0 * 0.3), 1).cyl(0, h * t0, 0, r * k, 0, h * (t1 - t0) * 1.04, 5, false, t0 * 17); if (snow) g.surf('snow').col('#f4f9fd').cyl(0, h * (t0 + (t1 - t0) * 0.18), 0, r * k * 0.86, 0, h * (t1 - t0) * 0.92, 5, false, t0 * 17 + 0.1); }
 }
 // Birch: a slim white stem, leaves hanging in veils around it.
 export function birch(g, lod, seed) {
@@ -160,10 +174,14 @@ export function cactus(g, lod, arms) {
 // ------------------------------------------------------------ small plants. Their normals look up: they take the light of the ground they stand on.
 const UP = [0, 1, 0];
 function blade(g, x, z, a, h, l, w, bend = 2, y = -0.05) {                       // a leaf of grass, bowing towards a; you see it from one side
+  if (few) { if (nth++ % few) return; w *= 0.4 + 0.75 * few; bend = 1; }
   const c = Math.cos(a), s = Math.sin(a), px = -s * w, pz = c * w, n = nrm([c * 0.45, 1, s * 0.45]), B0 = [x - px, y, z - pz], B1 = [x + px, y, z + pz], T = [x + c * l, h, z + s * l];
   if (bend < 2) { g.triN(B0, T, B1, UP, n, UP); return; }
   const m = [x + c * l * 0.32, h * 0.64, z + s * l * 0.32], M0 = [m[0] - px * 0.72, m[1], m[2] - pz * 0.72], M1 = [m[0] + px * 0.72, m[1], m[2] + pz * 0.72]; g.triN(B0, M0, M1, UP, n, n); g.triN(B0, M1, B1, UP, n, UP); g.triN(M0, T, M1, n, n, n);
 }
+// Cover further away: one blade in two or three, broader, so the ground keeps its colour with fewer triangles.
+let few = 0, nth = 0;
+export const sparse = (f, k = 2) => g => { few = k; nth = 0; try { f(g); } finally { few = 0; } };
 const ramp = (g, y, h) => g.shade(0, h, 0.94, 1.30);                              // at the root the colour of the ground itself, lighter towards the tip
 export function grass(g, lod) {
   g.surf('grass'); ramp(g, 0, 0.55); const T = lod ? 4 : 6, B = lod ? 6 : 13;
@@ -174,8 +192,9 @@ export function grass(g, lod) {
 export function flower(g, lod, cup) {
   for (let i = 0; i < 11; i++) {
     const a = i * 2.4 + 0.4 + cup, r = 0.2 + 1.0 * Math.sqrt(i / 11), x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.24 + 0.24 * rnd(i, 3), t = 0.35 * rnd(i, 5), tx = Math.cos(a * 2) * t * 0.1, tz = Math.sin(a * 2) * t * 0.1, X = x + tx, Z = z + tz;
-    g.surf('grass').col('#7fa552').tri(x - 0.012, -0.05, z, X, h, Z, x + 0.012, -0.05, z); g.tri(x, -0.05, z - 0.012, X, h, Z, x, -0.05, z + 0.012); if (!lod) { blade(g, x, z, a + 1, 0.2, 0.16, 0.036, 1); blade(g, x, z, a + 4, 0.17, 0.15, 0.036, 1); }
-    g.surf('leaf'); const P = lod ? 4 : cup ? 5 : 7, R = cup ? 0.10 : 0.125, up = cup ? 0.085 : 0.018, turn = i * 0.7;
+    g.surf('grass').col('#7fa552').tri(x - 0.012, -0.05, z, X, h, Z, x + 0.012, -0.05, z); if (!lod) { g.tri(x, -0.05, z - 0.012, X, h, Z, x, -0.05, z + 0.012); blade(g, x, z, a + 1, 0.2, 0.16, 0.036, 1); blade(g, x, z, a + 4, 0.17, 0.15, 0.036, 1); }
+    if (lod) { const R = cup ? 0.115 : 0.14, u = i * 0.7, y = h + (cup ? 0.07 : 0.015), P = q => [X + Math.cos(u + q) * R, y, Z + Math.sin(u + q) * R]; g.surf('leaf').col(grey(0.97), 1).quad(P(4.71), P(3.14), P(1.57), P(0)); if (cup) for (const q of [0, 2.09, 4.19]) g.tri(X, h - 0.05, Z, ...P(q), ...P(q + 2.09)); else g.surf('grass').col('#f3c23c').quad(...[4.71, 3.14, 1.57, 0].map(q => { const p = P(q); return [lerp(X, p[0], 0.36), y + 0.012, lerp(Z, p[2], 0.36)]; })); continue; }
+    g.surf('leaf'); const P = cup ? 5 : 7, R = cup ? 0.10 : 0.125, up = cup ? 0.085 : 0.018, turn = i * 0.7;
     for (let k = 0; k < P; k++) { const u = turn + k / P * TAU, v = TAU / P * (cup ? 0.62 : 0.44), at = (q, l, y) => [X + Math.cos(q) * l, h + y, Z + Math.sin(q) * l], n = nrm([Math.cos(u) * (cup ? -0.4 : 0.3), 1, Math.sin(u) * (cup ? -0.4 : 0.3)]); g.col(grey(0.95 + 0.1 * (k % 2)), 1); g.triN([X, h, Z], at(u + v, R * 0.86, up), at(u - v, R * 0.86, up), n, n, n); if (!lod) g.triN(at(u + v, R * 0.86, up), at(u, R * 1.16, up * 1.15), at(u - v, R * 0.86, up), n, n, n); if (cup) { const m = [Math.cos(u), 0.3, Math.sin(u)]; g.col(grey(0.86), 1).triN([X, h - 0.01, Z], at(u - v, R * 0.88, up), at(u + v, R * 0.88, up), m, m, m); } }
     g.col(cup ? '#4a4038' : '#f3c23c').cyl(X, h, Z, 0.042, 0.026, cup ? 0.05 : 0.03, lod ? 3 : 5);
   }
@@ -183,11 +202,11 @@ export function flower(g, lod, cup) {
 export function fireweed(g, lod) {
   for (let i = 0; i < 9; i++) {
     const a = i * 2.4 + 0.4, r = 0.10 + 1.0 * Math.sqrt(i / 9), x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.85 + 0.6 * rnd(i, 3), lx = Math.cos(a) * 0.08, lz = Math.sin(a) * 0.08, at = t => [x + lx * t, h * t, z + lz * t];
-    g.surf('grass').col('#6b7a4a'); g.tri(x - 0.02, -0.05, z, ...at(0.95), x + 0.02, -0.05, z); g.tri(x, -0.05, z - 0.02, ...at(0.95), x, -0.05, z + 0.02);
-    g.col('#5d8a4a'); for (let k = 0; k < (lod ? 2 : 6); k++) { const t = 0.08 + k / (lod ? 2 : 6) * 0.4, p = at(t), u = k * 2.4 + i, l = 0.26 * (1 - t * 0.5), c = Math.cos(u), s = Math.sin(u), w = 0.035; g.triN([p[0], p[1], p[2]], [p[0] + c * l * 0.5 - s * w, p[1] + 0.09, p[2] + s * l * 0.5 + c * w], [p[0] + c * l, p[1] + 0.05, p[2] + s * l], UP, UP, UP); g.triN([p[0], p[1], p[2]], [p[0] + c * l, p[1] + 0.05, p[2] + s * l], [p[0] + c * l * 0.5 + s * w, p[1] + 0.09, p[2] + s * l * 0.5 - c * w], UP, UP, UP); }
+    g.surf('grass').col('#6b7a4a'); g.tri(x - 0.02, -0.05, z, ...at(0.95), x + 0.02, -0.05, z); if (lod) { g.surf('leaf').col(grey(0.92), 1).cyl(...at(0.42), 0.10, 0.012, h * 0.58, 3, false, i); if (i % 2) g.surf('grass').col('#5d8a4a').tri(x - 0.2, h * 0.34, z, x, h * 0.1, z, x + 0.2, h * 0.36, z + 0.05); continue; } g.tri(x, -0.05, z - 0.02, ...at(0.95), x, -0.05, z + 0.02);
+    g.col('#5d8a4a'); for (let k = 0; k < 6; k++) { const t = 0.08 + k / 6 * 0.4, p = at(t), u = k * 2.4 + i, l = 0.26 * (1 - t * 0.5), c = Math.cos(u), s = Math.sin(u), w = 0.035; g.triN([p[0], p[1], p[2]], [p[0] + c * l * 0.5 - s * w, p[1] + 0.09, p[2] + s * l * 0.5 + c * w], [p[0] + c * l, p[1] + 0.05, p[2] + s * l], UP, UP, UP); g.triN([p[0], p[1], p[2]], [p[0] + c * l, p[1] + 0.05, p[2] + s * l], [p[0] + c * l * 0.5 + s * w, p[1] + 0.09, p[2] + s * l * 0.5 - c * w], UP, UP, UP); }
     g.surf('leaf').col(grey(0.8), 1).cyl(...at(0.46), 0.03, 0.075, h * 0.12, 4, false, i); g.cyl(...at(0.58), 0.075, 0.012, h * 0.42, 4, false, i);
-    if (!lod) for (let k = 0; k < 11; k++) { const t = 0.47 + k / 11 * 0.5, p = at(t), u = k * 2.4 + i, q = 0.085 * (1 - (t - 0.46) / 0.62) + 0.015, c = Math.cos(u), s = Math.sin(u), w = q * 0.85, n = nrm([c, 0.5, s]), O = [p[0] + c * q * 1.9, p[1] + 0.02, p[2] + s * q * 1.9], L = [p[0] - s * w + c * q * 0.6, p[1] + 0.03, p[2] + c * w + s * q * 0.6], M = [p[0] + s * w + c * q * 0.6, p[1] + 0.03, p[2] - c * w + s * q * 0.6]; g.col(grey(0.96 + 0.22 * rnd(k, i)), 1); g.triN(L, O, M, n, n, n); g.triN(L, M, [p[0] + c * q * 0.7, p[1] + 0.12, p[2] + s * q * 0.7], n, n, n); }
-    if (!lod) g.col(grey(0.8), 1).cyl(x + lx, h * 0.96, z + lz, 0.018, 0, h * 0.09, 3, false);
+    for (let k = 0; k < 11; k++) { const t = 0.47 + k / 11 * 0.5, p = at(t), u = k * 2.4 + i, q = 0.085 * (1 - (t - 0.46) / 0.62) + 0.015, c = Math.cos(u), s = Math.sin(u), w = q * 0.85, n = nrm([c, 0.5, s]), O = [p[0] + c * q * 1.9, p[1] + 0.02, p[2] + s * q * 1.9], L = [p[0] - s * w + c * q * 0.6, p[1] + 0.03, p[2] + c * w + s * q * 0.6], M = [p[0] + s * w + c * q * 0.6, p[1] + 0.03, p[2] - c * w + s * q * 0.6]; g.col(grey(0.96 + 0.22 * rnd(k, i)), 1); g.triN(L, O, M, n, n, n); g.triN(L, M, [p[0] + c * q * 0.7, p[1] + 0.12, p[2] + s * q * 0.7], n, n, n); }
+    g.col(grey(0.8), 1).cyl(x + lx, h * 0.96, z + lz, 0.018, 0, h * 0.09, 3, false);
   }
 }
 export function fern(g, lod) {
@@ -210,7 +229,7 @@ export const cover = {
   tall: g => { g.surf('grass'); ramp(g, 0, 0.62); for (let i = 0; i < 34; i++) { const a = i * 2.4, r = 0.55 * Math.sqrt((i + 0.5) / 34); g.col(grey(0.95 + 0.12 * rnd(i, 2), 0.05 * rnd(i, 7)), 1); blade(g, Math.cos(a) * r, Math.sin(a) * r, a + rnd(i, 3), rr(i, 4, 0.30, 0.64), rr(i, 5, 0.08, 0.32), 0.026, i % 3 ? 1 : 2); } g.shade(); },
   dry: g => { g.surf('straw'); ramp(g, 0, 0.45); for (let i = 0; i < 28; i++) { const a = i * 2.4, r = 0.18 * Math.sqrt((i + 0.5) / 28); g.col(grey(0.9 + 0.22 * rnd(i, 2)), 1); blade(g, Math.cos(a) * r, Math.sin(a) * r, a, rr(i, 4, 0.2, 0.52), rr(i, 5, 0.12, 0.36), 0.024, i % 4 ? 1 : 2); } g.shade(); },
   clover: g => { g.surf('leaf'); for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.66 * Math.sqrt((i + 0.5) / 16), x = Math.cos(a) * r, z = Math.sin(a) * r, y = rr(i, 2, 0.04, 0.10); if (i % 6 === 2) { g.col('#f7ecf0').cyl(x, y + 0.03, z, 0.04, 0.01, 0.045, 4, false); continue; } for (let k = 0; k < 3; k++) { const u = i + k * TAU / 3, l = 0.095, P = (q, m) => [x + Math.cos(q) * m, y + 0.012, z + Math.sin(q) * m]; g.col(grey(0.95 + 0.2 * rnd(i, k)), 1); g.triN([x, y, z], P(u + 0.55, l), P(u - 0.55, l), UP, UP, UP); } } },
-  leaves: g => { g.surf('leaf'); for (let i = 0; i < 32; i++) { const a = i * 2.4, r = 1.0 * Math.sqrt((i + 0.5) / 32), x = Math.cos(a) * r, z = Math.sin(a) * r, u = rnd(i, 2) * TAU, l = rr(i, 3, 0.07, 0.125), c = Math.cos(u) * l, s = Math.sin(u) * l, y = 0.02 + 0.03 * rnd(i, 4), e = 0.035 * rnd(i, 5); g.col(mixc(lin('#ffd9a0'), lin('#ffffff'), rnd(i, 6)), 1); g.triN([x - c, y, z - s], [x + c, y + e * 0.4, z + s], [x + s * 0.62, y + e, z - c * 0.62], UP, UP, UP); g.triN([x - c, y, z - s], [x - s * 0.62, y + e, z + c * 0.62], [x + c, y + e * 0.4, z + s], UP, UP, UP); } },
+  leaves: g => { g.surf('leaf'); for (let i = 0; i < 32; i++) { const a = i * 2.4, r = 1.0 * Math.sqrt((i + 0.5) / 32), x = Math.cos(a) * r, z = Math.sin(a) * r, u = rnd(i, 2) * TAU, l = rr(i, 3, 0.055, 0.10), c = Math.cos(u) * l, s = Math.sin(u) * l, y = 0.02 + 0.03 * rnd(i, 4), e = 0.035 * rnd(i, 5); g.col(mixc(lin('#ffd9a0'), lin('#ffffff'), rnd(i, 6)), 1); g.triN([x - c, y, z - s], [x + c, y + e * 0.4, z + s], [x + s * 0.62, y + e, z - c * 0.62], UP, UP, UP); g.triN([x - c, y, z - s], [x - s * 0.62, y + e, z + c * 0.62], [x + c, y + e * 0.4, z + s], UP, UP, UP); } },
   twigs: g => { g.surf('bark'); for (let i = 0; i < 4; i++) { const a = i * 2.4, r = 0.8 * Math.sqrt((i + 0.5) / 4), x = Math.cos(a) * r, z = Math.sin(a) * r, u = rnd(i, 2) * TAU, l = rr(i, 3, 0.14, 0.34), c = Math.cos(u), s = Math.sin(u); g.col(i % 2 ? '#8a6c52' : '#73583f').tube([[x - c * l, 0.015, z - s * l], [x + c * l, 0.045, z + s * l]], [0.015, 0.007], 3); g.tube([[x, 0.03, z], [x + s * l * 0.5 + c * l * 0.4, 0.05, z - c * l * 0.5 + s * l * 0.4]], [0.009, 0.004], 3); } g.surf('wood').col('#8f6748').cyl(0.42, 0, 0.3, 0.035, 0.05, 0.05, 4, false); g.cyl(0.42, 0.05, 0.3, 0.05, 0.01, 0.075, 4, false); },
   drift: g => { g.surf('snow').col('#f6fafd'); const n = 9, at = (i, k) => { const a = i / n * TAU, q = [0, 0.5, 1][k] * (1 + 0.18 * (rnd(i % n, 3) - 0.5)); return [Math.cos(a) * q * 1.15, [0.17, 0.115, -0.05][k], Math.sin(a) * q * 0.62 + (k ? 0 : 0.1)]; }, N = p => nrm([p[0] * 0.35, 1, p[2] * 0.6]); for (let i = 0; i < n; i++) { const o = at(0, 0), a = at(i, 1), b = at(i + 1, 1), c = at(i, 2), d = at(i + 1, 2); g.triN(o, b, a, N(o), N(b), N(a)); g.triN(a, b, d, N(a), N(b), N(d)); g.triN(a, d, c, N(a), N(d), N(c)); } },
 };

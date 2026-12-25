@@ -57,9 +57,14 @@ void main() { float z = lin(texture2D(tD, u).r), far = smoothstep(250.0, 700.0, 
 const RAYS = /* glsl */`
 varying vec2 u; uniform sampler2D t; uniform vec2 uSunAt; uniform float uLong;
 void main() { vec2 d = (uSunAt - u) * uLong / 8.0; float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), s = 0.0, w = 0.0; for (int i = 0; i < 8; i++) { float k = 1.0 - float(i) * 0.09; s += texture2D(t, u + d * (float(i) + n)).r * k; w += k; } gl_FragColor = vec4(vec3(s / w), 1.0); }`;
-const FINAL = TONE + /* glsl */`
-varying vec2 u; uniform sampler2D t; uniform sampler2D tB; uniform sampler2D tR; uniform vec4 uMix; uniform vec3 uRayC; uniform vec2 uStep;       // uMix: glow, shafts, dark rim, time
-vec3 see(vec2 p) { return toneGrade(texture2D(t, p).rgb + texture2D(tB, p).rgb * uMix.x + uRayC * (texture2D(tR, p).r * uMix.y)); }
+// Title, luggage and photo: what is far behind the bike goes a little out of focus. Only far things are gathered, so the bike keeps no halo.
+const FAR = DEPTH + /* glsl */`
+varying vec2 u; uniform sampler2D tC; uniform vec4 uDof;
+void main() { vec4 s = vec4(0.0); for (int i = 0; i < 22; i++) { float r = sqrt((float(i) + 0.5) / 22.0), a = float(i) * 2.39996323; vec2 p = u + vec2(cos(a) * uTan.y / uTan.x, sin(a)) * r * uDof.w; float k = smoothstep(uDof.y * 0.6, uDof.y, lin(texture2D(tD, p).r)) + 1e-4; vec3 c = texture2D(tC, p).rgb; k *= 1.0 + min(dot(c, vec3(0.25)), 2.0); s += vec4(c, 1.0) * k; } gl_FragColor = vec4(s.rgb / s.a, 1.0); }`;
+const FINAL = TONE + DEPTH + /* glsl */`
+varying vec2 u; uniform sampler2D tF; uniform vec4 uDof; uniform sampler2D t; uniform sampler2D tB; uniform sampler2D tR; uniform vec4 uMix; uniform vec3 uRayC; uniform vec2 uStep;       // uMix: glow, shafts, dark rim, time
+vec3 pic(vec2 p) { vec3 c = texture2D(t, p).rgb; if (uDof.x > 0.01) c = mix(c, texture2D(tF, p).rgb, uDof.x * smoothstep(uDof.y, uDof.z, lin(texture2D(tD, p).r))); return c; }
+vec3 see(vec2 p) { return toneGrade(pic(p) + texture2D(tB, p).rgb * uMix.x + uRayC * (texture2D(tR, p).r * uMix.y)); }
 float lum(vec3 c) { return sqrt(dot(c, vec3(0.299, 0.587, 0.114))); }
 void main() {
   // edges once more: where the brightness jumps, look along the edge (the soft layer has no other smoothing)
@@ -75,12 +80,14 @@ export class Post {
   constructor(renderer) {
     this.R = renderer; const m = (name, f, uni, o = {}) => new THREE.ShaderMaterial({ name, vertexShader: VS, fragmentShader: f, uniforms: uni, depthTest: false, depthWrite: false, toneMapped: false, ...o }), n = v => ({ value: v }), v2 = () => n(new THREE.Vector2()), D = this.D = { tD: n(null), uNF: U.uNearFar, uTan: v2() };
     this.sunAt = v2(); this.px = v2(); this.half = v2();
+    this.dof = n(new THREE.Vector4(0, 9, 45, 0.011));      // how much, where it starts, where it is full (m), size
     this.m = {
+      far: m('far', FAR, { ...D, tC: n(null), uDof: this.dof }),
       ao: m('ao', GTAO, { ...D, uPx: this.px, uAo: n(new THREE.Vector4(0.9, 1.35, 60, 110)) }), blur: m('ao blur', BLUR, { t: n(null), uStep: v2() }),
       join: m('join', JOIN, { ...D, tC: n(null), tA: n(null), uHalf: this.half, uShow: n(0) }, { depthTest: true, depthWrite: true, depthFunc: THREE.AlwaysDepth }),
       down: m('glow down', DOWN, { t: n(null), uStep: v2(), uFirst: n(0) }), up: m('glow up', UP, { t: n(null), t2: n(null), uStep: v2(), uMix: n(1) }),
       mask: m('sun mask', MASK, { ...D, tC: n(null), uSunAt: this.sunAt, uAsp: n(1) }), rays: m('sun rays', RAYS, { t: n(null), uSunAt: this.sunAt, uLong: n(1) }),
-      final: m('final', FINAL, { t: n(null), tB: n(null), tR: n(null), uMix: n(new THREE.Vector4(1, 0, 0.2, 0)), uRayC: n(new THREE.Vector3()), uStep: this.px, uGrade: U.uGrade }),
+      final: m('final', FINAL, { ...D, tF: n(null), uDof: this.dof, t: n(null), tB: n(null), tR: n(null), uMix: n(new THREE.Vector4(1, 0, 0.2, 0)), uRayC: n(new THREE.Vector3()), uStep: this.px, uGrade: U.uGrade }),
     };
     this.q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.m.final); this.q.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.q); this.cam = new THREE.Camera(); this.glow = 0.55; this.rim = 0.16; this.rayK = 0; this.rayC = new THREE.Vector3(1, 0.85, 0.6);
     const R = renderer; this.type = R.extensions.has('EXT_color_buffer_float') || R.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType; this.sets = {};
@@ -89,12 +96,12 @@ export class Post {
   size(name, w, h) {
     let T = this.sets[name]; if (!T || T.w !== w || T.h !== h) {
       this.drop(name); const o = (a, b, x = {}) => new THREE.WebGLRenderTarget(Math.max(1, a), Math.max(1, b), { type: this.type, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, ...x }), hw = w >> 1, hh = h >> 1, near = { format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
-      T = this.sets[name] = { w, h, A: o(w, h, { samples: 4, depthBuffer: true }), B: o(w, h, { depthBuffer: true }), a1: o(hw, hh, near), a2: o(hw, hh, near), g: [], r1: o(w >> 2, h >> 2, { format: THREE.RedFormat }), r2: o(w >> 2, h >> 2, { format: THREE.RedFormat }) };
+      T = this.sets[name] = { w, h, A: o(w, h, { samples: 4, depthBuffer: true }), B: o(w, h, { depthBuffer: true }), a1: o(hw, hh, near), a2: o(hw, hh, near), far: null, g: [], r1: o(w >> 2, h >> 2, { format: THREE.RedFormat }), r2: o(w >> 2, h >> 2, { format: THREE.RedFormat }) };
       const dt = T.A.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter; for (let i = 1; i <= 6; i++) T.g.push([o(w >> i, h >> i), i < 6 ? o(w >> i, h >> i) : null]);
     }
-    this.A = T.A; this.B = T.B; this.a1 = T.a1; this.a2 = T.a2; this.g = T.g; this.r1 = T.r1; this.r2 = T.r2; this.px.value.set(1 / w, 1 / h); this.half.value.set(1 / T.a1.width, 1 / T.a1.height);
+    this.A = T.A; this.B = T.B; this.a1 = T.a1; this.a2 = T.a2; this.T = T; this.g = T.g; this.r1 = T.r1; this.r2 = T.r2; this.px.value.set(1 / w, 1 / h); this.half.value.set(1 / T.a1.width, 1 / T.a1.height);
   }
-  drop(name) { const T = this.sets[name]; if (!T) return; T.A.depthTexture.dispose(); for (const t of [T.A, T.B, T.a1, T.a2, T.r1, T.r2, ...T.g.flat()]) t?.dispose(); delete this.sets[name]; }
+  drop(name) { const T = this.sets[name]; if (!T) return; T.A.depthTexture.dispose(); for (const t of [T.A, T.B, T.a1, T.a2, T.r1, T.r2, T.far, ...T.g.flat()]) t?.dispose(); delete this.sets[name]; }
   pass(m, to) { this.q.material = m; this.R.setRenderTarget(to); this.R.render(this.sc, this.cam); }
   // Draws the scene and all of the above onto the screen (or into the part of it that the viewport of the renderer shows).
   render(scene, cam, w, h, name = 'main') {
@@ -113,8 +120,9 @@ export class Post {
       // shafts, while the sun is in front of us
       const L = U.uSunDir.value; _v.copy(L).transformDirection(cam.matrixWorldInverse); const front = -_v.z; let ray = 0;
       if (this.rayK > 0.01 && front > 0.15) { _v.multiplyScalar(500).applyMatrix4(cam.projectionMatrix); const x = _v.x * 0.5 + 0.5, y = _v.y * 0.5 + 0.5, out = Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)); ray = this.rayK * Math.min(1, Math.max(0, (1.25 - out) / 0.7)); this.sunAt.value.set(x, y); }
-      if (ray > 0.01) { M.mask.uniforms.tC.value = this.B.texture; M.mask.uniforms.uAsp.value = w / h; this.pass(M.mask, this.r1); M.rays.uniforms.t.value = this.r1.texture; M.rays.uniforms.uLong.value = 0.75; this.pass(M.rays, this.r2); M.rays.uniforms.t.value = this.r2.texture; M.rays.uniforms.uLong.value = 0.12; this.pass(M.rays, this.r1); }
-      const f = M.final.uniforms; f.t.value = this.B.texture; f.tB.value = src.texture; f.tR.value = this.r1.texture; f.uMix.value.set(this.glow, ray, this.rim, (this.n = ((this.n || 0) + 1) % 64) * 5.588); f.uRayC.value.copy(this.rayC); this.pass(M.final, null);
+      if (ray > 0.01 || this.all) { M.mask.uniforms.tC.value = this.B.texture; M.mask.uniforms.uAsp.value = w / h; this.pass(M.mask, this.r1); M.rays.uniforms.t.value = this.r1.texture; M.rays.uniforms.uLong.value = 0.75; this.pass(M.rays, this.r2); M.rays.uniforms.t.value = this.r2.texture; M.rays.uniforms.uLong.value = 0.12; this.pass(M.rays, this.r1); }
+      if (this.dof.value.x > 0.01 || this.all) { const T = this.T; if (!T.far) { T.far = T.g[0][0].clone(); } M.far.uniforms.tC.value = this.B.texture; this.pass(M.far, T.far); } const FT = (this.T.far || this.T.g[0][0]).texture;
+      const f = M.final.uniforms; f.tF.value = FT; f.t.value = this.B.texture; f.tB.value = src.texture; f.tR.value = this.r1.texture; f.uMix.value.set(this.glow, ray, this.rim, (this.n = ((this.n || 0) + 1) % 64) * 5.588); f.uRayC.value.copy(this.rayC); this.pass(M.final, null);
     } finally { cam.layers.mask = layers; S.autoUpdate = sh; R.autoClear = clear; R.setRenderTarget(null); }
   }
 }

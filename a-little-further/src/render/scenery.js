@@ -4,7 +4,7 @@
 // the shadow pass counts that far). A small extra mesh does the same for the crisp shadows close by, without the trees further away.
 // Ground cover (world/cover.js): only chunks around the camera; every patch shrinks away at its own distance (materials.js, M.cover).
 import * as THREE from 'three';
-import { KINDS, COVER, geometryOf, versionOf } from './models.js';
+import { KINDS, COVER, COVER2, geometryOf, rawOf, finish, versionOf } from './models.js';
 import { REGIONS } from './palettes.js';
 import { U } from './materials.js';
 import { groundColor } from './ground.js';
@@ -33,24 +33,29 @@ export function tintOf(kind, region, tint, x, z, out) {
   out[0] = c[0] * k * (1 + w); out[1] = c[1] * k; out[2] = c[2] * k * (1 - w * 1.4); return out;
 }
 
-// How far each shape is used, per picture level: near and mid = shape by distance, small = the same for patches of plants, big = times this for landmarks,
-// cover = how far the ground cover goes, share = how much of it, keep = share of the trees far away, more = extra patches beside a planted one, wire = metres.
+// How far each shape is used, per picture level: near and mid = shape by distance, dot = from here the simplest trees, small = the same for patches of plants, big = times this for landmarks,
+// cover = how far the ground cover goes, share = how much of it, keep = share of the trees far away, more = extra patches beside a planted one, wire = metres,
+// shade = how far away things throw a shadow, around = the same for what stands behind the camera.
 const LEVELS = {
-  high: { near: 44, mid: 125, small: 26, big: 2.4, cover: 62, share: 1, keep: 1, more: 3, wire: 230, around: 80, versions: true },
-  mid: { near: 24, mid: 84, small: 14, big: 2.4, cover: 42, share: 0.62, keep: 0.85, more: 2, wire: 150, around: 60, versions: true },
-  low: { near: 0, mid: 46, small: 0, big: 1.6, cover: 27, share: 0.42, keep: 0.6, more: 1, wire: 0, around: 0, versions: false },
+  high: { near: 46, mid: 112, small: 22, dot: 185, big: 2.4, shade: 230, cover: 62, share: 1, keep: 1, more: 3, wire: 230, around: 80, versions: true },
+  mid: { near: 22, mid: 72, small: 11, dot: 110, big: 2.4, shade: 96, cover: 42, share: 0.62, keep: 0.85, more: 2, wire: 150, around: 60, versions: true },
+  low: { near: 0, mid: 32, small: 0, dot: 75, big: 1.6, shade: 0, cover: 27, share: 0.42, keep: 0.6, more: 1, wire: 0, around: 0, versions: false },
 };
+const RING = [36, 102];               // things up to here are drawn into the crisp shadow map and the middle one (shadows.js); the wide one takes them all
+const FEW = 15;                       // metres: from here on the ground cover has fewer, broader blades
+// How far a patch of cover is seen, as a share of L.cover: the same sum as in the shader (M.cover in materials.js), in whole numbers so both agree.
+const endOf = (x, z) => { const q = v => ((Math.floor(v * 8) % 512) + 512) % 512, a = q(x), b = q(z), n = (a * 167 + b * 239 + (a * b) % 1021 * 37) % 1021; return n ? 0.35 + 0.65 * n / 1021 : 1; };
 const EVEN = { mesa: 1, arch: 1, pole: 1, fence: 1, house: 1, windmill: 1, church: 1, barn: 1, lighthouse: 1, wall: 1, hedge: 1, hut: 1, boat: 1, hay: 1, arrow: 1, post: 1, snowpole: 1 };   // built or cut to size: never squashed
 const TREE = { oak: 1, birch: 1, maple: 1, pine: 1, pineSnow: 1, scots: 1 }, UNDER = { meadow: ['fern', 'grass'], pines: ['fern', 'fern', 'fireweed'], coast: ['grass'], autumn: ['fern', 'grass'], canyon: ['grass'], snow: [] };
 
 export class Scenery {
   constructor(root, M) {
-    this.root = root; this.M = M; this.route = null; this.chunks = new Map(); this.parts = new Map(); this.pools = new Map(); this.queue = []; this.wanted = []; this.falls = []; this.job = null;
+    this.root = root; this.M = M; this.route = null; this.chunks = new Map(); this.parts = new Map(); this.shades = new Map(); this.pools = new Map(); this.queue = []; this.wanted = []; this.falls = []; this.job = null;
     this.ox = 0; this.oz = 0; this.version = 0; this.last = { x: 1e9, z: 0, yaw: 0, v: -1 }; this.cx = 1e9; this.cz = 0; this.L = LEVELS.high; this.coverMat = null;
   }
   get low() { return this.L === LEVELS.low; }
   setRoute(r) { this.clear(); this.route = r; }
-  clear() { this.chunks.clear(); this.falls.length = 0; this.queue.length = 0; this.job = null; this.version++; for (const p of this.parts.values()) if (p.mesh) for (const m of [p.mesh, p.shade]) if (m) { m.count = 0; m.visible = false; } }
+  clear() { this.chunks.clear(); this.falls.length = 0; this.queue.length = 0; this.job = null; this.version++; for (const p of this.parts.values()) if (p.mesh) { p.mesh.count = 0; p.mesh.visible = false; } for (const h of this.shades.values()) for (const m of [h.simple, h.close]) if (m) { m.count = 0; m.visible = false; } }
   setLow(low) { this.setQuality(low ? 'low' : 'high'); }
   setQuality(q) {
     const L = LEVELS[q] || LEVELS.high; U.uCoverFar && (U.uCoverFar.value = L.cover); if (L === this.L) return; const v = this.L.versions !== L.versions || this.L.more !== L.more; this.L = L; this.version++;
@@ -58,22 +63,27 @@ export class Scenery {
   }
   // ------------------------------------------------------------ meshes
   // A shape is made once, a piece of work of its own, before the first chunk that has it comes near.
-  part(fn, mat, cast) { let p = this.parts.get(fn); if (!p) this.parts.set(fn, p = { fn, mat, cast, mesh: null, shade: null, list: [], n: 0, tail: [], t: 0, asked: false }); return p; }
+  part(fn, mat) { let p = this.parts.get(fn); if (!p) this.parts.set(fn, p = { fn, mat, mesh: null, list: [], n: 0, asked: false }); return p; }
   ask(p) { if (p && !p.asked) { p.asked = true; this.wanted.push(p); } return p; }
   mesh(geo, mat) { const m = new THREE.InstancedMesh(geo, this.M[mat] || this.M.grass, 32); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(32 * 3), 3); m.frustumCulled = false; m.count = 0; m.userData.cap = 32; m.visible = false; m.castShadow = m.receiveShadow = false; this.root.add(m); return m; }
   build1(p) {
-    const geo = geometryOf(p.fn, p.mat !== 'cover'), m = p.mesh = this.mesh(geo, p.mat); m.receiveShadow = true; m.castShadow = p.cast; p.asked = true; if (!p.cast) return p;
-    // which = how many of the list throw a shadow into this shadow map; right = half the width of what it covers (metres)
-    const drawn = (o, which) => { o.onBeforeShadow = (r, s, c, sc) => { o.userData.n = o.count; o.count = which(Math.max(sc.right || 1e3, 1) * 2.1 + 9); }; o.onAfterShadow = () => { o.count = o.userData.n; }; };
-    drawn(m, reach => (reach < p.lo ? 0 : p.n + p.t)); const s = p.shade = this.mesh(geo, p.mat); s.castShadow = true;
-    drawn(s, reach => { if (reach >= p.from) return 0; let a = 0, b = s.userData.d ? Math.min(s.userData.n0 || 0, s.userData.d.length) : 0; while (a < b) { const q = (a + b) >> 1; if (s.userData.d[q] < reach) a = q + 1; else b = q; } return a; });
-    return p;
+    if (p.shadow) return this.buildShade(p); const m = p.mesh = this.mesh(p.raw ? finish(p.raw, p.mat !== 'cover') : geometryOf(p.fn, p.mat !== 'cover'), p.mat); p.raw = null; m.receiveShadow = true; p.asked = true; return p;
+  }
+  // Shadows have shapes of their own: a simple one for the wide shadow maps and, for the crisp one right around the bike, the middle version. Only drawn into the shadow maps.
+  shadeOf(kind, K) {
+    if (K.cast === false || K.small || K.sign) return null; let h = this.shades.get(kind); if (h) return h; const far = K.far || K.mid || K.near, k = K.mat === 'plant' ? 0.94 : 0.96;
+    h = { shadow: true, fn: K.dark || (EVEN[kind] ? (K.big && K.mid) || far : g => g.in(0, 0, 0, 0, () => far(g), [k, 0.98, k])), fine: K.mid || K.near, mat: K.mat, simple: null, close: null, mesh: null, rings: [0, 1, 2].map(() => ({ list: [], n: 0 })), asked: false }; this.shades.set(kind, h); return h;
+  }
+  buildShade(h) {
+    const make = (fn, count) => { const m = this.mesh(geometryOf(fn, false), h.mat); m.castShadow = true; m.onBeforeShadow = (r, s, c, sc) => { m.count = count(sc.right || 1e3); }; m.onAfterShadow = () => { m.count = 0; }; return m; }, R = h.rings;
+    if (!h.simple) { h.simple = h.mesh = make(h.fn, w => (w < 20 ? 0 : w < 60 ? R[0].n + R[1].n : R[0].n + R[1].n + R[2].n)); if (this.L === LEVELS.high) this.wanted.push(h); } else if (!h.close) h.close = make(h.fine, w => (w < 20 ? R[0].n : 0));
+    h.asked = true; return h;
   }
   pool(kind) {
-    let p = this.pools.get(kind); if (p) return p; const K = KINDS[kind] || KINDS.bush, cast = K.cast !== false && !K.small && !K.sign, f = (fn, c) => (fn ? this.part(fn, K.mat, c) : null);
-    p = { K, near: f(K.near, cast && !K.mid), mid: f(K.mid, cast), far: f(K.far, cast) }; if (p.far) p.far.far = true; this.pools.set(kind, p); return p;
+    let p = this.pools.get(kind); if (p) return p; const K = KINDS[kind] || KINDS.bush, f = fn => (fn ? this.part(fn, K.mat) : null);
+    p = { K, near: f(K.near), mid: f(K.mid), far: f(K.far), dot: f(K.dot), shade: this.shadeOf(kind, K) }; this.pools.set(kind, p); return p;
   }
-  need(kind) { const p = this.pool(kind); if (!this.low || !p.mid) this.ask(p.near); this.ask(p.mid); this.ask(p.far); }
+  need(kind) { const p = this.pool(kind), h = p.shade; if (!this.low || !p.mid) this.ask(p.near); this.ask(p.mid); this.ask(p.far); this.ask(p.dot); if (h && this.L.shade) { this.ask(h); if (h.simple && !h.close && this.L === LEVELS.high) this.wanted.push(h); } }
   room(m, n) {                                      // make place for n instances
     if (n <= m.userData.cap) return; let cap = m.userData.cap; while (cap < n) cap = Math.ceil(cap * 1.6);
     m.dispose();
@@ -107,10 +117,10 @@ export class Scenery {
   dirty(i, j) { const c = this.chunks.get(i + ',' + j); if (c) c.dirty = true; }
   // One small piece of work: a new shape, a chunk, or some ground cover. False when there is nothing to do.
   step() {
-    if (this.wanted.length) { const p = this.wanted.shift(); if (!p.mesh) { this.build1(p); this.version++; } return true; }
+    if (this.wanted.length) { const p = this.wanted[0]; if (!p.shadow && !p.mesh && !p.raw && p.mat !== 'cover') { p.raw = rawOf(p.fn); return true; } this.wanted.shift(); if (!p.mesh || (p.shadow && !p.close)) { this.build1(p); this.version++; } return true; }
     const q = this.queue[this.queue.length - 1];
     if (!q || q.d > 150) { if (this.coverWork()) return true; }
-    if (!q) return false; this.queue.pop(); const c = this.build(q.i, q.j); this.chunks.set(q.i + ',' + q.j, c); this.version++; for (const k of c.kinds) this.need(k.kind); return true;
+    if (!q) return false; if (!q.list) { q.list = this.route.scatter(q.i, q.j) || []; return true; } this.queue.pop(); const c = this.build(q.i, q.j); this.chunks.set(q.i + ',' + q.j, c); this.version++; for (const k of c.kinds) this.need(k.kind); return true;
   }
   build(i, j) {
     const list = this.route.scatter(i, j) || [], by = new Map(), mix = { a: 'meadow', b: 'meadow', t: 0 }, col = [0, 0, 0]; let y0 = 1e9, y1 = -1e9;
@@ -175,12 +185,12 @@ export class Scenery {
     const J = this.job; if (J.at < 0) { if (!coverStep(J.w)) J.at = 0; return true; }
     const out = J.w.out, end = Math.min(out.length, J.at + 130), g = [0, 0, 0], b = [0, 0, 0];
     for (; J.at < end; J.at++) {
-      const o = out[J.at]; let k = J.by.get(o.kind); if (!k) { J.by.set(o.kind, k = { kind: o.kind, n: 0, m: [], c: [] }); this.ask(this.part(COVER[o.kind], 'cover', false)); }
+      const o = out[J.at]; let k = J.by.get(o.kind); if (!k) { J.by.set(o.kind, k = { kind: o.kind, n: 0, m: [], c: [], e: [] }); this.ask(this.part(COVER[o.kind], 'cover')); }
       const s = o.scale, c = Math.cos(o.rot) * s, d = Math.sin(o.rot) * s, l = 1 / Math.hypot(o.nx, 1, o.nz);
       k.m.push(c, c * o.nx - d * o.nz, -d, 0, -o.nx * l * s, l * s, -o.nz * l * s, 0, d, d * o.nx + c * o.nz, c, 0, o.x - this.ox, o.y - (o.e < 2 ? 0.02 : 0.01), o.z - this.oz, 1);
-      this.coverTint(o, l, g, b); k.c.push(b[0], b[1], b[2]); k.n++;
+      this.coverTint(o, l, g, b); k.c.push(b[0], b[1], b[2]); k.e.push(endOf(o.x, o.z)); k.n++;
     }
-    if (J.at >= out.length) { J.c.cover = [...J.by.values()].map(k => ({ kind: k.kind, n: k.n, m: new Float32Array(k.m), c: new Float32Array(k.c) })); J.c.old = null; this.job = null; this.version++; }
+    if (J.at >= out.length) { J.c.cover = [...J.by.values()].map(k => ({ kind: k.kind, n: k.n, m: new Float32Array(k.m), c: new Float32Array(k.c), e: new Float32Array(k.e) })); J.c.old = null; this.job = null; this.version++; }
     return true;
   }
   coverTint(o, ny, g, out) {
@@ -196,11 +206,11 @@ export class Scenery {
     const S = this.last; let dy = Math.abs(yaw - S.yaw); if (dy > Math.PI) dy = Math.PI * 2 - dy;
     if (!force && S.v === this.version && dy < 0.09 && Math.hypot(camX - S.x, camZ - S.z) < 6) return; S.x = camX; S.z = camZ; S.yaw = yaw; S.v = this.version;
     const L = this.L, px = camX - this.ox, pz = camZ - this.oz, ready = (a, b, c) => (a && a.mesh ? a : b && b.mesh ? b : c && c.mesh ? c : a && this.build1(a));
-    for (const p of this.parts.values()) { p.list.length = p.tail.length = 0; p.n = p.t = 0; }
+    for (const p of this.parts.values()) { p.list.length = 0; p.n = 0; } for (const h of this.shades.values()) for (const q of h.rings) { q.list.length = 0; q.n = 0; }
     // adds the things of k that are between lo and hi metres away; whole when the chunk is
-    const add = (p, k, lo, hi, d, n, tail) => {
-      const put = (from, to) => { if (tail) { p.tail.push(k, from, to); p.t += to - from; } else { p.list.push(k, from, to); p.n += to - from; } }; if (d - 46 >= lo && d + 46 < hi) { put(0, n); return; }
-      let run = -1; const m = k.m; for (let i = 0; i < n; i++) { const x = m[i * 16 + 12] - px, z = m[i * 16 + 14] - pz, q = x * x + z * z, ok = q >= lo * lo && q < hi * hi; if (ok) { if (run < 0) run = i; } else if (run >= 0) { put(run, i); run = -1; } } if (run >= 0) put(run, n);
+    const add = (p, k, lo, hi, d, n) => {
+      const put = (from, to) => { p.list.push(k, from, to); p.n += to - from; }, e = k.e; if (!e && d - 46 >= lo && d + 46 < hi) { put(0, n); return; }
+      let run = -1; const m = k.m; for (let i = 0; i < n; i++) { const x = m[i * 16 + 12] - px, z = m[i * 16 + 14] - pz, q = x * x + z * z, h = e ? Math.min(hi, e[i] * L.cover + 6) : hi, ok = q >= lo * lo && q < h * h; if (ok) { if (run < 0) run = i; } else if (run >= 0) { put(run, i); run = -1; } } if (run >= 0) put(run, n);
     };
     for (const c of this.chunks.values()) {
       const x = (c.i + 0.5) * CHUNK, z = (c.j + 0.5) * CHUNK, d = Math.hypot(x - camX, z - camZ); if (d > far + 45) continue;
@@ -215,27 +225,20 @@ export class Scenery {
         }
         if (K.sign) { if (seen) add(ready(P.near), k, 0, 230, d, k.n); continue; }
         const thin = d > 220 && !K.big ? Math.ceil(k.n * L.keep) : k.n, rN = P.mid ? L.near * b : P.far ? Math.max(L.near * b, 30) : 1e4, rM = P.far ? (P.mid ? L.mid * b : rN) : 1e4;
-        if (d - 46 < rN) {
-          if (seen) add(ready(P.near, P.mid, P.far), k, 0, rN, d, k.n);
-          if (!L.around) { /* no shadows at this level */ } else if (P.mid) { if (P.mid.mesh) add(P.mid, k, 0, rN, d, k.n, true); } else if (!seen && P.near.mesh) add(P.near, k, 0, rN, d, k.n, true);      // near trees behind the drawn ones: shadow only
-        }
-        if (P.mid && d + 46 >= rN && d - 46 < rM) { if (seen) add(ready(P.mid, P.far, P.near), k, rN, rM, d, thin); else if (P.mid.mesh) add(P.mid, k, rN, L.around + 46, d, k.n, true); }
-        if (P.far && seen && d + 46 >= rM) add(ready(P.far, P.mid, P.near), k, rM, 1e4, d, thin);
+        if (d - 46 < rN && seen) add(ready(P.near, P.mid, P.far), k, 0, rN, d, k.n);
+        if (P.mid && seen && d + 46 >= rN && d - 46 < rM) add(ready(P.mid, P.far, P.near), k, rN, rM, d, thin);
+        if (P.far && seen && d + 46 >= rM) { const rD = P.dot && P.dot.mesh ? L.dot : 1e4; if (d - 46 < rD) add(ready(P.far, P.mid, P.near), k, rM, rD, d, thin); if (rD < 1e4 && d + 46 >= rD) add(P.dot, k, rD, 1e4, d, thin); }
+        const h = P.shade; if (h && h.simple && d - 46 < L.shade) { let lo = 0; for (let i = 0; i < 3 && lo < L.shade; i++) { const hi = Math.min(i < 2 ? RING[i] : 1e4, L.shade); if (d + 46 >= lo && d - 46 < hi) add(h.rings[i], k, lo, hi, d, k.n); lo = hi; } }
       }
-      if (c.cover || c.old) if (seen && d < L.cover + 48) for (const k of c.cover || c.old) { const p = this.part(COVER[k.kind], 'cover', false); if (p.mesh) add(p, k, 0, L.cover + 5, d, Math.ceil(k.n * L.share)); else this.ask(p); }
+      if (c.cover || c.old) if (seen && d < L.cover + 48) for (const k of c.cover || c.old) { const p = this.part(COVER[k.kind], 'cover'), q = this.part(COVER2[k.kind], 'cover'), n = Math.ceil(k.n * L.share), end = L.cover + 5; if (!p.mesh) { this.ask(p); continue; } if (!q.mesh) this.ask(q); const cut = q === p || !q.mesh ? end : L.share < 1 ? FEW * 0.6 : FEW; if (d - 46 < cut) add(p, k, 0, cut, d, n); if (cut < end) add(q, k, cut, end, d, n); }
     }
-    for (const p of this.parts.values()) if (p.mesh) { this.fill(p); }
+    for (const p of this.parts.values()) if (p.mesh) this.fill(p);
+    for (const h of this.shades.values()) for (const m of [h.simple, h.close]) if (m) { let n = 0; for (const q of m === h.close ? h.rings.slice(0, 1) : h.rings) n += q.n; m.count = 0; m.visible = n > 0 && L.shade > 0; if (!m.visible) continue; this.room(m, n); n = 0; for (const q of h.rings) { this.copy(m, q.list, n, true); n += q.n; if (m === h.close) break; } m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; m.position.set(this.ox, 0, this.oz); }
   }
-  fill(p) {
-    const m = p.mesh, all = p.n + p.t; p.from = this.L.near; p.lo = p.far ? this.L.mid : p.from; m.count = p.n; m.visible = all > 0; if (p.shade) p.shade.visible = false; if (!all) return; this.room(m, all); this.copy(m, p.list, 0); if (p.t) this.copy(m, p.tail, p.n); this.send(m, all);
-    if (!p.shade || !this.L.around) return;
-    // the crisp shadow map close by takes the nearest ones only: sorted by distance
-    const s = p.shade, near = [], px = this.last.x - this.ox, pz = this.last.z - this.oz, A = m.instanceMatrix.array; for (let i = 0; i < all; i++) { const x = A[i * 16 + 12] - px, z = A[i * 16 + 14] - pz, d = Math.sqrt(x * x + z * z); if (d < p.from + 2) near.push([d, i]); }
-    if (!near.length) return; near.sort((a, b) => a[0] - b[0]); this.room(s, near.length); const B = s.instanceMatrix.array; near.forEach((q, o) => { for (let k = 0; k < 16; k++) B[o * 16 + k] = A[q[1] * 16 + k]; }); s.userData.d = near.map(q => q[0]); s.userData.n0 = near.length; s.count = 0; s.visible = true; s.instanceMatrix.clearUpdateRanges(); s.instanceMatrix.addUpdateRange(0, near.length * 16); s.instanceMatrix.needsUpdate = true; s.position.set(this.ox, 0, this.oz);
-  }
-  copy(m, list, o) {
+  fill(p) { const m = p.mesh; m.count = p.n; m.visible = p.n > 0; if (!p.n) return; this.room(m, p.n); this.copy(m, p.list, 0); this.send(m, p.n); }
+  copy(m, list, o, bare) {
     const A = m.instanceMatrix.array, C = m.instanceColor.array;
-    for (let i = 0; i < list.length; i += 3) { const k = list[i], a = list[i + 1], b = list[i + 2]; if (!a && b === k.n) { A.set(k.m, o * 16); C.set(k.c, o * 3); } else { A.set(k.m.subarray(a * 16, b * 16), o * 16); C.set(k.c.subarray(a * 3, b * 3), o * 3); } o += b - a; }
+    for (let i = 0; i < list.length; i += 3) { const k = list[i], a = list[i + 1], b = list[i + 2], all = !a && b * 16 === k.m.length; A.set(all ? k.m : k.m.subarray(a * 16, b * 16), o * 16); if (!bare) C.set(all ? k.c : k.c.subarray(a * 3, b * 3), o * 3); o += b - a; }
   }
   send(m, n) {
     m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true;

@@ -13,18 +13,18 @@ const srgbOf = hex => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) 
 // Blended, but still drawn before everything see-through (three draws `transparent` things last).
 const BLEND = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation };
 const FAR = 'gl_Position = gl_Position.xyww;';                              // at the very back: hidden by everything solid
-const MAP = { high: [2560, 512, 128, 28], mid: [1536, 384, 96, 20], low: [768, 192, 64, 14] };      // cloud picture: wide, high, slices, steps through a cloud
+const MAP = { high: [2560, 512, 128, 28], mid: [1536, 384, 96, 20], low: [896, 224, 64, 18] };      // cloud picture: wide, high, slices, steps through a cloud
 const _n = new THREE.Vector3();
 
 export class Sky {
   constructor(scene) {
     this.group = new THREE.Group(); scene.add(this.group); this.scene = scene; this.t = 0; this.quality = 'high';
     const V = () => ({ value: new THREE.Vector3() });
-    this.u = { ...S, uSunC: V(), uMoonDir: V(), uSunTrue: V(), uStar: { value: 0 }, uVeil: { value: 0 }, uNightK: { value: 0 }, uBow: { value: 0 }, uMoonC: { value: new THREE.Vector3(1.0, 0.95, 0.80) } };
+    this.u = { ...S, uSunC: V(), uMoonDir: V(), uSunTrue: V(), uStar: { value: 0 }, uVeil: { value: 0 }, uNightK: { value: 0 }, uBow: { value: 0 }, uTexel: { value: 0.0018 }, uMoonC: { value: new THREE.Vector3(1.0, 0.95, 0.80) } };
     const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 4), new THREE.ShaderMaterial({ name: 'sky', side: THREE.BackSide, depthWrite: false, uniforms: this.u, defines: { LEVEL: 2 },
       vertexShader: `varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position * 100.0, 1.0); ${FAR} }`,
       fragmentShader: /* glsl */`
-        varying vec3 vD; uniform vec3 uSunC; uniform vec3 uMoonDir; uniform vec3 uSunTrue; uniform vec3 uMoonC; uniform float uVeil; uniform float uNightK; uniform float uStar; uniform float uBow; uniform float uTime;
+        varying vec3 vD; uniform vec3 uSunC; uniform vec3 uMoonDir; uniform vec3 uSunTrue; uniform vec3 uMoonC; uniform float uVeil; uniform float uNightK; uniform float uStar; uniform float uBow; uniform float uTime; uniform float uTexel;
         ${LIB}${SKY}
         void main() {
           vec3 d = normalize(vD); float e = d.y; vec3 c = clearSky(d);
@@ -43,12 +43,15 @@ export class Sky {
               float lit = smoothstep(-0.25, 0.55, dot(N, normalize(vec3(-0.55, 0.30, 0.72)))); vec3 mc = uMoonC * (1.0 - 0.42 * sea) * (1.0 + (cr - cr2) * 0.7) * (0.10 + 0.95 * lit); c = mix(c, mc * 1.15, smoothstep(1.0, 0.94, r2) * mu * smoothstep(-0.01, 0.03, e)); }
           }
           vec3 disc = uSunC * 9.0 * smoothstep(0.99868, 0.99902, s) * smoothstep(-0.05, 0.0, e) * up;
-          vec4 q = cloudRaw(d);
-          #if LEVEL > 0
-            if (q.a > 0.004) { float cl = max(uMapK.y, 0.05); q /= cl;                                                // close by the picture is too coarse: finer billows, with their own light and shade, and crisp edges
-              vec2 p = d.xz / max(e, 0.05) * 1.35 + uMapOff.xy, so = normalize(uSunDir.xz + 1e-4) * 0.10; float k = smoothstep(0.03, 0.14, e) * smoothstep(0.3, 0.9, cl), f = texture(uNoise3, vec3(p * 1.15, 0.5)).b * 0.6 + texture(uNoise3, vec3(p * 3.1, 0.2)).b * 0.4;
-              float a2 = smoothstep(0.0, 1.0, clamp((q.a - 0.42 - (0.52 - f) * 1.1) * 2.1 + 0.42, 0.0, 1.0)); a2 = mix(a2, 1.0, smoothstep(0.80, 0.98, q.a)); q *= mix(1.0, a2 / max(q.a, 0.02), k);
-              q.r *= 1.0 + (f - texture(uNoise3, vec3((p + so) * 1.15, 0.5)).b * 0.6 - texture(uNoise3, vec3((p + so * 0.4) * 3.1, 0.2)).b * 0.4) * 0.55 * k * (1.0 - 0.6 * smoothstep(0.9, 1.0, q.a)); q *= cl; }
+          vec4 q;
+          #if LEVEL > 0                                                      // four looks, half a dot apart: round, soft edges
+            { vec3 sx = normalize(vec3(d.z, 0.0, -d.x) + 1e-5), sy = cross(d, sx); sx *= uTexel; sy *= uTexel; q = 0.25 * (cloudRaw(d + sx + sy * 0.4) + cloudRaw(d - sx - sy * 0.4) + cloudRaw(d - sx * 0.4 + sy) + cloudRaw(d + sx * 0.4 - sy)); }
+            if (q.a > 0.004) { float cl = max(uMapK.y, 0.05); q /= cl;        // close by the picture is too coarse: soft billows with their own light and shade
+              vec2 p = d.xz / max(e, 0.05) * 1.35 + uMapOff.xy, so = normalize(uSunDir.xz + 1e-4) * 0.12; float k = smoothstep(0.03, 0.14, e) * smoothstep(0.3, 0.9, cl), f = texture(uNoise3, vec3(p * 0.62, 0.5)).b * 0.65 + texture(uNoise3, vec3(p * 1.5, 0.2)).b * 0.35;
+              float a2 = smoothstep(0.08, 0.92, clamp(q.a * 1.35 - 0.12 - (0.62 - f) * 0.75 * (1.0 - q.a), 0.0, 1.0)); q *= mix(1.0, a2 / max(q.a, 0.02), k);
+              q.r *= 1.0 + (f - texture(uNoise3, vec3((p + so) * 0.62, 0.5)).b * 0.65 - texture(uNoise3, vec3((p + so * 0.5) * 1.5, 0.2)).b * 0.35) * 0.5 * k; q *= cl; }
+          #else
+            q = cloudRaw(d);
           #endif
           c += disc * (1.0 - q.a) * (1.0 - q.a);
           if (uBow > 0.01) {                                                // a rainbow: 42 degrees round the point opposite the sun, a weak second one outside it, brighter sky inside
@@ -118,25 +121,25 @@ export class Sky {
   }
   // The picture of the clouds: three of them, two on show (the older melts into the newer), one being drawn, slice by slice.
   makeClouds() {
-    this.cu = { uNoise3: CU.uNoise3, uAt: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uCover: { value: 0.5 }, uWisp: { value: 0.5 } }; this.at = new THREE.Vector2(); this.stamp = [0, 1, 2].map(() => new THREE.Vector2()); this.slice = 0; this.made = 0; this.fresh = true;
+    this.cu = { uNoise3: CU.uNoise3, uAt: { value: new THREE.Vector2() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uCover: { value: 0.5 }, uWisp: { value: 0.5 }, uBelly: { value: 0.6 } }; this.at = new THREE.Vector2(); this.stamp = [0, 1, 2].map(() => new THREE.Vector2()); this.slice = 0; this.made = 0; this.fresh = true;
     this.cm = new THREE.ShaderMaterial({ name: 'clouds', depthTest: false, depthWrite: false, defines: { STEPS: 24 }, uniforms: this.cu, vertexShader: 'varying vec2 vU; void main() { vU = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: /* glsl */`varying vec2 vU; uniform highp sampler3D uNoise3; uniform vec2 uAt; uniform vec3 uSun; uniform float uCover; uniform float uWisp;
+      fragmentShader: /* glsl */`varying vec2 vU; uniform highp sampler3D uNoise3; uniform vec2 uAt; uniform vec3 uSun; uniform float uCover; uniform float uWisp; uniform float uBelly;
         const float LO = 0.95, HI = 2.35;                                   // km above you
         float dens(vec3 p, float lod, float fine) {
           float h = (p.y - LO) / (HI - LO); if (h < 0.0 || h > 1.0) return 0.0; vec3 q = vec3(p.x - uAt.x, p.y, p.z - uAt.y);
-          vec4 big = textureLod(uNoise3, q * vec3(0.041, 0.05, 0.041), 0.0), a = textureLod(uNoise3, q * vec3(0.17, 0.20, 0.17) + vec3(0.0, 0.31, 0.0), lod);
-          float th = mix(0.93, 0.40, uCover), v = a.r * 0.74 + big.g * 0.46 + 0.02, top = 0.35 + 0.65 * smoothstep(0.35, 0.75, big.g);
-          float d = (v - th) * 3.1 - smoothstep(top * 0.30, top, h) * 1.35; if (d <= -0.25) return 0.0;      // flat below, heaped up above
-          d += (textureLod(uNoise3, q * vec3(0.43, 0.50, 0.43) + 0.17, lod).r - 0.52) * 1.15 * smoothstep(-0.05, 0.35, h);                   // the big heads of the cauliflower
-          if (d > 0.0 && fine > 0.0) d -= (1.0 - textureLod(uNoise3, q * 1.05, lod).b) * 0.70 * (1.0 - 0.75 * min(d, 1.0)) * fine;
-          return clamp(d * 2.2, 0.0, 1.0) * smoothstep(0.0, 0.045, h);
+          vec4 big = textureLod(uNoise3, q * vec3(0.041, 0.05, 0.041), 0.0), a = textureLod(uNoise3, q * vec3(0.225, 0.22, 0.225) + vec3(0.0, 0.31, 0.0), lod);
+          float th = mix(1.00, 0.40, uCover), v = a.r * 0.74 + big.g * 0.46 + 0.02, top = 0.35 + 0.65 * smoothstep(0.35, 0.75, big.g);
+          float d = (v - th) * 3.1 - smoothstep(top * 0.30, top, h) * 1.35; if (d <= -0.12) return 0.0;      // flat below, heaped up above
+          d += smoothstep(-0.12, 0.22, d) * (textureLod(uNoise3, q * vec3(0.43, 0.50, 0.43) + 0.17, lod).r - 0.52) * 1.0 * smoothstep(-0.05, 0.35, h);                   // the big heads of the cauliflower
+          if (d > 0.0 && fine > 0.0) d -= (1.0 - textureLod(uNoise3, q * 1.05, lod).b) * 0.46 * (1.0 - 0.75 * min(d, 1.0)) * fine;
+          return clamp(d * 1.7, 0.0, 1.0) * smoothstep(0.0, 0.045, h);
         }
         void main() {
           float y = max(vU.y * vU.y, 0.012), az = (vU.x - 0.5) * 6.2831853, c = sqrt(1.0 - y * y); vec3 d = vec3(sin(az) * c, y, cos(az) * c); float t0 = LO / y, len = min((HI - LO) / y, 7.0), st = len / float(STEPS), lod = clamp(log2(t0 * 0.10), 0.0, 2.5);
-          float T = 1.0, lit = 0.0, amb = 0.0, t = t0 + st * fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+          float T = 1.0, lit = 0.0, amb = 0.0, t = t0 + st * (STEPS < 20 ? 0.5 : 1.0) * (STEPS < 20 ? 1.0 : fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))));
           for (int i = 0; i < STEPS; i++) { vec3 p = d * t; float k = dens(p, lod, 1.0);
             if (k > 0.002) { float s = 0.0; for (int j = 1; j < 4; j++) s += dens(p + uSun * (0.075 * float(j * j)), lod + 0.4, j == 1 ? 1.0 : 0.0) * float(j) * 0.13; float h = (p.y - LO) / (HI - LO), a = 1.0 - exp(-k * st * 14.0);
-              float l = exp(-s * 2.9) * 0.82 + exp(-s * 0.5) * 0.18; lit += T * a * l * (0.50 + 0.50 * smoothstep(0.0, 0.35, h)); amb += T * a * (0.38 + 0.62 * smoothstep(0.0, 0.55, h)); T *= 1.0 - a; if (T < 0.01) break; }
+              float l = exp(-s * 2.6) * 0.78 + exp(-s * 0.4) * 0.22; lit += T * a * l * (0.50 + 0.50 * smoothstep(0.0, 0.35, h)); amb += T * a * (uBelly + (1.0 - uBelly) * smoothstep(0.0, 0.55, h)); T *= 1.0 - a; if (T < 0.01) break; }
             t += st; }
           float A = 1.0 - T;
           if (uWisp > 0.02) { vec2 w = d.xz / y * 6.5; vec3 q = vec3((w.x - uAt.x * 0.4) * 0.021 + (w.y) * 0.013, 0.37, (w.y - uAt.y * 0.4) * 0.058 - w.x * 0.030); float n = textureLod(uNoise3, q, 0.0).r * 0.6 + textureLod(uNoise3, q * vec3(2.3, 1.0, 3.1) + 0.3, 0.0).a * 0.4, b = textureLod(uNoise3, vec3(w * 0.011, 0.8), 0.0).g;
@@ -147,8 +150,8 @@ export class Sky {
   }
   // Once per frame, before the picture is drawn: the next slice. The first time (and after a change of quality) bigger ones, so the sky is there at once.
   prepare(R) {
-    const M = MAP[this.quality] || MAP.high; if (this.fresh || !this.maps) { this.fresh = false; if (this.size !== M) { this.size = M; this.maps?.forEach(m => m.dispose()); this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(M[0], M[1], { depthBuffer: false, wrapS: THREE.RepeatWrapping, generateMipmaps: false })); this.cm.defines.STEPS = M[3]; this.cm.needsUpdate = true; this.slice = 0; this.made = 0; } }
-    const m = this.maps[2], big = this.made === 0, w = M[0] / M[2] * (big ? 8 : 1); if (this.slice === 0) { this.stamp[2].copy(this.at); this.cu.uAt.value.copy(this.at); this.cu.uCover.value = this.cover; this.cu.uWisp.value = this.wisp; this.cu.uSun.value.copy(this.sunAt); }
+    const M = MAP[this.quality] || MAP.high; if (this.fresh || !this.maps) { this.fresh = false; if (this.size !== M) { this.size = M; this.maps?.forEach(m => m.dispose()); this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(M[0], M[1], { depthBuffer: false, wrapS: THREE.RepeatWrapping, generateMipmaps: false })); this.cm.defines.STEPS = M[3]; this.u.uTexel.value = 0.75 * TAU / M[0]; this.cm.needsUpdate = true; this.slice = 0; this.made = 0; } }
+    const m = this.maps[2], big = this.made === 0, w = M[0] / M[2] * (big ? 8 : 1); if (this.slice === 0) { this.stamp[2].copy(this.at); this.cu.uAt.value.copy(this.at); this.cu.uCover.value = this.cover; this.cu.uWisp.value = this.wisp; this.cu.uBelly.value = this.belly; this.cu.uSun.value.copy(this.sunAt); }
     m.scissor.set(this.slice * w, 0, w, M[1]); m.scissorTest = true; const was = R.getRenderTarget(), auto = R.autoClear, sh = R.shadowMap.autoUpdate, info = R.info.autoReset; R.autoClear = false; R.shadowMap.autoUpdate = false; R.info.autoReset = false; R.setRenderTarget(m); R.render(this.cs, this.cc); R.setRenderTarget(was); R.autoClear = auto; R.shadowMap.autoUpdate = sh; R.info.autoReset = info;
     if (++this.slice * w >= M[0]) { this.slice = 0; this.made++; this.maps = [this.maps[1], this.maps[2], this.maps[0]]; this.stamp = [this.stamp[1], this.stamp[2], this.stamp[0]]; S.uMapB.value = this.maps[1].texture; S.uMapA.value = (this.made > 1 ? this.maps[0] : this.maps[1]).texture; if (this.made === 1) this.stamp[0].copy(this.stamp[1]); }
     S.uMapK.value.x = smoothstep(0, 1, this.slice * w / M[0]); const A = this.at, a = this.stamp[0], b = this.stamp[1]; S.uMapOff.value.set(a.x - A.x, a.y - A.y, b.x - A.x, b.y - A.y); S.uMapK.value.y = this.made ? this.clear : 0;
@@ -166,11 +169,11 @@ export class Sky {
   }
   // air: from airAt(); w: region weights by id; px: pixel ratio
   update(air, w, dt, camPos, px) {
-    AIR.air = air; AIR.hills = w; const u = this.u; setSrgb(S.uSkyTop, air.top); setSrgb(u.uSunC, air.sun); setSrgb(S.uCloudLit, air.cl, 1.12 - 0.50 * air.night); setSrgb(S.uCloudDark, air.cs, 0.98); S.uCloudDark.value.x *= 1 - 0.07 * (1 - air.grey); S.uCloudDark.value.z *= 1 + 0.08 * (1 - air.grey);
+    AIR.air = air; AIR.hills = w; const u = this.u; setSrgb(S.uSkyTop, air.top); setSrgb(u.uSunC, air.sun); setSrgb(S.uCloudLit, air.cl, 1.00 - 0.40 * air.night); setSrgb(S.uCloudDark, air.cs, 0.98); S.uCloudDark.value.x *= 1 - 0.07 * (1 - air.grey); S.uCloudDark.value.z *= 1 + 0.08 * (1 - air.grey);
     u.uMoonDir.value.copy(air.moonDir); u.uSunTrue.value.copy(air.sunDir); u.uStar.value = air.star * clamp(1 - air.veil * 1.6, 0, 1) * (1 - air.grey * 0.7); u.uVeil.value = clamp(air.veil * 1.05, 0, 1); u.uNightK.value = smoothstep(0.3, 0.9, air.night); this.uPx.value = px;
     this.t += dt; this.group.position.copy(camPos);
     // the clouds: how many, how clear, and how far they went (their wind, and you riding under them)
-    this.cover = clamp(air.cloud, 0, 1); this.wisp = clamp(1.1 - air.grey * 1.3, 0, 1); this.clear = 1 - 0.72 * smoothstep(0.3, 1, air.veil); this.sunAt = (this.sunAt || new THREE.Vector3()).copy(air.isMoon ? air.moonDir : air.sunDir); this.sunAt.y = Math.max(this.sunAt.y, 0.10); this.sunAt.normalize();
+    this.cover = clamp(air.cloud, 0, 1); this.wisp = clamp(1.1 - air.grey * 1.3, 0, 1) * (this.quality === 'low' ? 0.45 : 1); this.belly = lerp(0.55, 0.34, clamp(air.grey * 1.4, 0, 1)); this.clear = 1 - 0.72 * smoothstep(0.3, 1, air.veil); this.sunAt = (this.sunAt || new THREE.Vector3()).copy(air.isMoon ? air.moonDir : air.sunDir); this.sunAt.y = Math.max(this.sunAt.y, 0.10); this.sunAt.normalize();
     const L = this.last || (this.last = camPos.clone()), dx = camPos.x - L.x, dz = camPos.z - L.z, wx = 0.012 * (0.5 + air.wind), wz = 0.007 * (0.5 + air.wind); L.copy(camPos); this.at.x += wx * dt; this.at.y += wz * dt; if (Math.abs(dx) < 60 && Math.abs(dz) < 60) { this.at.x -= dx / 1000; this.at.y -= dz / 1000; }
     // their shadows on the land
     const C = CU.uCloudAt.value; this.sx = ((this.sx || 0) - wx * 0.62 * dt / 1.024) % 1; this.sz = ((this.sz || 0) - wz * 0.62 * dt / 1.024) % 1; C.set(this.sx, this.sz, (this.t * 0.0012) % 1, 0); CU.uCloudK.value.set(0.66 - 0.20 * clamp(air.cloud, 0, 1), 0.50 * (1 - 0.8 * air.grey) * (1 - air.veil) * (1 - 0.4 * air.night));

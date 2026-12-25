@@ -84,7 +84,7 @@ export class View {
     const n = this.asked = (this.asked || 0) + 1, go = () => { if (n === this.asked && this.lv !== this.quality) this.setLevel_(this.quality); }; precompile(this, q).then(go, go);
   }
   setLevel_(q) {
-    this.lv = q; const low = q === 'low'; setLevel(q); this.shadows.setQuality(q); this.scene.traverse(o => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; });
+    this.lv = q; this.shot = null; this.shotMode = null; const low = q === 'low'; setLevel(q); this.shadows.setQuality(q); this.scene.traverse(o => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; });
     if (this.scenery.setQuality) this.scenery.setQuality(q); else this.scenery.setLow(low); this.actors.low = low; this.actors.setQuality?.(q); this.fx.low = low; this.fx.setQuality?.(q); this.sky.setQuality?.(q); if (this.weather.setQuality) this.weather.setQuality(q); else this.weather.setLow(low); this.bike.setQuality?.(q); this.rider.setQuality?.(q);
     if (q !== 'high') this.post.drop('main'); this.plan.x = 1e9; this.resize();
   }
@@ -94,6 +94,7 @@ export class View {
     const c = this.canvas; w = w || c.clientWidth || innerWidth; h = h || c.clientHeight || innerHeight; if (!w || !h) return; const d = devicePixelRatio || 1, pr = Math.min(this.lv === 'low' ? Math.min(d, 1) : Math.min(d, 2), Math.sqrt(PIXELS[this.lv] / (w * h))) * this.scale;
     this.renderer.setPixelRatio(pr); this.renderer.setSize(w, h, false); this.aspect = w / h; this.w0 = w; this.h0 = h; this.pr = pr; U.uRes.value.set(this.canvas.width, this.canvas.height);
   }
+  precompile_() { return precompile(this, this.lv); }
   // The world onto the screen, or into the corner that the viewport of the renderer shows (name 'small').
   draw_(w = this.canvas.width, h = this.canvas.height, name = 'main') { if (this.lv === 'high') this.post.render(this.scene, this.camera, w, h, name); else { U.uDepth.value = null; this.renderer.render(this.scene, this.camera); } }
   // ---- the world -----------------------------------------------------------------------------------
@@ -138,15 +139,15 @@ export class View {
     if (Math.abs(b.x - this.ox) > 900 || Math.abs(b.z - this.oz) > 900) { this.ox = Math.round(b.x / 1024) * 1024; this.oz = Math.round(b.z / 1024) * 1024; this.root.position.set(-this.ox, 0, -this.oz); this.root.updateMatrixWorld(true); }
     if (this.w0 && this.canvas.clientWidth && (this.canvas.clientWidth !== this.w0 || this.canvas.clientHeight !== this.h0)) this.resize();
     // A new route: keep the last picture on the screen for a moment (a third of a second here, 1.2 s at most) and build in slices, so nothing freezes.
-    const behind = this.loading && !(this.ready && !this.warm.jobs.length && this.warmed < 0); if (behind && !this.hold) this.hold = now; if (this.hold && !behind && (this.ready || now - this.hold > 1200)) this.hold = 0; this.sky_(o, b, route, dt); { const t0 = performance.now(), W = this.warm.jobs; do { if (W.length) W.shift()(); else if (!this.places_(b)) { this.work(b, behind ? Math.max(8, 40 - (performance.now() - t0)) : this.hold ? 22 : this.ready ? 3 : 9); break; } } while (behind && performance.now() - t0 < 30); } if (this.hold && this.ready) this.hold = 0; this.broken_(b, dt);
-    const cam = this.chase; cam.light = this.air.lightDir; const oc = o.camera || {}; oc.low = this.h0 <= 480; cam.update(dt, b, route, oc, this.aspect); this.checkCam(route); cam.apply(this.ox, this.oz); U.uEye.value.copy(this.camera.position); U.uBike.value.set(b.x - this.ox, b.y + 0.85, b.z - this.oz).sub(this.camera.position);
+    const behind = this.loading && this.warm.step < 3; { const W = this.warm; if (!W.step && !W.jobs.length) W.compile(); if (W.step === 1 && W.ok && this.ready) { W.step = 2; this.warmed = this.drawn; } } if (behind && !this.hold) this.hold = now; if (this.hold && !behind && (this.ready || now - this.hold > 1200)) this.hold = 0; this.sky_(o, b, route, dt); { const t0 = performance.now(), W = this.warm.jobs; do { if (W.length) W.shift()(); else if (!this.places_(b)) { this.work(b, behind ? Math.max(8, 40 - (performance.now() - t0)) : this.hold ? 22 : this.ready ? 3 : 9); break; } } while (behind && performance.now() - t0 < 30); } if (this.hold && this.ready) this.hold = 0; this.broken_(b, dt);
+    const cam = this.chase; cam.light = this.air.lightDir; const oc = o.camera || {}; this.calm = oc.beauty || oc.mode === 'photo'; oc.low = this.h0 <= 480; cam.update(dt, b, route, oc, this.aspect); this.checkCam(route); cam.apply(this.ox, this.oz); U.uEye.value.copy(this.camera.position); U.uBike.value.set(b.x - this.ox, b.y + 0.85, b.z - this.oz).sub(this.camera.position);
     this.bike_(b, dt, o); this.light(b, o); this.sky.update(this.air, this.hillsW, dt, this.camera.position, this.pr);
     _m.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); _f.setFromProjectionMatrix(_m); const P = cam.world, yaw = Math.atan2(cam.out.l.x - P.x, cam.out.l.z - P.z);
     this.scenery.gather(this.camera, P.x, P.z, yaw, _f, this.ox, this.oz, Math.min(this.air.far * VIEW[this.lv], 640), !!o.force);
     this.dust(b, dt, o); this.speed_(b, dt, o); this.actors.update(dt, { bike: b, camX: P.x, camZ: P.z, frustum: _f, originX: this.ox, originZ: this.oz, night: this.air.night, blob: this.lv === 'low' && !(b.down > 0) });
     this.extras(b, dt, P); this.life.update(dt, b, route, this.air, this.look, this.mix.t > 0.5 ? this.mix.b : this.mix.a, this.w); this.fx.light = this.look; this.fx.update(dt, this.ox, this.oz);
     const wt = this.weathers; this.weather.update(dt, this.camera, P.x, P.y, P.z, { rain: this.w.rain, snow: this.w.snow, leaf: clamp((this.hillsW.autumn || 0) * (0.35 + this.w.wind) + this.w.wind * 0.3 * (1 - (this.hillsW.canyon || 0) - (this.hillsW.snow || 0)), 0, 1), ground: b.y, fly: smoothstep(0.6, 1, this.air.night) * (1 - this.w.rain) * (1 - this.w.snow) * clamp((this.hillsW.meadow || 0) + (this.hillsW.pines || 0) * 0.8 + (this.hillsW.autumn || 0) * 0.6 + (this.hillsW.coast || 0) * 0.45 + (this.hillsW.canyon || 0) * 0.2, 0, 1) }, this.look); void wt;
-    this.frameNo = (this.frameNo || 0) + 1; if (!this.hold || behind && this.warmed >= 0 && this.ready) { this.renderer.info.reset(); this.sky.prepare?.(this.renderer); this.draw_(); this.drawn++; if (this.warmed >= 0 && this.drawn > this.warmed) { this.warmed = -1; this.warm.done(); } } const i = this.renderer.info.render; if (!this.hold) { this.stat.calls = i.calls; this.stat.triangles = i.triangles; } if (!this.hold) this.grab_(o, now); this.cpu = performance.now() - now;
+    this.frameNo = (this.frameNo || 0) + 1; if (!this.hold || behind && this.warmed >= 0 && this.ready) { this.renderer.info.reset(); this.sky.prepare?.(this.renderer); if (this.warmed >= 0) this.warm.on(); this.draw_(); this.drawn++; if (this.warmed >= 0) { this.warmed = -1; this.warm.done(); if (!this.hold) { this.renderer.info.reset(); this.draw_(); } } } const i = this.renderer.info.render; if (!this.hold) { this.stat.calls = i.calls; this.stat.triangles = i.triangles; } if (!this.hold) this.grab_(o, now); this.cpu = performance.now() - now;
   }
   checkCam(route) { const O = this.chase.out, f = this.chase.floor(route, O.p.x, O.p.z) + 0.45; if (O.p.y < f) O.p.y = f; }
   sky_(o, b, route, dt) {
@@ -180,6 +181,7 @@ export class View {
     G[8] = 1.01 + 0.03 * gold + 0.01 * hot; G[9] = 1 - 0.004 * gold; G[10] = 0.985 - 0.05 * gold + 0.015 * cold;
     const h = this.hour, dawn = smoothstep(4.6, 6.2, h) * smoothstep(9.6, 7.2, h), eve = smoothstep(18.8, 20.2, h), night = A.night, wet = this.wetness * 0.5, damp_ = Math.max(dawn, eve * 0.55, night * 0.45, wet, this.w.fog) * (1 - hot * 0.8), gy = b.y; this.mistY = this.mistY === undefined ? gy : damp(this.mistY, gy, 0.15, 1 / 60);
     U.uMist.value.set(this.mistY - 5, 5 + 5 * this.w.fog, 0.0022 * damp_, 0);
+    { const D = this.post.dof.value, m = this.calm; D.x = this.firstAir ? 0 : damp(D.x, m ? 1 : 0, 2.5, 1 / 60); }
     this.post.glow = 0.05 + 0.03 * gold + 0.05 * night + 0.03 * this.w.fog; this.post.rayK = (0.16 + 0.55 * gold + 0.2 * dawn) * (1 - night) * (1 - A.veil); setSrgb(this.rayC_ || (this.rayC_ = { value: this.post.rayC }), A.sun);
   }
   // Up to four pools of light: lamps of the nearest stop, lit windows of houses.
@@ -275,7 +277,7 @@ export class View {
   }
   // progress: 0..1 of everything that has to be there before the first good picture. calls and triangles: all passes of a frame together.
   info() {
-    const W = this.warm, a = 1 - W.jobs.length / W.total, p = Math.max(this.progress || 0, !this.route ? 0 : a < 1 ? 0.7 * a : !this.ready ? 0.7 : this.warmed >= 0 || !this.drawn ? 0.95 : 1); this.progress = p;
+    const W = this.warm, a = 1 - W.jobs.length / W.total, p = Math.max(this.progress || 0, !this.route ? 0 : a < 1 ? 0.5 * a : !this.ready ? 0.6 : W.step < 3 ? 0.85 : 1); this.progress = p;
     return { calls: this.stat.calls, triangles: this.stat.triangles, cpu: this.cpu, busy: this.busy || p < 1, tiles: this.ground.tiles.size, progress: p, level: this.lv, pixels: this.canvas.width * this.canvas.height };
   }
   get modes() { return MODES; }

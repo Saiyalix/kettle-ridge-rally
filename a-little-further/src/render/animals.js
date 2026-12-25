@@ -23,9 +23,9 @@ function eye(g, x, y, z, r, t, iris = '#2a1c14') { for (const s of [1, -1]) { g.
 export function sheep(g) {
   const wool = '#f7f0e2', face = '#3f393d', n = N(28, 20, 11), R = N([-0.66, -0.62, -0.53, -0.42, -0.31, -0.20, -0.09, 0.02, 0.13, 0.24, 0.34, 0.42, 0.46], [-0.66, -0.58, -0.42, -0.24, -0.06, 0.12, 0.28, 0.41, 0.46], [-0.66, -0.52, -0.2, 0.15, 0.4, 0.46]);
   // fleece: a woolly body covered in round tufts, darker down between them
-  const c0 = shadeOf(wool, 1), c1 = shadeOf('#cdbb9c', 0.9), Q = z => { const t = (z + 0.10) / 0.575; return Math.sqrt(Math.max(0.03, 1 - t * t)); }, B = LV.d ? 0.93 : 1;
-  g.surf('wool').col(LV.d ? '#dccdb0' : wool); loftZ(g, R.map(z => [z, 0.395 * B * Q(z) ** 0.85, 0.36 * B * Q(z) ** 0.8, 0, 0.80 + 0.03 * z, 0.94]), LV.d ? 14 : n, LV.d ? {} : { mod: (a, i) => 1 + 0.05 * Math.sin(a * 4 + i) });
-  if (LV.d) for (let i = 0, m = N(56, 34); i < m; i++) { const z = -0.63 + 1.04 * (i + 0.5) / m, a = i * 2.39996, k = Q(z), t = N(0.112, 0.14) * (0.88 + 0.24 * rnd(i)); ball(g, Math.cos(a) * 0.350 * k ** 0.85, 0.80 + 0.03 * z + Math.sin(a) * 0.315 * k ** 0.8, z, t, t * 0.92, t, 6, 4, null, q => (q > 1 ? c0 : c1)); }
+  const c0 = shadeOf(wool, 1), c1 = shadeOf('#dccdb0', 1), Q = z => { const t = (z + 0.10) / 0.575; return Math.sqrt(Math.max(0.03, 1 - t * t)); }, B = LV.d ? 0.93 : 1;
+  g.surf('wool').col(LV.d ? '#e8dcc4' : wool); loftZ(g, R.map(z => [z, 0.395 * B * Q(z) ** 0.85, 0.36 * B * Q(z) ** 0.8, 0, 0.80 + 0.03 * z, 0.94]), LV.d ? 14 : n, LV.d ? {} : { mod: (a, i) => 1 + 0.05 * Math.sin(a * 4 + i) });
+  if (LV.d) for (let i = 0, m = N(64, 38); i < m; i++) { const z = -0.63 + 1.04 * (i + 0.5) / m, a = i * 2.39996, k = Q(z), t = N(0.142, 0.165) * (0.88 + 0.24 * rnd(i)); ball(g, Math.cos(a) * 0.328 * k ** 0.85, 0.80 + 0.03 * z + Math.sin(a) * 0.295 * k ** 0.8, z, t, t * 0.92, t, 6, 4, null, q => (q > 1 ? c0 : c1)); }
   ball(g, 0, 0.84, -0.66, 0.075, 0.12, 0.06, N(8, 6, 5), 4);                                       // tail
   // neck in wool, head
   g.col(wool, 4); pipe(g, [[0, 0.80, 0.20], [0, 0.90, 0.36], [0, 0.99, 0.48], [0, 1.05, 0.55]], [0.24, 0.215, 0.170, 0.12], N(14, 10, 7), true, (a, i) => 1 + (LV.d ? 0.09 * Math.sin(a * 4 + i * 2) : 0));

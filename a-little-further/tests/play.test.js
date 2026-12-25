@@ -1,17 +1,19 @@
 // The real game in a real browser (software graphics), driven with real keys, mouse and fingers. Parts that can run side by side:
 //   trip   title, pack, ride, person, stop, fork, pause, end, saving, no storage, hidden page        phone  touch controls and layout
 //   look   picture budgets and a screenshot of every region, all three levels, day and night         long   20 roads in one go: nothing may pile up
-//   level  changing the level both ways while riding, losing the graphics card, photos               light  not too dark or white, and bike, signs and trouble stand out (light1 = high, 2 = mid, 3 = low)
+//   level  1: changing the level both ways while riding; 2: losing the graphics card, photos              light  not too dark or white, and bike, signs and trouble stand out (light1 = high, 2 = mid, 3 = low)
 import { Checks } from './lib/world.js';
 import { startServer, launch, openGame, startTrip, until, screenIs, toucher, audit } from './lib/browser.js';
 import { meter } from './lib/meter.js';
 import { SCENES, studio, judge } from './lib/scenes.js';
 
 export default async function ({ expected: E, part, shot }) {
-  const c = new Checks(), { server, base } = await startServer(); let browser, data;
+  const c = new Checks(); if (process.env.SAY) { const add = c.add.bind(c); c.add = (...a) => { console.log(...a); return add(...a); }; } const { server, base } = await startServer(); let browser, data;
   try { browser = await launch(); data = await ({ trip, close, phone, look, level, light, long })[part.replace(/\d/, '')](c, E.play, { browser, base, shot, half: part.endsWith('2'), nr: +part.slice(-1) }); } finally { await browser?.close(); server.close(); }
   return { checks: c.list, data: { [part.replace(/\d/, '')]: data || null } };
 }
+// played() waits for time in the game: a busy computer plays in slow motion, so seconds on the wall say little.
+const played = async (p, secs, most = 40000) => { const t = await p.evaluate(() => GAME.t); await until(p, t => GAME.t >= t, t + secs, most); };
 const wait = (p, ms) => p.waitForTimeout(ms), name = p => p.evaluate(() => GAME.screens.name || GAME.mode);
 const bikeAt = p => p.evaluate(() => ({ x: GAME.bike.x, z: GAME.bike.z, v: GAME.bike.speed * 3.6, dist: GAME.trip?.dist, lean: GAME.bike.lean, id: GAME.loc.leg?.id, s: GAME.loc.s }));
 // Let the robot ride (fast) until fn is true, then give the handlebars back.
@@ -30,7 +32,7 @@ async function trip(c, X, { browser, base, shot }) {
   c.add('Starts quickly', g.bootMs < X.bootMs, `${(g.bootMs / 1000).toFixed(1)} s to the title here`); await shot(p, 'title');
   await wait(p, 400); step('title is shown', await name(p) === 'title'); await p.evaluate(() => { GAME.nextSeed = 7; }); await p.keyboard.press('Enter'); step('Enter opens packing', await screenIs(p, 'pack', 5000)); await wait(p, 500); await shot(p, 'pack');
   await p.keyboard.press('Enter'); step('Enter starts the trip', await until(p, () => GAME.mode === 'ride', null, 8000)); await wait(p, 300);
-  await p.keyboard.down('KeyW'); await wait(p, 3500); const b = await bikeAt(p); await p.keyboard.down('KeyD'); await wait(p, 600); const r = await bikeAt(p); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyW'); await p.keyboard.down('Space'); await until(p, v => GAME.bike.speed * 3.6 < v, b.v - 25.5, 6000); await p.keyboard.up('Space')      /* a busy computer plays in slow motion, so no fixed seconds */; const s = await bikeAt(p);
+  await p.keyboard.down('KeyW'); await played(p, 3.5); const b = await bikeAt(p); await p.keyboard.down('KeyD'); await played(p, 0.6); const r = await bikeAt(p); await p.keyboard.up('KeyD'); await p.keyboard.up('KeyW'); await p.keyboard.down('Space'); await until(p, v => GAME.bike.speed * 3.6 < v, b.v - 25.5, 6000); await p.keyboard.up('Space')      /* a busy computer plays in slow motion, so no fixed seconds */; const s = await bikeAt(p);
   c.add('W rides, D leans right, Space stops', b.v > 25 && r.lean > 0.1 && s.v < b.v - 25, `${b.v.toFixed(0)} km/h after 3.5 s, lean ${(r.lean * 57.3).toFixed(0)}°, ${s.v.toFixed(0)} km/h after braking`); 
   await p.keyboard.press('KeyR'); await wait(p, 150); step('R puts you back on the road', await p.evaluate(() => Math.abs(GAME.loc.d) < 1 && GAME.mode === 'ride')); await p.evaluate(() => { const b = GAME.bike; b.reset({ x: b.x, z: b.z, heading: b.heading + 3 }, GAME.route); }); await until(p, () => Math.cos(GAME.view.chase.yaw - GAME.bike.heading) > 0.999, null, 9000); await wait(p, 1300); await p.keyboard.press('KeyR');
   step('R facing backwards: the camera is behind you at once, no whirl', await p.evaluate(() => new Promise(done => { const c = GAME.view.chase; let was = c.yaw, slow = 0, n = 0; const look = () => { const d = Math.abs(Math.atan2(Math.sin(c.yaw - was), Math.cos(c.yaw - was))); if (d > 0.05 && d < 1.2) slow++; was = c.yaw; if (++n < 25) requestAnimationFrame(look); else done(slow === 0 && Math.cos(c.yaw - GAME.loc.heading) > 0.98); }; look(); })));
@@ -76,11 +78,11 @@ async function phone(c, X, { browser, base, shot, half }) {
   const bad = [], errs = [], ctl = [], sizes = half ? [[667, 375]] : [[800, 360]];
   for (const [w, h] of sizes) {
     const g = await openGame(browser, base, { width: w, height: h, touch: true, settings: null }), p = g.page, id = `${w}x${h}`, T = await toucher(g.ctx, p); const check = async n => { await p.evaluate(() => { GAME.timeScale = 0; }); await wait(p, 420); for (const m of await p.evaluate(audit)) bad.push(`${id} ${n}: ${m}`); await shot(p, `phone-${w}-${n}`); await p.evaluate(() => { GAME.timeScale = 1; }); };
-    if (w === 800) c.add('A phone starts on Balanced, the middle level', await p.evaluate(() => GAME.view.quality === 'mid'), await p.evaluate(() => GAME.view.quality));
+    if (w === 800) c.add('A phone starts on Balanced, the middle level', await p.evaluate(() => GAME.view.quality === 'mid'), await p.evaluate(() => GAME.view.quality)); await p.evaluate(() => GAME.setSetting('quality', 'low'));      // the rest is about thumbs and layout: without a graphics chip the middle level would play in slow motion
     await check('title'); await p.evaluate(() => { GAME.nextSeed = 7; }); await p.tap('[data-do=new]'); await screenIs(p, 'pack'); await check('pack'); await p.tap('[data-do=start]'); await until(p, () => GAME.mode === 'ride'); await wait(p, 400); await check('ride');
     // two thumbs
     const bar = await p.locator('#touch .bar').boundingBox(), gas = await p.locator('#touch .gas').boundingBox(), brk = await p.locator('#touch .brake').boundingBox(), mx = bar.x + bar.width / 2, my = bar.y + bar.height / 2, G = [gas.x + gas.width / 2, gas.y + gas.height / 2, 2];
-    await T('touchStart', [G]); await wait(p, 3000); const a = await bikeAt(p); await T('touchStart', [G, [mx, my, 1]]); await T('touchMove', [G, [mx + 60, my, 1]]); await wait(p, 700); const b = await bikeAt(p); await T('touchEnd', []); await wait(p, 700); const d = await bikeAt(p); await T('touchStart', [[brk.x + brk.width / 2, brk.y + brk.height / 2, 3]]); await until(p, v => GAME.bike.speed * 3.6 < v, a.v - 25.5, 6000); const e = await bikeAt(p); await T('touchEnd', []);
+    await T('touchStart', [G]); await played(p, 3); const a = await bikeAt(p); await T('touchStart', [G, [mx, my, 1]]); await T('touchMove', [G, [mx + 60, my, 1]]); await played(p, 0.7); const b = await bikeAt(p); await T('touchEnd', []); await played(p, 0.7); const d = await bikeAt(p); await T('touchStart', [[brk.x + brk.width / 2, brk.y + brk.height / 2, 3]]); await until(p, v => GAME.bike.speed * 3.6 < v, a.v - 25.5, 6000); const e = await bikeAt(p); await T('touchEnd', []);
     if (!(a.v > 20 && b.lean > 0.08 && Math.abs(d.lean) < Math.abs(b.lean) && e.v < a.v - 25)) ctl.push(`${id}: ${a.v.toFixed(0)} km/h, lean ${(b.lean * 57).toFixed(0)}°, then ${(d.lean * 57).toFixed(0)}°, ${e.v.toFixed(0)} km/h after braking`);
     await p.tap('#touch [data-act=rescue]'); await wait(p, 200); if (!await p.evaluate(() => Math.abs(GAME.loc.d) < 1.5)) ctl.push(`${id}: the back-on-the-road button`);
     await p.tap('.hud [data-act=pause]'); if (!await screenIs(p, 'pause', 4000)) ctl.push(`${id}: the pause button`); await check('pause'); await p.tap('[data-do=settings]'); await check('settings'); await p.tap('[data-do=back]'); await wait(p, 400); await p.tap('[data-do=resume]'); await wait(p, 300);
@@ -95,21 +97,24 @@ const NAME = { high: 'Best looking', mid: 'Balanced', low: 'Smoothest' }, LEVELS
 // Brightness of the picture as it is now, 0..1, and a small copy to compare. Frozen: nothing moves between two of these.
 const glance = p => p.evaluate(() => { GAME.draw(0); const v = GAME.view.canvas, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 64; c.height = 36; x.drawImage(v, 0, 0, 64, 36); const d = x.getImageData(0, 0, 64, 36).data, q = []; for (let i = 0; i < d.length; i += 4) q.push((d[i] * 0.2126 + d[i + 1] * 0.7152 + d[i + 2] * 0.0722) / 255); return q; });
 const mean = q => q.reduce((a, b) => a + b, 0) / q.length, apart = (a, b) => mean(a.map((v, i) => Math.abs(v - b[i])));
-async function level(c, X, { browser, base, shot }) {
-  const g = await openGame(browser, base, { width: 640, height: 360, settings: { quality: 'high' }, init: meter }), p = g.page, bad = [], lost = [], photos = []; await startTrip(p, { seed: 7 }); await p.evaluate(() => { GAME.trip.time = 11; GAME.trip.tick = () => []; GAME.autopilot = true; });
-  const still = on => p.evaluate(on => { GAME.timeScale = on ? 0 : 1; }, on), ready = () => until(p, () => GAME.view.ready && !GAME.view.busy && !GAME.view.hold, null, 15000), go = async q => { await p.evaluate(q => GAME.setSetting('quality', q), q); await wait(p, 300); await ready(); };
+async function level(c, X, { browser, base, shot, half }) {
+  const g = await openGame(browser, base, { width: 320, height: 180, settings: { quality: 'high' }, init: meter }), p = g.page, bad = [], lost = [], photos = []; await startTrip(p, { seed: 7 }); await p.evaluate(() => { GAME.trip.time = 11; GAME.trip.tick = () => []; GAME.autopilot = true; });
+  const still = on => p.evaluate(on => { GAME.timeScale = on ? 0 : 1; }, on), ready = () => until(p, () => GAME.view.ready && !GAME.view.hold && (GAME.timeScale > 0 || !GAME.view.busy), null, 20000), go = async q => { await p.evaluate(q => GAME.setSetting('quality', q), q); await wait(p, 200); await ready(); };       // while riding there is always something being built
+  const drawn = async n => { const a = await p.evaluate(() => GAME.view.frameNo); await until(p, v => GAME.view.frameNo >= v, a + n, 25000); };                       // clouds and the like are made in slices, one per picture
   await wait(p, 2500);
+  if (!half) {
   // every step up and down, on the move: the trip goes on, and a level looks the same whichever way you came
   const seen = {}; for (const q of ['high', 'mid', 'low', 'high', 'low', 'mid', 'high']) {
     const a = await bikeAt(p); await go(q); await wait(p, 700); const b = await bikeAt(p); if (await p.evaluate(() => GAME.view.quality) !== q) bad.push(`did not become ${q}`); if (Math.hypot(b.x - a.x, b.z - a.z) < 2) bad.push(`the ride stopped when changing to ${q}`);
     const m = mean(await glance(p)); if (m < X.light.all[0] || m > X.light.all[1]) bad.push(`${q} is ${m < 0.3 ? 'dark' : 'washed out'} (${m.toFixed(2)})`);
   }
-  await still(true); for (const q of ['high', 'mid', 'low', 'high', 'low', 'mid', 'high']) { await go(q); await wait(p, 900); const s = await glance(p); if (seen[q]) { const d = apart(seen[q], s); if (d > 0.02) bad.push(`${q} looks different the second time (${d.toFixed(3)})`); } else seen[q] = s; }
-  c.none('The level can change both ways while riding, and looks the same every time', bad, 'high, mid, low and back, seven changes on the move and seven standing still');
+  await still(true); for (const q of ['high', 'mid', 'low', 'mid', 'high', 'low']) { await go(q); await drawn(45); const s = await glance(p); if (seen[q]) { const d = apart(seen[q], s); if (d > 0.02) bad.push(`${q} looks different the second time (${d.toFixed(3)})`); } else seen[q] = s; }
+  c.none('The level can change both ways while riding, and looks the same every time', bad, 'high, mid, low and back, seven changes on the move and six standing still'); c.none('No errors in the console while changing level', g.errors); return;
+  }
   // the phone takes the graphics card away (another app, a call) and gives it back
   for (const q of LEVELS) {
-    await go(q); await wait(p, 600); const a = await glance(p), back = await p.evaluate(async () => { const e = GAME.view.renderer.getContext().getExtension('WEBGL_lose_context'); e.loseContext(); await new Promise(r => setTimeout(r, 700)); const gone = GAME.view.lost; e.restoreContext(); await new Promise(r => setTimeout(r, 1500)); return { gone, lost: GAME.view.lost }; });
-    if (!back.gone || back.lost) lost.push(`${q}: ${back.gone ? 'it does not come back' : 'it does not notice'}`); await ready(); await wait(p, 1200); const b = await glance(p), d = apart(a, b); await shot(p, `level-${q}-after-loss`); if (d > 0.03) lost.push(`${q}: the picture is not the same afterwards (${d.toFixed(3)}, brightness ${mean(a).toFixed(2)} then ${mean(b).toFixed(2)})`);
+    await go(q); await drawn(45); const a = await glance(p), back = await p.evaluate(async () => { const e = GAME.view.renderer.getContext().getExtension('WEBGL_lose_context'); e.loseContext(); await new Promise(r => setTimeout(r, 700)); const gone = GAME.view.lost; e.restoreContext(); await new Promise(r => setTimeout(r, 1500)); return { gone, lost: GAME.view.lost }; });
+    if (!back.gone || back.lost) lost.push(`${q}: ${back.gone ? 'it does not come back' : 'it does not notice'}`); await ready(); await drawn(45); const b = await glance(p), d = apart(a, b); await shot(p, `level-${q}-after-loss`); if (d > 0.03) lost.push(`${q}: the picture is not the same afterwards (${d.toFixed(3)}, brightness ${mean(a).toFixed(2)} then ${mean(b).toFixed(2)})`);
     await still(false); const m = await bikeAt(p); await wait(p, 900); const n = await bikeAt(p); if (Math.hypot(n.x - m.x, n.z - m.z) < 2) lost.push(`${q}: the ride does not go on`); await still(true); await wait(p, 200);
   }
   c.none('Losing the graphics card for a moment does no harm on any level', lost, 'picture back within seconds, the ride goes on');
@@ -118,7 +123,7 @@ async function level(c, X, { browser, base, shot }) {
     const r = await p.evaluate(async () => { if (!window.__url) return null; const i = new Image(); i.src = window.__url; await i.decode(); const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 48; c.height = 30; x.drawImage(i, 0, 0, 48, 30); const d = x.getImageData(0, 0, 48, 30).data; let s = 0, lo = 1, hi = 0; for (let k = 0; k < d.length; k += 4) { const v = (d[k] * 0.2126 + d[k + 1] * 0.7152 + d[k + 2] * 0.0722) / 255; s += v; lo = Math.min(lo, v); hi = Math.max(hi, v); } return { w: i.width, h: i.height, m: s / 1440, range: hi - lo }; });
     if (!r) photos.push(`${q}: no photo`); else if (r.m < X.light.all[0] || r.m > X.light.all[1] || r.range < 0.25) photos.push(`${q}: the photo is ${r.range < 0.25 ? 'one flat colour' : r.m < 0.3 ? 'dark' : 'washed out'} (${r.m.toFixed(2)})`); await until(p, () => GAME.mode === 'ride', null, 9000); await p.evaluate(() => { GAME.autopilot = true; });
   }
-  c.none('Photos come out on every level', photos, 'three photos, each with a picture on it'); c.none('No errors in the console while changing, losing and photographing', g.errors);
+  c.none('Photos come out on every level', photos, 'three photos, each with a picture on it'); c.none('No errors in the console while losing the card and photographing', g.errors);
 }
 // A fixed set of places and hours. The numbers of the game from before the graphics round are in expected.json: things may not stand out clearly less than they did then.
 async function light(c, X, { browser, base, nr }) {

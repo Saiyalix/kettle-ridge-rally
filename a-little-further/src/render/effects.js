@@ -61,7 +61,7 @@ const FRAG = /* glsl */`
       vec3 N = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]) * vQ.x + vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]) * vQ.y + vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) * h;
       vec3 pn = vK.z < 0.0 ? (cameraPosition + vR + N * vSz * 0.5) * vec3(0.30, 0.36, 0.30) - vec3(uWind * 0.30, 0.10, uWind * 0.18) * uTime * 0.5      // hanging dust: neighbours share their billows, so they grow into one cloud
                                : N * (0.17 + 0.045 * vSz) + vec3(vK.z, vK.z * 7.3 - age * 0.30, vK.z * 3.1 + age * 0.12);
-      bool wet = vK.z > 1.5; if (wet) pn = pn * 2.7 + vec3(0.0, age * 0.5, 0.0);                                    // water: torn into sheets and threads, not billows
+      bool wet = vK.z > 1.5; if (wet) pn = pn * 3.4 + vec3(0.0, age * 0.5, 0.0);                                    // water: torn into sheets and threads, not billows
       float n = texture(uNoise3, pn).r;
       #if LEVEL > 0
         n = n * 0.66 + texture(uNoise3, pn * 2.6 + 0.37).b * 0.34;
@@ -110,7 +110,7 @@ export class Effects {
   }
   get low() { return this.quality === 'low'; }
   set low(v) { if (v !== this.low) this.setQuality(v ? 'low' : 'high'); }        // the old way to say it
-  setQuality(q) { this.quality = q; this.room = ROOM[q] || ROOM.high; level(this.mat, q, !!U.uDepth.value); setWaterQuality(q); }
+  setQuality(q) { this.quality = q; this.room = ROOM[q] || ROOM.high; level(this.mat, q, true); setWaterQuality(q); }
   // One particle. Colours r, g, b as you see them on the screen (pass `linear: 1` when they are linear already).
   add(o) {
     let p = this.live.length < this.room ? this.free.pop() : null;
@@ -194,7 +194,7 @@ export class Effects {
   // Water thrown up to both sides, with mist and rings.
   splash(x, y, z, h, v, n) {
     const s = Math.sin(h), q = Math.cos(h); for (let i = 0; i < n * 4; i++) { const e = i % 2 ? 1 : -1, o = 0.8 + R() * (1.6 + 2.8 * v), f = R() * 4 * v; this.drop(x - q * e * 0.15 + s * (R() - 0.3), y + 0.08, z + s * e * 0.15 + q * (R() - 0.3), -q * e * o + s * f, 1.6 + R() * (1.8 + 3.0 * v), s * e * o + q * f, 0.011 + R() * R() * R() * 0.055, y, 0.9); }
-    for (let i = 0; i < 18; i++) { const e = i % 2 ? 1 : -1, o = 0.9 + R() * (1.4 + 2.4 * v); this.cloud(x + s * R1() * 1.2, y + 0.12, z + q * R1() * 1.2, -q * e * o + s * 2 * v, 1.3 + R() * (1.0 + 2.2 * v), s * e * o + q * 2 * v, [0.94, 0.98, 1.0], 0.20, 0.8 + v * 0.7 + R() * 0.5, 0.5 + R() * 0.5, 0.80, { drag: 1.3, floor: y, in: 40, grav: 3.4, wet: 1 }); }
+    for (let i = 0; i < 18; i++) { const e = i % 2 ? 1 : -1, o = 0.9 + R() * (1.4 + 2.4 * v); this.cloud(x + s * R1() * 1.2, y + 0.12, z + q * R1() * 1.2, -q * e * o + s * 2 * v, 1.3 + R() * (1.0 + 2.2 * v), s * e * o + q * 2 * v, [0.94, 0.98, 1.0], 0.20, 0.8 + v * 0.7 + R() * 0.5, 0.5 + R() * 0.5, 0.62, { drag: 1.3, floor: y, in: 40, grav: 3.4, wet: 1 }); }
     for (let i = 0; i < 4; i++) this.ring(x + R1() * 0.8, y + 0.03, z + R1() * 0.8, 1.6 + R() * 2, 1.2 + R() * 0.5);
   }
   sparkle(x, y, z, c = [1, 0.86, 0.35], n = 12) { this.add({ kind: GLOW, x, y, z, r: c[0], g: c[1], b: c[2], life: 0.45, s0: 0.6, s1: 2.6, a: 0.5 }); for (let i = 0; i < n; i++) { const a = i / n * TAU, q = 1.2 + R() * 1.8; this.add({ kind: STAR, x, y, z, vx: Math.cos(a) * q, vy: 0.8 + R() * 2.4, vz: Math.sin(a) * q, r: c[0], g: c[1], b: c[2], life: 0.5 + R() * 0.5, s0: 0.40, s1: 0.03, a: 1, drag: 2.4 }); } }
@@ -239,7 +239,7 @@ export class Effects {
   }
   clear() { for (const p of this.live) this.free.push(p); this.live.length = 0; for (const b of this.bits) b.life = 0; }
   update(dt, ox, oz) {
-    level(this.mat, this.quality, !!U.uDepth.value);
+
     this.bits_(dt, ox, oz); const L = this.live, W = U.uWind.value, wx = 1.5 * W, wz = 0.9 * W, ex = U.uEye.value.x + ox, ey = U.uEye.value.y, ez = U.uEye.value.z + oz, t0 = U.uTime.value; let n = 0;
     for (const p of L) {
       if (p.delay > 0) { p.delay -= dt; p.key = 1e9; L[n++] = p; continue; }

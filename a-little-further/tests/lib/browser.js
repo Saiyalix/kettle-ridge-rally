@@ -2,6 +2,7 @@
 import { createRequire } from 'module';
 import http from 'http';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
@@ -25,7 +26,31 @@ function playwright() {
   try { return require('playwright'); } catch { /* maybe installed globally */ }
   try { return createRequire(path.join(execSync('npm root -g').toString().trim(), 'x.js'))('playwright'); } catch { throw new Error('Playwright is not installed in this session'); }
 }
-export const launch = () => playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+// At most 3 test browsers at a time on this machine, whoever starts them: every pixel is drawn by the processor, so more of them only make each other time out.
+// A slot is a small file with the number of the process that holds it. It comes free when the browser closes or that process is gone, however it ended.
+// Nobody waits longer than 3 minutes: after that we go ahead without a slot, so this can slow a test down but never stop it. BROWSER_SLOTS=0 switches it off.
+const SLOTS = +(process.env.BROWSER_SLOTS ?? 3), SLOT_DIR = path.join(os.tmpdir(), 'a-little-further-browsers'), WAIT = 180000, held = new Set();
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const inUse = f => { try { const age = Date.now() - fs.statSync(f).mtimeMs, pid = parseInt(fs.readFileSync(f, 'utf8'), 10); return pid ? alive(pid) && age < 45 * 60000 : age < 5000; } catch { return false; } };      // no number yet = being written right now
+function takeSlot() {
+  for (let i = 0; i < SLOTS; i++) {
+    const f = path.join(SLOT_DIR, `slot-${i}`);
+    if (fs.existsSync(f) && !inUse(f)) { const t = `${f}.${process.pid}.old`; try { fs.renameSync(f, t); if (inUse(t)) fs.linkSync(t, f); } catch { /* somebody else was first */ } fs.rmSync(t, { force: true }); }      // moved away, looked at again, and put back if it was somebody's after all
+    try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); held.add(f); return f; } catch { /* taken */ }
+  }
+  return null;
+}
+const giveBack = f => { if (held.delete(f)) fs.rmSync(f, { force: true }); };
+process.on('exit', () => { for (const f of [...held]) giveBack(f); });
+async function slot() {
+  if (!(SLOTS > 0)) return null; try { fs.mkdirSync(SLOT_DIR, { recursive: true }); } catch { return null; }
+  let f = takeSlot(); if (f) return f; const t0 = Date.now(); process.send?.({ slot: 'wait' }); if (!process.send) console.error('waiting for a free browser (3 at a time on this machine)...');      // run.js stops its clock while we wait
+  while (!f && Date.now() - t0 < WAIT) { await new Promise(r => setTimeout(r, 400 + Math.random() * 500)); f = takeSlot(); }
+  process.send?.({ slot: 'go' }); return f;
+}
+export async function launch() {
+  const f = await slot(); try { const b = await playwright().chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'] }); b.on('disconnected', () => giveBack(f)); return b; } catch (e) { giveBack(f); throw e; }
+}
 
 // A page with the game booted. opts: { width, height, touch, settings, storage: 'none' | {key: value}, ctx (reuse one), init (a function that runs in the page before the game), prepare (page, ctx) just before loading }.
 // errors = console errors and page errors; outside = requests to any host that is not this server or Google Fonts.
@@ -48,7 +73,7 @@ export async function openGame(browser, base, opts = {}) {
   if (opts.prepare) await opts.prepare(page, ctx);
   const t0 = Date.now();
   await page.goto(base);
-  await page.waitForFunction(() => window.GAME && document.body.classList.contains('ready'), null, { timeout: 45000 });
+  await page.waitForFunction(() => window.GAME && document.body.classList.contains('ready'), null, { timeout: 90000 });
   return { page, ctx, errors, outside, fonts, bootMs: Date.now() - t0 };
 }
 

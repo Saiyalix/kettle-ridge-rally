@@ -29,8 +29,8 @@ export const REGIONS = {
     sign: '#1f6f8f', accent: '#e8604c', clouds: 0.9,
   },
   autumn: {
-    ground: ['#bfa64e', '#d8b75a', '#98944a'], high: '#c9a765', slope: '#a8845a', verge: '#cfac66', bed: '#a18a5c', shoreline: '#d3bc85',
-    leaf: { oak: '#e08a30', birch: '#f2bf45', maple: '#cf4d30', pine: '#54744a', bush: '#c06a30', hedge: '#a5803a', fern: '#c98b3a', grass: '#d9b95c', deadtree: '#83664a', cactus: '#5f8a52' },
+    ground: ['#989052', '#aa9a5c', '#7a834b'], high: '#a99764', slope: '#a07e58', verge: '#ae9b70', bed: '#a18a5c', shoreline: '#d3bc85',
+    leaf: { oak: '#e08a30', birch: '#f2bf45', maple: '#cf4d30', pine: '#54744a', bush: '#c06a30', hedge: '#a5803a', fern: '#c98b3a', grass: '#aea25a', deadtree: '#83664a', cactus: '#5f8a52' },
     flowers: ['#f2bf45', '#e9853a', '#fff0d0', '#c9628c'], rock: '#a59c90', cliff: '#9a8468',
     road: { tarmac: '#837c81', gravel: '#cdbda0', dirt: '#a3754a', sand: '#dcc08a', snow: '#dfe8ee' },
     hills: { near: '#b78a5e', far: '#a99aa8', cap: null, shape: 'roll', height: 0.8 }, tint: '#fff6e6', water: '#57919a', shallow: '#a3c4ae',

@@ -3,7 +3,7 @@
 // Origin: on the ground midway between the wheels, +z forward, right side of the bike = -x.
 // bikeShape(hi) makes all of it once detailed and once light; the light one also throws the shadow of the detailed one. Moving parts hang on bones.
 import * as THREE from 'three';
-import { Kit, Dirt, v3, at, along, sideways, lathe, rod, tube, box, ball, cyl, bbox, rbox, plate, ring, sweep, sheet, spl, mix, clamp, sm, line, curve } from './bike-parts.js';
+import { Kit, Dirt, v3, at, along, sideways, lathe, rod, tube, box, ball, cyl, bbox, rbox, plate, ring, sweep, fineness, sheet, spl, mix, clamp, sm, line, curve } from './bike-parts.js';
 import { makeSkin, picUv, sideUv, VENT, LEAF } from './decals.js';
 import { U } from './materials.js';
 
@@ -62,11 +62,11 @@ function wheel(k, front) {
   const b = front ? 0.027 : 0.041, l = lip; k.add(lathe(hi ? [[l - 0.03, -b + 0.006], [l - 0.022, -b], [l + 0.001, -b - 0.004], [l + 0.004, -b + 0.001], [l - 0.012, b - 0.004], [l + 0.004, b - 0.001], [l + 0.001, b + 0.004], [l - 0.022, b], [l - 0.03, b - 0.006], [l - 0.038, b * 0.35], [l - 0.038, -b * 0.35], [l - 0.03, -b + 0.006]] : [[l - 0.034, -b * 0.7], [l + 0.002, -b - 0.003], [l + 0.002, b + 0.003], [l - 0.034, b * 0.7], [l - 0.034, -b * 0.7]], seg, 30), 'rim', { m: X });
   // hub, spokes crossed in pairs, bright nipples
   const hw = front ? 0.05 : 0.066, hr = front ? 0.04 : 0.055; k.add(lathe([[0.014, -hw - 0.012], [0.024, -hw - 0.008], [hr, -hw], [hr, -hw + 0.007], [0.026, -hw + 0.018], [0.026, hw - 0.018], [hr, hw - 0.007], [hr, hw], [0.024, hw + 0.008], [0.014, hw + 0.012]], hi ? 20 : 10), 'castDark', { m: X });
-  const n = hi ? 36 : 14, R = l - 0.037; for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1, d = i % 4 < 2 ? 1 : -1, a = (Math.floor(i / 2) * 2 + 0.5) / n * 6.28318 - d * 0.62, e = (i + 0.5) / n * 6.28318, A = v3(s * (hw - 0.004), Math.cos(a) * (hr - 0.004), Math.sin(a) * (hr - 0.004)), B = v3(s * 0.008, Math.cos(e) * R, Math.sin(e) * R); const g = new THREE.CylinderGeometry(0.0021, 0.0021, A.distanceTo(B), 3, 1, true); g.translate(0, A.distanceTo(B) / 2, 0); k.add(g, 'spoke', { m: M.clone().multiply(along(A, B)) }); if (hi) k.add(rod(B.clone().lerp(A, 0.075), B, 0.0032, 0.0042, 4), 'steel', { m: M }); }
+  const n = hi ? 36 : 14, R = l - 0.037; for (let i = 0; i < n; i++) { const s = i % 2 ? 1 : -1, d = i % 4 < 2 ? 1 : -1, a = (Math.floor(i / 2) * 2 + 0.5) / n * 6.28318 - d * 0.62, e = (i + 0.5) / n * 6.28318, A = v3(s * (hw - 0.004), Math.cos(a) * (hr - 0.004), Math.sin(a) * (hr - 0.004)), B = v3(s * 0.008, Math.cos(e) * R, Math.sin(e) * R); const g = new THREE.CylinderGeometry(0.0021, 0.0021, A.distanceTo(B), 3, 1, true); g.translate(0, A.distanceTo(B) / 2, 0); k.add(g, 'spoke', { m: M.clone().multiply(along(A, B)) }); if (k.full) k.add(rod(B.clone().lerp(A, 0.075), B, 0.0032, 0.0042, 4), 'steel', { m: M }); }
   if (hi) k.add(cyl(0.004, 0.036, 6), 'rubber', { m: M.clone().multiply(at(v3(0, R - 0.014, 0))) });                                       // valve
   // drilled discs on their carriers
   const disc = (x, s) => {
-    const ro = front ? 0.128 : 0.122, ri = front ? 0.098 : 0.09, holes = [], N = 18; if (hi) for (let i = 0; i < N; i++) { const a = i / N * 6.28318; holes.push(ring(0.0036, 4, Math.cos(a) * (i % 2 ? ro - 0.009 : ri + 0.0085), Math.sin(a) * (i % 2 ? ro - 0.009 : ri + 0.0085))); }
+    const ro = front ? 0.128 : 0.122, ri = front ? 0.098 : 0.09, holes = [], N = 18; if (k.full) for (let i = 0; i < N; i++) { const a = i / N * 6.28318; holes.push(ring(0.0036, 4, Math.cos(a) * (i % 2 ? ro - 0.009 : ri + 0.0085), Math.sin(a) * (i % 2 ? ro - 0.009 : ri + 0.0085))); }
     k.add(plate(ring(ro, hi ? 36 : 18), x, 0.0045, 0, [ring(ri, hi ? 24 : 12), ...holes]), 'disc', { m: M });
     const cut = []; for (let i = 0; i < 5; i++) { const a = (i + 0.5) / 5 * 6.28318, h = []; for (const [rr, d] of [[0.086, -0.42], [0.09, 0], [0.086, 0.42], [0.06, 0.32], [0.06, -0.32]]) h.push([Math.cos(a + d) * rr * (ri / 0.098), Math.sin(a + d) * rr * (ri / 0.098)]); cut.push(h); }
     k.add(plate(ring(ri + 0.004, hi ? 24 : 12), x - s * 0.002, 0.005, 0, hi ? [ring(0.03, 12), ...cut] : []), front ? 'bronze' : 'plasticGrey', { m: M });
@@ -79,9 +79,9 @@ function wheel(k, front) {
 }
 
 // ---- the whole bike -----------------------------------------------------------------------------------------------------------------------
-export function bikeShape(hi) {
-  const k = new Kit(hi), glass = new Kit(hi), H = (a, b) => (hi ? a : b), side = (px, py, x, s) => sideways(P(px, py, x * s), s);
-  const screw = (px, py, x, s, r = 0.0062, mat = 'bolt') => { if (!hi) return; k.add(cyl(r, 0.005, 9, r * 0.82), mat, { m: side(px, py, x, s) }); k.add(cyl(r * 0.45, 0.0056, 6), 'inner', { m: side(px, py, x, s) }); };
+export function bikeShape(hi, full = hi) {
+  const k = new Kit(hi); k.full = full; const glass = new Kit(hi), H = (a, b) => (hi ? a : b), side = (px, py, x, s) => sideways(P(px, py, x * s), s);
+  const screw = (px, py, x, s, r = 0.0062, mat = 'bolt') => { if (!hi) return; k.add(cyl(r, 0.005, 9, r * 0.82), mat, { m: side(px, py, x, s) }); if (full) k.add(cyl(r * 0.45, 0.0056, 6), 'inner', { m: side(px, py, x, s) }); };
   const hex = (px, py, x, s, r = 0.0085, mat = 'bolt', h = 0.008) => { if (hi) { k.add(cyl(r, h, 6, r * 0.93), mat, { m: side(px, py, x, s) }); } };
   const pipe = (pts, r, mat, o = {}) => k.add(tube(pts, r, { ...o, sides: hi ? o.sides || 6 : 3, seg: o.seg ? Math.round(o.seg * H(0.62, 0.42)) : pts.length * H(3, 2) }), mat);
 
@@ -91,9 +91,9 @@ export function bikeShape(hi) {
     const L = s > 0, out = v3(s, 0.4, 0);
     k.add(sheet(H(24, 11), H(12, 5), (u, v) => { const q = tankP(u, v, s); return { p: q.p, uv: sideUv(L, Math.min(q.px, 1115), q.py) }; }, { out, lips: 'v0' }), 'paint', { pic: true });
     // fairing, open where the headlamp sits
-    const rows = []; for (let py = 722; py < 1050; py += H(py < 800 || py > 862 && py < 950 ? 6.5 : 10, 20)) rows.push(py); rows.push(1050); const N = H(19, 8);
+    const rows = []; for (let py = 722; py < 1050; py += H(py < 800 || py > 862 && py < 950 ? 6.5 : 10, py < 790 ? 9 : 20)) rows.push(py); rows.push(1050); const N = H(19, 8);
     const fp = (py, t, o = 0) => { const b = lampW(py), b0 = b > 0 ? noseX(b, py) : line(NOSE, py), a = line(REAR, py), px = b0 - (b0 - a) * Math.pow(t, mix(1.9, 1.35, clamp(b / 0.1, 0, 1))); return { px, p: v3(s * Math.max(0, (t < 1e-6 && b === 0 && open(py) < 0.02 ? 0 : fairW(px, py)) - o), Y(py), Z(px)) }; };
-    k.add(sheet(rows.length - 1, N, (u, v) => { const py = rows[Math.round(u * (rows.length - 1))], q = fp(py, v); return { p: q.p, uv: sideUv(L, q.px, py) }; }, { out: v3(s, 0, 0.5), lips: 'u0 u1 v1', t: 0.008 }), 'paint', { pic: true });
+    k.add(sheet(rows.length - 1, N, (u, v) => { const py = rows[Math.round(u * (rows.length - 1))], q = fp(py, v); return { p: q.p, uv: sideUv(L, q.px, py) }; }, { exact: true, out: v3(s, 0, 0.5), lips: H('u0 u1 v1', 'u1 v1'), t: 0.008 }), 'paint', { pic: true });
     if (hi) k.add(sheet(12, 5, (u, v) => ({ p: fp(mix(728, 1046, u), mix(0.03, 0.98, v), 0.009).p }), { out: v3(-s, 0, -0.5) }), 'inner');                      // its black inside
     // side panel
     k.add(sheet(H(24, 12), H(8, 4), (u, v) => { const q = panelP(u, v, s); return { p: q.p, uv: sideUv(L, q.px, q.py) }; }, { out: v3(s, 0, 0), lips: 'u0 u1 v0 v1', t: 0.012 }), 'paint', { pic: true });
@@ -109,7 +109,7 @@ export function bikeShape(hi) {
     }
     // clear indicator let into the fairing
     const ind = [[847, 1311, 1314], [856, 1319, 1336], [868, 1331, 1351], [882, 1342, 1361], [896, 1348, 1364], [908, 1347, 1360], [922, 1340, 1351]], ip = (o, g) => (u, v) => { const [py, a, b] = spl(ind, u), px = mix(a - g, b + g, v); return { p: v3(s * (fairW(Math.min(px, line(NOSE, py) - 1), py) + o), Y(py), Z(px) + o * 0.6) }; };
-    k.add(sheet(H(12, 7), H(4, 2), ip(0.0012, 3), { out: v3(s, 0, 0.4) }), 'gloss'); k.add(sheet(H(14, 7), H(5, 2), ip(0.0035, 0), { out: v3(s, 0, 0.4) }), 'reflectorGlass');
+    k.add(sheet(H(12, 7), H(4, 2), ip(H(0.0012, 0.008), 3), { exact: true, out: v3(s, 0, 0.4) }), 'gloss'); k.add(sheet(H(14, 7), H(5, 2), ip(H(0.0035, 0.013), 0), { exact: true, out: v3(s, 0, 0.4) }), 'reflectorGlass');
   }
   // lower mouth between the two halves, tail edge under the seat, airbox
   k.add(plate(PL([[1290, 868], [1362, 870], [1350, 905], [1322, 950], [1280, 960]]), 0, 0.25, 0.018), 'plasticSoft'); if (hi) for (let i = 0; i < 4; i++) k.add(bbox(0.2, 0.004, 0.012, 0.0015), 'plastic', { m: at(P(1356 - i * 7, 884 + i * 14, 0), -0.4) });
@@ -131,7 +131,7 @@ export function bikeShape(hi) {
   for (const x of [-0.05, 0, 0.05]) if (hi) k.add(bbox(0.016, 0.004, 0.2, 0.0015), 'plasticSoft', { m: at(P(530, 762.5, x), 0.377) });
   for (const x of [-0.08, 0.08]) { k.add(rod(P(508, 766, x), P(540, 850, x), 0.0095, 0.0095, H(10, 6)), 'alu'); k.add(rod(P(590, 794, x), P(612, 845, x), 0.0095, 0.0095, H(10, 6)), 'alu'); if (hi) { k.add(cyl(0.011, 0.006, 6), 'bolt', { m: at(P(505, 755, x), 0.377) }); k.add(cyl(0.011, 0.006, 6), 'bolt', { m: at(P(588, 788, x), 0.377) }); } }
   // lamp: a red glass in a dark frame, clear strip below
-  const lampS = (out, prof, w, nu, nv) => sheet(nu, nv, (u, v) => { const q = spl(prof, u), a = (v * 2 - 1) * 1.5708, S = Math.sin(a), C = Math.max(0, Math.cos(a)); return { p: v3(Math.sign(S) * Math.pow(Math.abs(S), 0.55) * w * mix(1, 0.88, u), Y(q[1]), Z(q[0] + out) + (1 - Math.pow(C, 0.5)) * 0.055) }; }, { out: v3(0, -0.4, -1), lips: 'u0 u1', t: 0.03 });
+  const lampS = (out, prof, w, nu, nv) => sheet(nu, nv, (u, v) => { const q = spl(prof, u), a = (v * 2 - 1) * 1.5708, S = Math.sin(a), C = Math.max(0, Math.cos(a)); return { p: v3(Math.sign(S) * Math.pow(Math.abs(S), 0.55) * w * mix(1, 0.88, u), Y(q[1]), Z(q[0] + out) + (1 - Math.pow(C, 0.5)) * 0.055) }; }, { exact: true, out: v3(0, -0.4, -1), lips: 'u0 u1', t: 0.03 });
   k.add(lampS(0, [[479, 811], [474, 818], [476, 830], [487, 842], [505, 850], [524, 853]], 0.083, H(9, 5), H(16, 8)), 'tail'); if (hi) for (const [q, m] of [[[[478, 808.5], [477, 812]], 'plastic'], [[[471.5, 822.5], [471.8, 824]], 'red'], [[[475, 834], [476, 835.5]], 'red']]) k.add(lampS(-0.5, q, 0.0832, 1, 16), m);
   k.add(plate(PL([[486, 806], [530, 806], [600, 838], [600, 856], [524, 853]]), 0, 0.14, 0.006), 'plasticSoft');
   // plate on its holder, small lamp above, reflector below
@@ -287,11 +287,11 @@ export function bikeShape(hi) {
 }
 
 // ---- the model ------------------------------------------------------------------------------------------------------------------------------
-const SHAPES = {}, shapeOf = hi => SHAPES[hi] || (SHAPES[hi] = bikeShape(hi));
+const SHAPES = {}, FINE = 0.45, shapeOf = q => { if (!SHAPES[q]) { fineness(q === 'mid' ? FINE : 1); SHAPES[q] = bikeShape(q !== 'low', q === 'high'); fineness(1); } return SHAPES[q]; };
 // One mesh that draws the detailed shape and throws the shadow of the light one: both sit in the same buffers.
 // The light copy that throws the shadow lies a little inside the detailed one: otherwise big smooth panels get speckled by their own shadow.
 export function twoInOne(big, small, material, skeleton, cast = true) {
-  const n = big.i.length; let k = big; if (small && small !== big) { const o = big.p.length / 3; k = Object.create(Kit.prototype); for (const a of ['p', 'n', 'c', 'm', 'uv', 'si', 'sw']) k[a] = big[a].concat(small[a]); for (let q = 0, V = small.p.length / 3; q < V; q++) { const t = small.m[q * 4 + 3], d = t === 1 || t === 6 || t === 7 || small.m[q * 4 + 2] >> 4 === 2 ? 0.014 : small.m[q * 4 + 2] >> 4 === 6 ? 0.01 : 0.003; for (let e = 0; e < 3; e++) k.p[(o + q) * 3 + e] -= small.n[q * 3 + e] * d; } k.i = big.i.concat(small.i.map(i => i + o)); }
+  const n = big.i.length; let k = big; if (small && small !== big) { const o = big.p.length / 3; k = Object.create(Kit.prototype); for (const a of ['p', 'n', 'c', 'm', 'uv', 'si', 'sw']) k[a] = big[a].concat(small[a]); for (let q = 0, V = small.p.length / 3; q < V; q++) { const t = small.m[q * 4 + 3], d = t === 1 ? 0.03 : t === 6 || t === 7 || small.m[q * 4 + 2] >> 4 === 2 ? 0.014 : small.m[q * 4 + 2] >> 4 === 6 ? 0.01 : 0.003; for (let e = 0; e < 3; e++) k.p[(o + q) * 3 + e] -= small.n[q * 3 + e] * d; } k.i = big.i.concat(small.i.map(i => i + o)); }
   const m = k.mesh(material, skeleton), g = m.geometry, N = k.i.length; g.setDrawRange(0, n); m.castShadow = cast; m.receiveShadow = true; if (N > n) { m.onBeforeShadow = () => g.setDrawRange(n, N - n); m.onAfterShadow = () => g.setDrawRange(0, n); } return m;
 }
 export function makeBike({ quality = null } = {}) {
@@ -302,11 +302,11 @@ export function makeBike({ quality = null } = {}) {
   const attach = m => { group.add(m); m.bindMatrix.identity(); m.bindMatrixInverse.identity(); m.bindMode = 'attached'; return m; }, drop = list => { for (const m of list) { group.remove(m); m.geometry.dispose(); } list.length = 0; };
   const lamps = () => { if (!skin) return; for (const m of [skin, clear]) m.userData.u.uLamp.value.set(0.01 + lights.head * lights.head * 1.4, 0.05 + lights.head * 0.22 + lights.brake * 1.5, bikeModel.fog ? 0.15 + 1.6 * lights.head : 0.1, 0.12 + 1.4 * lights.head); };
   const build = quality => {
-    if (quality === level) return; const old = [skin, clear]; drop(parts); level = quality; const hi = quality !== 'low', S = shapeOf(hi), low = shapeOf(false); for (const s of [S]) if (!s.baked) { s.solid.bakeShade([BONE.wheelF, BONE.wheelR]); s.baked = true; }
+    if (quality === level) return; const old = [skin, clear]; drop(parts); level = quality; const S = shapeOf(quality), low = shapeOf('low'); for (const s of [S]) if (!s.baked) { s.solid.bakeShade([BONE.wheelF, BONE.wheelR]); s.baked = true; }
     skin = makeSkin(quality); clear = makeSkin(quality, { inks: false, glass: true }); parts.push(attach(twoInOne(S.solid, low.solid, skin, skeleton)), attach(twoInOne(S.glass, null, clear, skeleton, false))); parts[1].renderOrder = 3; bikeModel.tris = { solid: S.solid.tris, shadow: low.solid.tris, glass: S.glass.tris };
     for (const m of old) if (m) m.dispose(); findings(); lamps();
   };
-  const findings = () => { drop(found); if (!ids.length) return; const hi = level !== 'low', G = gearShape(ids, hi); if (G.solid.i.length) { G.solid.bakeShade([], 0.12); found.push(attach(twoInOne(G.solid, null, skin, skeleton))); } if (G.glass.i.length) { const m = attach(twoInOne(G.glass, null, clear, skeleton, false)); m.renderOrder = 3; found.push(m); } bikeModel.tris.gear = G.solid.tris + G.glass.tris; };
+  const findings = () => { drop(found); if (!ids.length) return; const hi = level !== 'low', G = (fineness(level === 'mid' ? FINE : 1), gearShape(ids, hi)); fineness(1); if (G.solid.i.length) { G.solid.bakeShade([], 0.12); found.push(attach(twoInOne(G.solid, null, skin, skeleton))); } if (G.glass.i.length) { const m = attach(twoInOne(G.glass, null, clear, skeleton, false)); m.renderOrder = 3; found.push(m); } bikeModel.tris.gear = G.solid.tris + G.glass.tris; };
   const bikeModel = {
     group, body, steer, rear: wheelR, frontWheel: wheelF, wheelbase: WHEEL.front.z - WHEEL.rear.z, fog: false, dirt, tris: {},
     setQuality(q2) { build(q2 === 'low' || q2 === 'mid' ? q2 : 'high'); },

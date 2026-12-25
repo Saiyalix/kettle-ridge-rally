@@ -110,7 +110,7 @@ export class Weather {
     mk('rain', RAIN, 1, this.off); mk('snow', SNOW, 2, this.off); mk('leaf', LEAF, 3, this.off); mk('fly', FLY, 4, this.off64); mk('pollen', POLLEN, 5, this.off); mk('midge', MIDGE, 6, this.off64); mk('mist', MIST, 7, this.off128); this.setQuality('high');
   }
   setLow(low) { this.setQuality(low ? 'low' : 'high'); }
-  setQuality(q) { this.quality = q; const i = q === 'low' ? 0 : q === 'mid' ? 1 : 2; for (const n in this.items) { const m = this.items[n]; m.geometry.instanceCount = COUNT[n][i]; level(m.material, q, n === 'mist' && !!U.uDepth.value); } }
+  setQuality(q) { this.quality = q; const i = q === 'low' ? 0 : q === 'mid' ? 1 : 2; for (const n in this.items) { const m = this.items[n]; m.geometry.instanceCount = COUNT[n][i]; level(m.material, q, n === 'mist'); } }
   // k: { rain, snow, leaf, fly 0..1, ground: height of the land here }. The rest comes from the air itself.
   update(dt, cam, wx, wy, wz, k) {
     this.t = (this.t + dt) % 3600; const w = (v, b) => ((v % b) + b) % b, A = AIR.air, H = AIR.hills;
@@ -122,6 +122,5 @@ export class Weather {
       const fog = smoothstep(520, 230, A.far) * (1 - k.rain * 0.55) * (1 - k.snow * 0.8), morning = dry * clear * smoothstep(0.34, 0.10, Math.abs(h - 0.06)) * (A.sunDir.x > 0 ? 0.5 : 0.18) * clamp((H.meadow || 0) + (H.pines || 0) + (H.autumn || 0) + (H.coast || 0) * 0.5, 0, 1); k.mist = Math.max(fog * 0.75, morning);
     }
     for (const id in this.items) { const m = this.items[id], q = k[id] || 0; m.visible = q > 0.01 && m.geometry.instanceCount > 0; if (!m.visible) continue; m.position.copy(cam.position); const u = m.material.uniforms; u.uK.value = q; u.uT.value = this.t; u.uFloor.value = this.floor - wy; }
-    level(this.items.mist.material, this.quality, !!U.uDepth.value);
   }
 }
