@@ -4,7 +4,7 @@
 
     node tests/run.js                   everything, side by side (about 4 minutes; play:long first and alone, it measures time)
     node tests/run.js ride trips        only these: route, ride, roadside, trips, folder (no browser) and play (browser)
-    node tests/run.js play:phone1       one part of play: trip, close, phone1, phone2, look1, look2, level1, level2, light1, light2, light3, bike1, bike2, ford1, ford2, ford3, springs, long
+    node tests/run.js play:phone1       one part of play: trip, close, phone1, phone2, look1, look2, level1, level2, light1, light2, light3, bike1, bike2, bike3, ford1, ford2, ford3, springs, long
     --jobs 2                            how many run at the same time (normally 4)
 
   Results: tests/results/report.md, results.json and screenshots.
@@ -16,7 +16,7 @@ import { fork } from 'child_process';
 import { fileURLToPath } from 'url';
 
 const FILE = fileURLToPath(import.meta.url), HERE = path.dirname(FILE), OUT = path.join(HERE, 'results'), expected = JSON.parse(fs.readFileSync(path.join(HERE, 'expected.json'), 'utf8'));
-const PIECES = { route: [0, 1], ride: [0], roadside: [0], trips: [0, 1, 2], play: ['trip', 'close', 'phone1', 'phone2', 'look1', 'look2', 'level1', 'level2', 'light1', 'light2', 'light3', 'bike1', 'bike2', 'ford1', 'ford2', 'ford3', 'springs', 'long'], folder: [0] };
+const PIECES = { route: [0, 1], ride: [0], roadside: [0], trips: [0, 1, 2], play: ['trip', 'close', 'phone1', 'phone2', 'look1', 'look2', 'level1', 'level2', 'light1', 'light2', 'light3', 'bike1', 'bike2', 'bike3', 'ford1', 'ford2', 'ford3', 'springs', 'long'], folder: [0] };
 
 if (process.argv[2] === '--piece') {                          // a child: one piece of one test
   const [name, i] = process.argv[3].split(':'), part = name === 'play' ? i : +i, shot = (page, n) => page.screenshot({ path: path.join(OUT, `${n}.png`) }).catch(() => {});

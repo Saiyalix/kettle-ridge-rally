@@ -1,18 +1,18 @@
 // The real game in a real browser (software graphics), driven with real keys, mouse and fingers. Parts that can run side by side:
 //   trip   title, bike, pack, ride, person, stop, fork, pause, end, saving, no storage, hidden page        phone  touch controls and layout
 //   look   picture budgets and a screenshot of every region, all three levels, day and night         long   20 roads in one go: nothing may pile up
-//   bike   1: choosing one of the two by keys, gamepad and finger; 2: see the bike, saves, changing often     ford  water, budgets, no late shaders (ford1 = high, 2 = mid, 3 = low)     springs  fork, shock and camera on a bad road   (these three in play-round3.js)
+//   bike   1: choosing one of the two by keys, gamepad and finger; 2: see the bike, saves; 3: changing often     ford  water, budgets, no late shaders (ford1 = high, 2 = mid, 3 = low)     springs  fork, shock and camera on a bad road   (these three in play-round3.js)
 //   level  1: changing the level both ways while riding; 2: losing the graphics card, photos              light  not too dark or white, and bike, signs and trouble stand out (light1 = high, 2 = mid, 3 = low)
 import { Checks } from './lib/world.js';
 import { startServer, launch, openGame, startTrip, until, screenIs, toucher, audit } from './lib/browser.js';
 import { meter } from './lib/meter.js';
 import { SCENES, studio, judge } from './lib/scenes.js';
 import { played, wait, name, bikeAt, ride } from './lib/hands.js';
-import { choose, look3d, ford, springs } from './play-round3.js';
+import { choose, look3d, swaps, ford, springs } from './play-round3.js';
 
 export default async function ({ expected: E, part, shot }) {
   const c = new Checks(); if (process.env.SAY) { const add = c.add.bind(c); c.add = (...a) => { console.log(...a); return add(...a); }; } const { server, base } = await startServer(); let browser, data;
-  try { browser = await launch(); data = await ({ trip, close, phone, look, level, light, long, ford, springs, bike: part === 'bike1' ? choose : look3d })[part.replace(/\d/, '')](c, E.play, { browser, base, shot, half: part.endsWith('2'), nr: +part.slice(-1) }); } finally { await browser?.close(); server.close(); }
+  try { browser = await launch(); data = await ({ trip, close, phone, look, level, light, long, ford, springs, bike: { bike1: choose, bike2: look3d, bike3: swaps }[part] })[part.replace(/\d/, '')](c, E.play, { browser, base, shot, half: part.endsWith('2'), nr: +part.slice(-1) }); } finally { await browser?.close(); server.close(); }
   return { checks: c.list, data: { [part.replace(/\d/, '')]: data || null } };
 }
 // Out of any scene with real keys: Esc is the polite way off, else Enter.
