@@ -22,6 +22,10 @@ Only `src/render/` may import three; everything in `core`, `world`, `physics`, `
 | `render/` | graphics | everything drawn (`bike-model.js`, `decals.js`, `rider-model.js` = the Transalp and its rider) |
 | `audio/` | sound | engine, tyres, nature, cues, music |
 | `ui/`, `index.html`, `style.css` | ui | screens, HUD, touch, keyboard, gamepad |
+| `render/` helpers since the graphics round | graphics | `materials.js` (all surfaces), `surf.js` (what things are made of), `textures.js` (relief made in code), `light.js`, `shadows.js`, `post.js` (last pass on high) |
+| | tracks | `models.js plants.js stones.js buildings.js scenery.js` |
+| | gameplay | `actors.js actor-models.js craft.js` (shapes, detail levels) `people.js figure.js animals.js vehicles.js props.js furniture.js places.js sign.js` |
+| | sound | `effects.js soft.js` (dust), `sky.js clouds.js weather.js life.js water.js` |
 | `core/math.js` | shared | clamp, lerp, damp, Rng, noise |
 | `tests/` | qa | the test kit |
 
