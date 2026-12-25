@@ -79,8 +79,11 @@ float sunSoft(vec3 w, vec3 n, out float thick) {
   return mix(1.0, s, uShK.y) * cl;
 }
 #elif LEVEL > 0
+#ifndef CLOUD_AT
+#define CLOUD_AT(w) cloudShade(w)
+#endif
 float sunSoft(vec3 w, vec3 n, out float thick) {
-  thick = 0.0; float cl = cloudShade(w); if (uShK.x < 0.5) return cl; vec4 S = uShS[0]; float px = S.x * S.y; vec3 p = (uShM[0] * vec4(w + n * px * (1.2 + 1.6 * (1.0 - clamp(dot(n, uSunDir), 0.0, 1.0))), 1.0)).xyz; if (!shIn(p)) return cl; p.z -= (SH_BIAS + px * 0.6) / S.z;
+  thick = 0.0; float cl = CLOUD_AT(w); if (uShK.x < 0.5) return cl; vec4 S = uShS[0]; float px = S.x * S.y; vec3 p = (uShM[0] * vec4(w + n * px * (1.2 + 1.6 * (1.0 - clamp(dot(n, uSunDir), 0.0, 1.0))), 1.0)).xyz; if (!shIn(p)) return cl; p.z -= (SH_BIAS + px * 0.6) / S.z;
   float r = 1.35 * S.x, s = 0.25 * textureLod(uSh0, p, 0.0) + 0.1875 * (textureLod(uSh0, p + vec3(r, r * 0.4, 0.0), 0.0) + textureLod(uSh0, p + vec3(-r * 0.4, r, 0.0), 0.0) + textureLod(uSh0, p + vec3(-r, -r * 0.4, 0.0), 0.0) + textureLod(uSh0, p + vec3(r * 0.4, -r, 0.0), 0.0));
   vec2 q = abs(p.xy * 2.0 - 1.0); return mix(1.0, mix(s, 1.0, smoothstep(0.8, 0.97, max(q.x, q.y))), uShK.y) * cl;
 }

@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { KINDS, COVER, COVER2, geometryOf, rawOf, finish, versionOf } from './models.js';
 import { REGIONS } from './palettes.js';
-import { U } from './materials.js';
+import { U, lit } from './materials.js';
+import { surfId } from './surf.js';
 import { groundColor } from './ground.js';
 import { coverJob, coverStep } from '../world/cover.js';
 import { lin, mixc } from './geo.js';
@@ -48,17 +49,38 @@ const endOf = (x, z) => { const q = v => ((Math.floor(v * 8) % 512) + 512) % 512
 const EVEN = { mesa: 1, arch: 1, pole: 1, fence: 1, house: 1, windmill: 1, church: 1, barn: 1, lighthouse: 1, wall: 1, hedge: 1, hut: 1, boat: 1, hay: 1, arrow: 1, post: 1, snowpole: 1 };   // built or cut to size: never squashed
 const TREE = { oak: 1, birch: 1, maple: 1, pine: 1, pineSnow: 1, scots: 1 }, UNDER = { meadow: ['fern', 'grass'], pines: ['fern', 'fern', 'fireweed'], coast: ['grass'], autumn: ['fern', 'grass'], canyon: ['grass'], snow: [] };
 
+// Road signs throw the light of the headlamp straight back, like real ones: yellow, white and red shine at night, black and grey do not. By day nothing changes.
+// A little always, so the arrows of a bend show from far; most of it in the beam. Less than a lamp, and too little for the glow on high.
+const REFLECT = /* glsl */`
+        { float lt = smoothstep(0.42, 0.66, max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b))) * (abs(vSB.x - ${surfId('snow')}.0) < 0.5 ? 0.0 : 1.0);
+          vec3 lv = cameraPosition + vRay - uHeadP.xyz; float ld = length(lv), lb = min(uHeadP.w, 1.0) * smoothstep(0.80, 0.985, dot(lv, uHeadD) / max(ld, 0.01)) / (1.0 + ld * ld / 12000.0);
+          totalEmissiveRadiance += diffuseColor.rgb * lt * uNight * (0.16 + 0.42 * lb); }`;
+// The lowest level works its light out per corner and has no place for a glow, so there the paint itself gets brighter at night: less where the headlamp is on it already.
+const REFLECT0 = /* glsl */`
+      #ifdef VLIT
+      { float lt = smoothstep(0.42, 0.66, max(vColor.r, max(vColor.g, vColor.b))) * (abs(aSurf.x - ${surfId('snow')}.3) < 0.5 ? 0.0 : 1.0); mat4 lm = modelMatrix;
+        #ifdef USE_INSTANCING
+          lm = modelMatrix * instanceMatrix;
+        #endif
+        if (uNight > 0.0 && lt > 0.0) { vec3 ll = lampsIn((lm * vec4(transformed, 1.0)).xyz, normalize((lm * vec4(normal, 0.0)).xyz), 0.2); vColor.rgb *= 1.0 + uNight * lt * 0.42 / (0.11 + max(ll.r, max(ll.g, ll.b))); } }
+      #endif`;
+
 export class Scenery {
   constructor(root, M) {
-    this.root = root; this.M = M; this.route = null; this.chunks = new Map(); this.parts = new Map(); this.shades = new Map(); this.pools = new Map(); this.queue = []; this.wanted = []; this.falls = []; this.job = null;
-    this.ox = 0; this.oz = 0; this.version = 0; this.last = { x: 1e9, z: 0, yaw: 0, v: -1 }; this.cx = 1e9; this.cz = 0; this.L = LEVELS.high; this.coverMat = null;
+    this.root = root; this.M = M; if (!M.sign) M.sign = lit('sign', { see: true, emissive: REFLECT, vMove: REFLECT0 }); this.route = null; this.chunks = new Map(); this.parts = new Map(); this.shades = new Map(); this.pools = new Map(); this.queue = []; this.wanted = []; this.falls = []; this.job = null;
+    this.ox = 0; this.oz = 0; this.version = 0; this.last = { x: 1e9, z: 0, yaw: 0, v: -1 }; this.cx = 1e9; this.cz = 0; this.L = LEVELS.high; this.coverMat = null; this.hint();
+  }
+  // An empty shape, drawn once after loading and after a change of level, so the signs have their shader before the first one comes up.
+  hint() {
+    if (!this.first) { const g = new THREE.BufferGeometry(), a = (n, s) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * s), s)); a('position', 3); a('normal', 3); a('color', 4); a('aSurf', 2); const m = this.first = this.mesh(g, 'sign'); m.receiveShadow = true; m.frustumCulled = false; m.onAfterRender = (r, sc, cam, geo, mat) => { if (mat === this.M.sign) m.visible = false; }; }
+    this.first.count = 1; this.first.visible = true;
   }
   get low() { return this.L === LEVELS.low; }
   setRoute(r) { this.clear(); this.route = r; }
   clear() { this.chunks.clear(); this.falls.length = 0; this.queue.length = 0; this.job = null; this.version++; for (const p of this.parts.values()) if (p.mesh) { p.mesh.count = 0; p.mesh.visible = false; } for (const h of this.shades.values()) for (const m of [h.simple, h.close]) if (m) { m.count = 0; m.visible = false; } }
   setLow(low) { this.setQuality(low ? 'low' : 'high'); }
   setQuality(q) {
-    const L = LEVELS[q] || LEVELS.high; U.uCoverFar && (U.uCoverFar.value = L.cover); if (L === this.L) return; const v = this.L.versions !== L.versions || this.L.more !== L.more; this.L = L; this.version++;
+    const L = LEVELS[q] || LEVELS.high; U.uCoverFar && (U.uCoverFar.value = L.cover); if (L === this.L) return; this.hint(); const v = this.L.versions !== L.versions || this.L.more !== L.more; this.L = L; this.version++;
     if (v) for (const c of this.chunks.values()) c.dirty = true; this.replan = true; for (const c of this.chunks.values()) for (const k of c.kinds) this.need(k.kind);
   }
   // ------------------------------------------------------------ meshes
@@ -220,7 +242,7 @@ export class Scenery {
         const P = this.pool(k.kind), K = P.K, b = K.big ? L.big : 1;
         if (k.kind === 'wires') { if (seen && L.wire && P.near.mesh) add(P.near, k, 0, L.wire, d, k.n); continue; }
         if (K.small) {
-          if (!seen) continue; const post = K.mat === 'solid', n = this.low ? Math.ceil(k.n * 0.6) : k.n, r = post ? L.mid * 0.6 : L.small, end = post ? (k.kind === 'post' ? 200 : 110) : 97;
+          if (!seen) continue; const post = K.mat !== 'grass', n = this.low ? Math.ceil(k.n * 0.6) : k.n, r = post ? L.mid * 0.6 : L.small, end = post ? (k.kind === 'post' ? 200 : 110) : 97;
           if (d - 46 < Math.min(r, end)) add(ready(P.near, P.mid), k, 0, r, d, n); if (d - 46 < end) add(ready(P.mid, P.near), k, r, end, d, n); continue;
         }
         if (K.sign) { if (seen) add(ready(P.near), k, 0, 230, d, k.n); continue; }

@@ -38,12 +38,12 @@ export const KINDS = {
   boulder: solid(three(S.boulder, null)), boulderMoss: solid(three(S.boulder, 'moss')), boulderSnow: solid(three(S.boulder, 'snow')),
   mesa: solid({ near: g => S.mesa(g, 0), mid: null, far: g => S.mesa(g, 1) }, { big: true }), arch: solid({ near: g => S.arch(g, 0), mid: null, far: g => S.arch(g, 1) }, { big: true }),
   wall: turned(solid(two(S.wall))), fence: turned(solid(three(B.fence))),
-  pole: solid(three(B.pole)), wires: solid({ near: B.wires, mid: null, far: null }, { cast: false, big: true }), snowpole: solid(two(B.snowpole)), post: solid(two(B.post), { small: true }),
+  pole: solid(three(B.pole)), wires: solid({ near: B.wires, mid: null, far: null }, { cast: false, big: true }), snowpole: { ...two(B.snowpole), mat: 'sign' }, post: { ...two(B.post), mat: 'sign', small: true },
   hay: solid(three(B.hay)), hut: solid(two(B.hut, false)), hutSnow: solid(two(B.hut, true)), boat: solid(two(B.boat)),
   house: solid(three(B.house, 'plain'), { big: true }), houseTimber: solid(three(B.house, 'timber'), { big: true }), houseLog: solid(three(B.house, 'log'), { big: true }), houseSnow: solid(three(B.house, 'snow'), { big: true }),
   barn: solid(two(B.barn, false), { big: true }), barnSnow: solid(two(B.barn, true), { big: true }), church: solid(three(B.church, false), { big: true }), churchSnow: solid(three(B.church, true), { big: true }),
   lighthouse: solid(three(B.lighthouse), { big: true }), windmill: solid(three(B.windmill), { big: true }),
-  arrow: solid({ near: B.bendSign, mid: null, far: null }, { sign: true }),
+  arrow: { near: B.bendSign, mid: null, far: null, mat: 'sign', sign: true },
 };
 // The cover of the ground: many small patches beside the road (scenery.js places them, world/cover.js says where).
 export const COVER = { ...P.cover, pebbles: S.pebbles };

@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { U, HAZE, NOISE, SUNLIGHT, ENV, FINISH, SOFT, setSrgb, share, level, teachThree } from './light.js';
 import { SUNSOFT } from './shadows.js';
+import { CLOUDS } from './clouds.js';
 import { SLOPE } from './textures.js';
 import { SURF, SURF_NAMES } from './surf.js';
+import { LAND0, LIT_F, LIT_V, ROAD0, THING } from './simple.js';
 
 export { U, HAZE, NOISE, SUNLIGHT, ENV, FINISH, SOFT, setSrgb, share };
 
@@ -30,7 +32,10 @@ const float SS[${NS}] = float[${NS}](${T.map(t => f3(t.soft)).join(', ')});`;
 export const LAYER = {}; for (const k of SURF_NAMES) LAYER[k] = SURF[k].layer.toFixed(1);
 
 const DECL_V = /* glsl */`
-varying vec3 vRay; varying float vTag; uniform float uTime; uniform float uWind; uniform float uFar;
+varying vec3 vRay; varying float vTag; uniform float uTime; uniform float uWind;
+#ifndef VLIT
+uniform float uFar;
+#endif
 #ifndef OWN_SURF
 attribute vec2 aSurf; varying vec3 vMp; varying float vAO; flat varying vec4 vSA; flat varying vec3 vSB;
 ${TABLE}
@@ -47,12 +52,18 @@ vec3 bumpBy(vec3 n, vec3 px, vec3 py, float hx, float hy) { vec3 r1 = cross(py, 
 // What fColor may change: diffuseColor.rgb, N (world), sRough, sMetal, sSoft, sAO, sHgt (height of the relief 0..1).
 // Light: the sun with soft shadows, light that shines through thin things, sky and ground, mirrored sky, headlamp and lamps.
 const LIGHT = /* glsl */`
+#ifndef CLOUD_AT
+#define CLOUD_AT(w) cloudShade(w)
+#endif
+#ifdef VLIT
+float sunSoft(vec3 w, vec3 n, out float thick) { thick = 0.0; return cloudShade(w); }
+#endif
 float ggx(vec3 n, vec3 v, vec3 l, float r) {
   vec3 h = normalize(v + l); float a = r * r, a2 = a * a, nh = max(dot(n, h), 0.0), nv = max(dot(n, v), 0.02), nl = max(dot(n, l), 0.0), d = nh * nh * (a2 - 1.0) + 1.0, k = a * 0.5;
   return a2 / (d * d) * 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));       // without pi: our sun is already divided by it
 }
 vec2 envAB(float r, float nv) { vec4 q = r * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04); float a = min(q.x * q.x, exp2(-9.28 * nv)) * q.x + q.y; return vec2(-1.04, 1.04) * a + q.zw; }
-#ifdef OWN_SURF
+#if defined(OWN_SURF) && !defined(VLIT)
 uniform vec4 uFoot; uniform vec2 uFootY;
 float footShade(vec3 w) {                                                 // where the wheels stand and under the belly of the bike the sky is hidden
   if (uFootY.y < 0.01) return 1.0; vec2 p = w.xz - uFoot.xy, q = vec2(dot(p, vec2(uFoot.w, -uFoot.z)), dot(p, uFoot.zw)); if (dot(p, p) > 6.0 || abs(w.y - uFootY.x) > 1.5) return 1.0;
@@ -67,7 +78,7 @@ vec3 lightUp(vec3 alb, vec3 emi, out float ambShare) {
   #endif
   float sun = sh * max(nl, 0.0), w = sSoft * 0.55; if (sSoft > 0.01) sun = sh * max((nl + w) / (1.0 + w), 0.0) / (1.0 + w * 0.6);
   sun *= mix(1.0, sAO, 0.35);
-  #ifdef OWN_SURF
+  #if defined(OWN_SURF) && !defined(VLIT)
     { float f = footShade(W); sAO *= f; sun *= mix(1.0, f, 0.55); }
   #endif
   float ndv = max(dot(N, V), 0.0); vec3 dif = alb * (1.0 - sMetal), dir = dif * uSunCol * sun;
@@ -78,10 +89,12 @@ vec3 lightUp(vec3 alb, vec3 emi, out float ambShare) {
     #else
       float through = mix(0.35, 1.0, sh) * sAO;
     #endif
-    vec3 tint = alb / max(max(alb.r, max(alb.g, alb.b)), 0.04); dir += uSunCol * (alb * 0.45 + tint * tint * 0.30) * uThrough * (t * through * sSoft * 2.8 * cloudShade(W));
+    vec3 tint = alb / max(max(alb.r, max(alb.g, alb.b)), 0.04); dir += uSunCol * (alb * 0.45 + tint * tint * 0.30) * uThrough * (t * through * sSoft * 2.8 * CLOUD_AT(W));
   }
   float ao = sAO; vec3 aoc = mix(vec3(ao), vec3(1.0), alb * ao * 0.35), amb = dif * softIn(N) * aoc;
+#ifndef VLIT
   dir += mix(dif, vec3(dot(dif, vec3(0.3, 0.55, 0.15))), 0.4) * lampsIn(W, N, 0.2 + sSoft) * mix(1.0, ao, 0.5);      // by lamplight colours are paler: khaki ground stays warm instead of turning yellow-green
+#endif
   #if LEVEL > 0
     vec3 F0 = mix(vec3(0.04), alb, sMetal); float shiny = 1.0 - smoothstep(0.72, 0.9, sRough) * (1.0 - sMetal);
     if (shiny > 0.01) {
@@ -95,16 +108,29 @@ vec3 lightUp(vec3 alb, vec3 emi, out float ambShare) {
   vec3 all = dir + amb + emi; const vec3 Y = vec3(0.3, 0.55, 0.15); ambShare = clamp(dot(amb, Y) / max(dot(all, Y), 1e-4), 0.0, 1.0); return all;
 }`;
 
+const FOOT = LIGHT.slice(LIGHT.indexOf('uniform vec4 uFoot;'), LIGHT.indexOf('#endif\nvec3 lightUp'));
+const simpleFragment = (head, simple, own, see) => head + /* glsl */`
+#include <common>
+#include <color_pars_fragment>
+varying vec3 vNormal; varying vec3 vRay; varying float vTag; uniform float uTime; uniform float uNight; uniform vec3 uSkyMid; uniform float uWet; uniform vec3 uSunDir; uniform vec3 uSunCol; precision highp sampler2DArray; uniform sampler2DArray uDet; uniform float uDetOn;
+${own ? '' : 'varying vec3 vMp; flat varying vec4 vSA; flat varying vec3 vSB;'}
+${HAZE}${NOISE}${ENV}${own ? FOOT : ''}${LIT_F}${see ? SEE : ''}${simple.fPars}
+void main() {${simple.frag}
+}`;
+
 // A material with our light, our air, tags (see geo.js), surfaces (surf.js) and optional extra code.
 //   own: it finds its own surface in fColor (ground, road) instead of reading aSurf.
 export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd = '', fPars = '', fColor = '', fEnd = '', fNormal = '', see = false, own = false, emissive = '', params = {} } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, ...params });
   if (params.transparent) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   m.name = name;
-  m.onBeforeCompile = s => {
-    share(s); const head = `#define LEVEL ${level.n}\n${own ? '#define OWN_SURF\n' : ''}`;
-    s.vertexShader = head + s.vertexShader
-      .replace('#include <common>', '#include <common>\n' + DECL_V + vPars)
+  m.onBeforeCompile = (s, R) => {
+    const simple = level.n > 0 ? null : name === 'ground' ? LAND0(LAYER) : name === 'road' ? ROAD0(LAYER) : own ? null : { pars: THING.pars, vFun: '', vert: THING.vert(name === 'grass' || name === 'cover' ? '9.0, 20.0' : '35.0, 80.0'), fPars: THING.pars, frag: THING.frag(see) }, toned = simple && !R.getRenderTarget();
+    share(s); const head = `#define LEVEL ${level.n}\n${own ? '#define OWN_SURF\n' : ''}${toned ? '#define TONED\n' : ''}`, cv = level.n === 1;      // balanced: the shadows of the clouds are big and soft, so once per corner is enough
+    s.vertexShader = head + (simple ? '#define VLIT\n' : '') + s.vertexShader
+      .replace('void main() {', () => (simple ? `uniform float uWet; uniform float uNight; uniform vec3 uSkyMid; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uThrough; uniform float uDetOn;
+vec3 N, gN; float sRough = 0.85, sMetal = 0.0, sSoft = 0.0, sAO = 1.0;\n${HAZE}${NOISE}${SUNLIGHT}${ENV}${LIGHT}${LIT_V(params.side === THREE.DoubleSide)}${simple.vFun}` : '') + 'void main() {')
+      .replace('#include <common>', '#include <common>\n' + DECL_V + (simple && own ? simple.pars : vPars + (simple ? simple.pars : '')) + (cv ? CLOUDS + '\nvarying float vCloud;\n' : ''))
       .replace('#include <color_vertex>', /* glsl */`
         vColor = vec4(color.rgb, 1.0); vTag = color.a;
         #ifdef USE_INSTANCING_COLOR
@@ -134,8 +160,9 @@ export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd 
             fo = instanceMatrix * fo;
           #endif
           vec3 fw = (modelMatrix * fo).xyz - cameraPosition; float dn = max(fw.y, 0.0) * smoothstep(uFar * 0.68, uFar * 0.92, length(fw.xz)); if (dn > 0.0) { mvPosition.xyz -= (viewMatrix * vec4(0.0, dn, 0.0, 0.0)).xyz; gl_Position = projectionMatrix * mvPosition; } }
-        ` : ''}vRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n${vEnd}`);
-    s.fragmentShader = head + /* glsl */`
+        ` : ''}vRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n${cv ? 'vCloud = cloudShade(vRay + cameraPosition);' : ''}${simple ? simple.vert : vEnd}`);
+    if (simple) { s.fragmentShader = simpleFragment(head, simple, own, see); return; }
+    s.fragmentShader = head + (cv ? 'varying float vCloud;\n#define CLOUD_AT(w) vCloud\n' : '') + /* glsl */`
       uniform vec3 diffuse; uniform vec3 emissive; uniform float opacity;
       #include <common>
       #include <color_pars_fragment>

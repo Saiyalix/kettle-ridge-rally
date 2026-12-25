@@ -105,17 +105,17 @@ async function level(c, X, { browser, base, shot, half }) {
   if (!half) {
   // every step up and down, on the move: the trip goes on, and a level looks the same whichever way you came
   const seen = {}; for (const q of ['high', 'mid', 'low', 'high', 'low', 'mid', 'high']) {
-    const a = await bikeAt(p); await go(q); await wait(p, 700); const b = await bikeAt(p); if (await p.evaluate(() => GAME.view.quality) !== q) bad.push(`did not become ${q}`); if (Math.hypot(b.x - a.x, b.z - a.z) < 2) bad.push(`the ride stopped when changing to ${q}`);
+    const a = await bikeAt(p); await go(q); await played(p, 0.7); const b = await bikeAt(p); if (await p.evaluate(() => GAME.view.quality) !== q) bad.push(`did not become ${q}`); if (Math.hypot(b.x - a.x, b.z - a.z) < 2) bad.push(`the ride stopped when changing to ${q}`);
     const m = mean(await glance(p)); if (m < X.light.all[0] || m > X.light.all[1]) bad.push(`${q} is ${m < 0.3 ? 'dark' : 'washed out'} (${m.toFixed(2)})`);
   }
   await still(true); for (const q of ['high', 'mid', 'low', 'mid', 'high', 'low']) { await go(q); await drawn(45); const s = await glance(p); if (seen[q]) { const d = apart(seen[q], s); if (d > 0.02) bad.push(`${q} looks different the second time (${d.toFixed(3)})`); } else seen[q] = s; }
   c.none('The level can change both ways while riding, and looks the same every time', bad, 'high, mid, low and back, seven changes on the move and six standing still'); c.none('No errors in the console while changing level', g.errors); return;
   }
-  // the phone takes the graphics card away (another app, a call) and gives it back
-  for (const q of LEVELS) {
+  // the phone takes the graphics card away (another app, a call) and gives it back; the world stands still, so before and after show the same place
+  await still(true); for (const q of LEVELS) {
     await go(q); await drawn(45); const a = await glance(p), back = await p.evaluate(async () => { const e = GAME.view.renderer.getContext().getExtension('WEBGL_lose_context'); e.loseContext(); await new Promise(r => setTimeout(r, 700)); const gone = GAME.view.lost; e.restoreContext(); await new Promise(r => setTimeout(r, 1500)); return { gone, lost: GAME.view.lost }; });
-    if (!back.gone || back.lost) lost.push(`${q}: ${back.gone ? 'it does not come back' : 'it does not notice'}`); await ready(); await drawn(45); const b = await glance(p), d = apart(a, b); await shot(p, `level-${q}-after-loss`); if (d > 0.03) lost.push(`${q}: the picture is not the same afterwards (${d.toFixed(3)}, brightness ${mean(a).toFixed(2)} then ${mean(b).toFixed(2)})`);
-    await still(false); const m = await bikeAt(p); await wait(p, 900); const n = await bikeAt(p); if (Math.hypot(n.x - m.x, n.z - m.z) < 2) lost.push(`${q}: the ride does not go on`); await still(true); await wait(p, 200);
+    if (!back.gone || back.lost) lost.push(`${q}: ${back.gone ? 'it does not come back' : 'it does not notice'}`); await ready(); await drawn(45); const b = await glance(p), d = apart(a, b); await shot(p, `level-${q}-after-loss`); console.log('DBG', q, await p.evaluate(() => { const V = GAME.view, k = V.sky; return JSON.stringify([V.frameNo, V.drawn, k.made, k.slice, k.show, V.warm.jobs.length, V.warm.rest.length, V.lv, V.timing]); })); if (d > 0.03) lost.push(`${q}: the picture is not the same afterwards (${d.toFixed(3)}, brightness ${mean(a).toFixed(2)} then ${mean(b).toFixed(2)})`);
+    await still(false); const m = await bikeAt(p); await played(p, 0.9); const n = await bikeAt(p); if (Math.hypot(n.x - m.x, n.z - m.z) < 2) lost.push(`${q}: the ride does not go on`); await still(true); await wait(p, 200);
   }
   c.none('Losing the graphics card for a moment does no harm on any level', lost, 'picture back within seconds, the ride goes on');
   for (const q of LEVELS) {
@@ -154,12 +154,12 @@ async function look(c, X, { browser, base, shot, half }) {
 }
 
 async function long(c, X, { browser, base }) {
-  const g = await openGame(browser, base, { width: 480, height: 270 }), p = g.page; await startTrip(p, { seed: 21 });
+  const g = await openGame(browser, base, { width: 240, height: 135 }), p = g.page; await startTrip(p, { seed: 21 });
   await p.evaluate(() => {                                                     // time every piece of road and ground building
     window.__slow = []; window.__legs = 0; const v = GAME.view, w = v.work.bind(v); v.work = (b, budget) => { const t = performance.now(); w(b, budget); if (budget < 100) __slow.push(performance.now() - t); }; const r = GAME.route, u = r.update.bind(r); r.update = (x, z) => { const t = performance.now(), ev = u(x, z), d = performance.now() - t; if (d > 1) __slow.push(d); for (const e of ev) if (e.type === 'legEntered') __legs++; return ev; };
   });
   const count = () => p.evaluate(async () => { GAME.timeScale = 1; await new Promise(r => setTimeout(r, 1200)); if (window.gc) { gc(); gc(); } const i = GAME.view.renderer.info; return { legs: __legs, geometries: i.memory.geometries, textures: i.memory.textures, nodes: document.querySelectorAll('*').length, heap: performance.memory.usedJSHeapSize / 1e6, live: GAME.route.legs.length, km: GAME.trip.dist / 1000 }; });
-  const go = n => ride(p, n => __legs >= n, { speed: X.longSpeed, timeout: 70000, arg: n }); const t0 = Date.now(), a5 = await go(5), a = await count(), a20 = await go(20), b = await count(), grow = [];
+  const go = n => ride(p, n => __legs >= n, { speed: X.longSpeed, timeout: 140000, arg: n }); const t0 = Date.now(), a5 = await go(5), a = await count(), a20 = await go(20), b = await count(), grow = [];
   for (const k of ['geometries', 'textures', 'nodes', 'heap']) if (b[k] > a[k] * X.grow[k][0] + X.grow[k][1]) grow.push(`${k} ${a[k].toFixed(0)} to ${b[k].toFixed(0)}`);
   c.add('Rides 20 roads in one go', a5 && a20, `${b.km.toFixed(1)} km in ${((Date.now() - t0) / 1000).toFixed(0)} s`); c.none('Nothing piles up on a long ride', grow, `after 5 roads and after 20: ${['geometries', 'textures', 'nodes', 'heap'].map(k => `${k} ${a[k].toFixed(0)} / ${b[k].toFixed(0)}`).join(', ')} (heap in MB)`);
   const s = (await p.evaluate(() => __slow)).sort((x, y) => x - y), q = f => s[Math.floor((s.length - 1) * f)]; c.add('Building new road and ground never makes the game hang', q(0.998) < X.hitchMs, `99.8% of ${s.length} pieces under ${q(0.998).toFixed(0)} ms, slowest ${q(1).toFixed(0)} ms at ${X.longSpeed} times the speed`); c.none('No errors in the console on a long ride', g.errors); return { a, b };

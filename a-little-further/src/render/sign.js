@@ -70,7 +70,7 @@ export function makeForkSign(sign, M) {
   G.position.set(sign.x, sign.y, sign.z); G.rotation.y = sign.heading + Math.PI - 0.10; G.scale.setScalar(1.0);
   // shift away from the road so the boards don't hang over it
   G.position.x += -Math.cos(sign.heading) * 1.1; G.position.z += Math.sin(sign.heading) * 1.1;
-  return { group: G, setNight(n) { for (const o of tex) if (o.isMaterial) o.emissiveIntensity = 0.10 + 0.42 * n; }, dispose() { for (const o of tex) o.dispose(); } };
+  return { group: G, setNight(n) { for (const o of tex) if (o.isMaterial) o.emissiveIntensity = 0.10 + 0.72 * n; }, dispose() { for (const o of tex) o.dispose(); } };
 }
 // A name board above a door. w metres wide.
 export function nameBoard(name, kind, w = 4, bg = '#2f5f58', M = null) {

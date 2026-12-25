@@ -13,7 +13,8 @@ import { U, SOFT, setSrgb, setLevel, precompile, makeMaterials } from './materia
 import { makeWater } from './water.js';
 import { Shadows } from './shadows.js';
 import { Post } from './post.js';
-import { makeDetail } from './textures.js';
+import { makeDetail, sharp } from './textures.js';
+import { reliefPictures } from './decals.js';
 import { SURF } from './surf.js';
 import { make, lin } from './geo.js';
 import { sails as sailShape } from './models.js';
@@ -36,6 +37,8 @@ import { makeRider } from './rider-model.js';
 import { clamp, lerp, damp, smoothstep, TAU } from '../core/math.js';
 
 const SRGB = THREE.SRGBColorSpace, _v = new THREE.Vector3(), _q = new THREE.Vector3(), _m = new THREE.Matrix4(), _f = new THREE.Frustum(), _v2 = new THREE.Vector2();
+// How sharp the relief stays seen at a flat angle: [land and things, bike]
+const SHARP = { high: [8, 4], mid: [3, 2], low: [2, 1] };
 const SW = 720, SH = 450, PIXELS = { high: 2.4e6, mid: 2.2e6, low: 1.1e6 }, NEAR = { high: 150, mid: 125, low: 100 }, VIEW = { high: 1, mid: 0.82, low: 0.62 };
 const DUST = { gravel: [0.80, 0.74, 0.62], dirt: [0.72, 0.56, 0.40], sand: [0.92, 0.82, 0.62], snow: [0.95, 0.97, 1.0], grass: [0.66, 0.68, 0.42], scree: [0.72, 0.68, 0.62], mud: [0.42, 0.31, 0.22] };
 
@@ -43,7 +46,7 @@ export class View {
   constructor(canvas, { quality = 'high' } = {}) {
     this.canvas = canvas; const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance', stencil: false });
     r.outputColorSpace = SRGB; r.toneMapping = THREE.CustomToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.autoClear = true; r.info.autoReset = false; this.scale = 1; r.setClearColor(0xbfdce8, 1);
-    this.lost = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.scenery.version++; U.uDetOn.value = 0; this.shadows.fresh = true; this.warm.jobs.unshift(...reliefJobs(this)); this.resize(); });
+    this.lost = false; canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.scenery.version++; U.uDetOn.value = 0; this.shadows.fresh = true; this.sky.made = this.sky.slice = this.sky.show = 0; this.warm.jobs.unshift(...reliefJobs(this)); this.resize(); });
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0xffffff, 60, 700); this.root = new THREE.Group(); this.scene.add(this.root); this.ox = 0; this.oz = 0;
     const M = this.M = Object.assign(makeMaterials(), makeWater());
     this.ground = new Ground(this.root, M); this.road = new Road(this.root, M); this.scenery = new Scenery(this.root, M); this.fx = new Effects(this.root, M); this.actors = new Actors(this.root, M, this.fx);
@@ -147,7 +150,7 @@ export class View {
     this.dust(b, dt, o); this.speed_(b, dt, o); this.actors.update(dt, { bike: b, camX: P.x, camZ: P.z, frustum: _f, originX: this.ox, originZ: this.oz, night: this.air.night, blob: this.lv === 'low' && !(b.down > 0) });
     this.extras(b, dt, P); this.life.update(dt, b, route, this.air, this.look, this.mix.t > 0.5 ? this.mix.b : this.mix.a, this.w); this.fx.light = this.look; this.fx.update(dt, this.ox, this.oz);
     const wt = this.weathers; this.weather.update(dt, this.camera, P.x, P.y, P.z, { rain: this.w.rain, snow: this.w.snow, leaf: clamp((this.hillsW.autumn || 0) * (0.35 + this.w.wind) + this.w.wind * 0.3 * (1 - (this.hillsW.canyon || 0) - (this.hillsW.snow || 0)), 0, 1), ground: b.y, fly: smoothstep(0.6, 1, this.air.night) * (1 - this.w.rain) * (1 - this.w.snow) * clamp((this.hillsW.meadow || 0) + (this.hillsW.pines || 0) * 0.8 + (this.hillsW.autumn || 0) * 0.6 + (this.hillsW.coast || 0) * 0.45 + (this.hillsW.canyon || 0) * 0.2, 0, 1) }, this.look); void wt;
-    this.frameNo = (this.frameNo || 0) + 1; if (!this.hold) { this.renderer.info.reset(); this.sky.prepare?.(this.renderer); const W = this.warm, bit = !this.loading && W.rest.length ? W.rest.shift() : null; bit?.(); this.draw_(); this.drawn++; if (bit || W.first) W.hide(); } const i = this.renderer.info.render; if (!this.hold) { this.stat.calls = i.calls; this.stat.triangles = i.triangles; } if (!this.hold) this.grab_(o, now); this.cpu = performance.now() - now;
+    this.frameNo = (this.frameNo || 0) + 1; if (!this.hold) { this.renderer.info.reset(); { const A = SHARP[this.lv], T = WebGL2RenderingContext.TEXTURE_2D_ARRAY; sharp(this.renderer, this.detail.texture, T, A[0]); sharp(this.renderer, reliefPictures(), T, A[1]); } this.sky.prepare?.(this.renderer); const W = this.warm, bit = !this.loading && W.rest.length ? W.rest.shift() : null; bit?.(); this.draw_(); this.drawn++; if (bit || W.first) W.hide(); } const i = this.renderer.info.render; if (!this.hold) { this.stat.calls = i.calls; this.stat.triangles = i.triangles; } if (!this.hold) this.grab_(o, now); this.cpu = performance.now() - now;
   }
   checkCam(route) { const O = this.chase.out, f = this.chase.floor(route, O.p.x, O.p.z) + 0.45; if (O.p.y < f) O.p.y = f; }
   sky_(o, b, route, dt) {

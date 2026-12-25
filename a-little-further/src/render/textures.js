@@ -70,6 +70,11 @@ void main() {
 const HIGH = { plain: 0.006, bark: 0.035, leaf: 0.06, needle: 0.03, grass: 0.05, wood: 0.008, planks: 0.012, stone: 0.05, rock: 0.13, plaster: 0.012, brick: 0.012, tile: 0.05, paint: 0.002, metal: 0.0015, rust: 0.006, cloth: 0.006, wool: 0.02, skin: 0.002,
   leather: 0.004, rubber: 0.003, glass: 0.001, straw: 0.03, snow: 0.05, sand: 0.035, soil: 0.05, gravel: 0.016, asphalt: 0.012 };
 
+// How sharp a relief stays when you look along it. Costs much on slow devices, so it goes with the level. Cheap: call it every frame.
+export function sharp(R, t, T, n) {
+  const h = t && R.properties.get(t).__webglTexture; if (!h || t.sharp_ === n && t.held_ === h) return; const gl = R.getContext(), e = R.extensions.get('EXT_texture_filter_anisotropic'); t.sharp_ = n; t.held_ = h; if (!e) return;
+  R.state.activeTexture(gl.TEXTURE0); R.state.bindTexture(T, h); gl.texParameterf(T, e.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(n, R.capabilities.getMaxAnisotropy())); R.state.unbindTexture();
+}
 // Makes the array. Returns { texture, jobs }: call the jobs one by one (one per surface), also again after the graphics card lost everything.
 export function makeDetail(renderer, table) {
   const L = SURF_NAMES.length, rt = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, L, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });

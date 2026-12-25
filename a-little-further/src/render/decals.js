@@ -97,7 +97,8 @@ function sidePicture(g, left) {
   for (const c of word) {
     const w = GLYPH[c][0] * size, mid = (run + w / 2) / total, t = left ? 1 - mid : mid;
     const p = basePoint(t), q = basePoint(t + 0.02), r = basePoint(t - 0.02), a = Math.atan2(q[1] - r[1], q[0] - r[0]);
-    put(p[0], p[1], () => { g.rotate(left ? -a : a); g.scale(size, size); g.translate(-GLYPH[c][0] / 2, -1); g.fillStyle = GREEN; GLYPH[c][1](g); });
+    put(p[0], p[1], () => { g.rotate(left ? -a : a); g.scale(size, size); g.translate(-GLYPH[c][0] / 2, -1);
+      for (const [ink, r] of [[LIGHT, 0.075], [GREEN, 0.02]]) for (let i = 0; i < 12; i++) { g.save(); g.translate(Math.cos(i * 0.5236) * r, Math.sin(i * 0.5236) * r); g.fillStyle = ink; GLYPH[c][1](g); g.restore(); } });   // a hair bolder than the drawing, with a thin light edge
     run += w + 0.12 * size;
   }
   wing(g, 1078, 796, 45, GREY, false);
@@ -185,7 +186,7 @@ varying vec4 vCol; varying vec4 vMat; varying vec3 vObj; varying vec3 vObjN; uni
 #ifdef INKS
 varying vec2 vInk;
 #endif
-float kDust; float kInk = 0.0;
+float kDust; float kInk = 0.0; float kGreen = 0.0;
 `;
 // colour, inks, dust
 const FRAG_COLOR = /* glsl */`
@@ -198,11 +199,16 @@ int tag = int(vMat.w + 0.5); int layer = int(vMat.z + 0.5); diffuseColor.rgb = v
   if (hole > 0.5) discard;
   #endif
   vec3 grey = tag == 1 ? vec3(0.108, 0.090, 0.078) : diffuseColor.rgb * (layer == 0 && vMat.y < 0.05 ? 0.006 : 0.2);          // the number plate is printed in real black
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0116, 0.102, 0.0513), k.r); diffuseColor.rgb = mix(diffuseColor.rgb, grey, k.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.83, 0.74), k.b * (layer == 2 ? 0.32 : 1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008), hole); }
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.001, 0.088, 0.041), k.r); kGreen = k.r * (1.0 - k.g); diffuseColor.rgb = mix(diffuseColor.rgb, grey, k.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.83, 0.74), k.b * (layer == 2 ? 0.32 : tag == 1 ? 0.5 : 1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008), hole); }
+#endif
+#ifdef RELIEF
+#define NEAR_DUST textureGrad(uRelief, vec3(kU * 7.0, 0.0), kUx * 7.0, kUy * 7.0).b
+#else
+#define NEAR_DUST n
 #endif
 vec3 kA = abs(vObjN), kX = dFdx(vObj), kY = dFdy(vObj); vec2 kU, kUx, kUy;
 if (kA.x > kA.y && kA.x > kA.z) { kU = vObj.zy; kUx = kX.zy; kUy = kY.zy; } else if (kA.y > kA.z) { kU = vObj.zx; kUx = kX.zx; kUy = kY.zx; } else { kU = vObj.xy; kUx = kX.xy; kUy = kY.xy; }
-{ float n = textureGrad(uRelief, vec3(kU * 1.6, 0.0), kUx * 1.6, kUy * 1.6).b, n2 = textureGrad(uRelief, vec3(kU * 7.0, 0.0), kUx * 7.0, kUy * 7.0).b, low = 1.0 - smoothstep(uDust.z, uDust.w, vObj.y + (n - 0.5) * 0.45);
+{ float n = textureGrad(uRelief, vec3(kU * 1.6, 0.0), kUx * 1.6, kUy * 1.6).b, n2 = NEAR_DUST, low = 1.0 - smoothstep(uDust.z, uDust.w, vObj.y + (n - 0.5) * 0.45);
   kDust = clamp(uDust.x * (low * 1.15 + 0.22 * max(vObjN.y, 0.0) + 0.16 * (1.0 - vCol.a)) * smoothstep(0.12, 0.75, n * 0.5 + n2 * 0.5 + uDust.x * 0.32 * low), 0.0, 0.92); if (tag > 1 && tag < 6) kDust *= 0.35;
   diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol * (0.7 + 0.5 * n2), kDust); diffuseColor.rgb *= 1.0 - 0.28 * uWet * step(vMat.y, 0.5); }
 `;
@@ -225,8 +231,9 @@ if (tag == 2) totalEmissiveRadiance += vec3(1.0, 0.035, 0.02) * uLamp.y; else if
 `;
 const FRAG_SHADE = /* glsl */`
 { float a = vCol.a, sp = saturate(a * 1.25 - 0.12); reflectedLight.indirectDiffuse *= a; reflectedLight.indirectSpecular *= mix(sp, 1.0, 0.1); reflectedLight.directDiffuse *= mix(1.0, a, 0.4); reflectedLight.directSpecular *= sp;
+float dull = 1.0 - 0.95 * kGreen; reflectedLight.indirectSpecular *= dull; reflectedLight.directSpecular *= dull;   // the sky does not wash out the green letters
 #ifdef USE_CLEARCOAT
-clearcoatSpecularIndirect *= sp;
+clearcoatSpecularIndirect *= sp * dull; clearcoatSpecularDirect *= dull;
 #endif
 }
 `;
