@@ -10,7 +10,7 @@ const OWN = {
   lostvan: ['Gus honks back. Mo tells him that was the wipers.'],
   boy: ['Milo falls off his wall with joy. It is a low wall.', 'Milo tells a cow about it.'], doris: ['Doris closes her eyes until you are finished.'], goat: ['The goat adds a sandwich to the toll.', 'The goat does not do noise. The goat waits.'],
   bees: ['Ansel puts one finger to his lips. So, somehow, do the bees.'], owls: ['Shh, says Sanne. Hoo, says the tree.'], twins: ['"There," says one. "He agrees with me."'], granny: ['Lotte answers. Her horn is much bigger than yours.'],
-  walter: ['Walter tilts his head. "B flat," he says. "They all are."'], walter_ride: ['Two Transalps, one note. Walter wipes his glasses.'], fisherman: ['Every fish in the water has now left. Piet waves anyway.'], stones: ['Ten stones wobble. Ravi does not breathe. Ten stones stay.'],
+  walter: ['Walter tilts his head. "{B flat," he says. "They all are.|A flat," he says. "Mine is a B. They will get on.}"'], walter_ride: ['{Two Transalps, one note.|One cylinder calls, two answer.} Walter wipes his glasses.'], fisherman: ['Every fish in the water has now left. Piet waves anyway.'], stones: ['Ten stones wobble. Ravi does not breathe. Ten stones stay.'],
   musician: ['Juno plays it back an octave lower.'], sign: ['He turns the sign round for you. It still says SIGN.'], stargazer: ['"Sound is fine," calls Professor Lim. "It is only light I mind."'], lemonade: ['Bea notes the noise on a form.'], apples: ['The hedge jumps.'], painter: ['Odile adds a small bird, leaving.'],
 };
 export function answer(rng, thing, who, last) {

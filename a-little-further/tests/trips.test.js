@@ -1,17 +1,21 @@
 // Whole trips without a browser: the robot rides real roads with real petrol, stops at the stops and talks to people. Also: riders who do
-// silly things, every choice of every scene, saving, and the petrol rule over thousands of forks.
+// silly things, every choice of every scene, saving, and the petrol rule over thousands of forks. All of it on both bikes: they must get equally far.
 import { Checks, rideTrip, Trip, newMeta, makeForkSpecs, firstRoad, Route, Bike, Robot, Rng, mixSeed, wrapAngle, DT, KMH } from './lib/world.js';
 import { ENCOUNTERS } from '../src/game/encounters.js';
 import { PACKS, PARTS } from '../src/game/parts.js';
 import { wrapUp } from '../src/game/trip.js';
 import { petrolFor } from '../src/game/director.js';
+import { thirst } from '../src/game/balance.js';
+import { BIKES } from '../src/core/bikes.js';
 import { hasIcon } from '../src/ui/icons.js';
 import { hasArt } from '../src/ui/art.js';
 
 const med = (a, q = 0.5) => a.slice().sort((x, y) => x - y)[Math.floor((a.length - 1) * q)];
 const words = (s, read) => [s.title, s.sub, s.text, ...s.options.flatMap(o => [o.label, o.note])].filter(t => t && !read.has(t) && read.add(t)).join(' ').split(/\s+/).length;       // only what you have not read before on this trip
-const look = (s, bad) => {
-  for (const t of [s.title, s.sub, s.text, ...s.options.flatMap(o => [o.label, o.note]), ...s.toasts.map(t => t.text)]) if (typeof t !== 'string' || /undefined|NaN|null|\[object|Infinity/.test(t)) bad.push(`odd text in ${s.id}: ${t}`);
+// Words about the bike you are on must fit it. Walter's own bike is a Transalp, whatever you ride.
+const OTHER = { transalp: /\bCRF|grey and orange|Barkbuster|Renthal|Acerbis/, crf: /Transalp|sand-colou?red|sand colour|V-twin|green stripes|two cylinders|carburettor/i };
+const look = (s, bad, bike = null) => {
+  for (const t of [s.title, s.sub, s.text, ...s.options.flatMap(o => [o.label, o.note]), ...s.toasts.map(t => t.text)]) if (/[{}|]/.test(t) || (bike && !/^walter/.test(s.id) && !/Walter/.test(t) && OTHER[bike].test(t))) bad.push(`${s.id} on the ${bike}: ${t}`); else if (typeof t !== 'string' || /undefined|NaN|null|\[object|Infinity/.test(t)) bad.push(`odd text in ${s.id}: ${t}`);
   if (!s.text || !s.title) bad.push(`empty ${s.id}`); for (const o of [...s.options, ...s.toasts]) if (o.icon && !hasIcon(o.icon)) bad.push(`no picture for ${o.icon}`);
   if (s.kind === 'meet' && !hasArt(s.art)) bad.push(`no portrait for ${s.id}`); if (!s.options.some(o => !o.disabled && !o.cost)) bad.push(`no free way out of ${s.id}`);
 };
@@ -21,8 +25,8 @@ const look = (s, bad) => {
 function talk(o, scene, rng, bad) {
   const { trip } = o, read = (o.read ||= new Set()); let n = 0, shopped = false; o.scenes = (o.scenes || 0) + 1;
   while (scene) {
-    if (scene.last && !trip.over) { look(scene, bad); break; }
-    if (++n > 40) { bad.push(`${scene.id} never ends`); break; } look(scene, bad); o.talk += 1 + words(scene, read) / 4.5;
+    if (scene.last && !trip.over) { look(scene, bad, trip.bike); break; }
+    if (++n > 40) { bad.push(`${scene.id} never ends`); break; } look(scene, bad, trip.bike); o.talk += 1 + words(scene, read) / 4.5;
     const os = scene.options.filter(q => !q.disabled), by = id => os.find(q => q.id === id), fuel = trip.fuel / trip.tank * 100; let p = null;
     if (scene.kind === 'trouble') p = by('can') || by('kit') || by('push') || by('wait') || by('call') || by('go') || by('home');
     else if (scene.kind === 'stop') { p = by('parcel') || (fuel < 85 && (by('fill') || by('some'))) || (trip.health < 60 && (by('fix') || by('part') || by('self'))) || by('sell') || (rng.chance(0.6) && by('event')) || (rng.chance(0.3) && by('job')) || (!shopped && trip.coins > 60 && by('shelf')); if (p?.id === 'shelf') shopped = true; p ||= by('go'); }
@@ -47,10 +51,10 @@ export default async function ({ expected: E, part = 0, parts = 1 }) {
   const c = new Checks(), X = E.trips, data = { trips: [] };
   // 1. whole trips
   const bad = []; let stuck = [];
-  for (let i = part; i < X.trips; i += parts) {
-    const seed = 100 + i, careful = i % 4 !== 3, rng = new Rng(seed), t0 = Date.now(), o = rideTrip(seed, { seconds: X.longestTrip, hooks: player(rng, bad, careful) });
+  for (let i = part; i < X.trips; i += parts) for (const { id: kind } of BIKES) {        // the same roads and the same rider, once on each bike
+    const seed = 100 + i, careful = i % 4 !== 3, rng = new Rng(seed), t0 = Date.now(), o = rideTrip(seed, { kind, seconds: X.longestTrip, hooks: player(rng, bad, careful) });
     if (o.lost) bad.push(`seed ${seed}: bike lost`); if (o.longest > X.stuck) stuck.push(`${o.longest.toFixed(0)} s at ${o.where}`); const s = o.trip.over ? o.trip.summary() : (o.trip.goHome(), o.trip.summary()); if (/undefined|NaN/.test(JSON.stringify(s))) bad.push(`seed ${seed}: odd postcard`);
-    data.trips.push({ seed, careful, km: o.trip.km, minutes: (o.t + o.talk) / 60, share: o.t / (o.t + o.talk), over: s.over, falls: o.trip.stats.falls, dry: o.dry || 0, scenes: o.scenes || 0, kmh: o.metres / o.t * KMH, odd: Math.abs(o.trip.dist - o.metres) / o.metres, parts: o.trip.parts.length, days: o.trip.day, ms: Date.now() - t0 });
+    data.trips.push({ seed, bike: kind, careful, km: o.trip.km, minutes: (o.t + o.talk) / 60, share: o.t / (o.t + o.talk), over: s.over, falls: o.trip.stats.falls, dry: o.dry || 0, scenes: o.scenes || 0, kmh: o.metres / o.t * KMH, odd: Math.abs(o.trip.dist - o.metres) / o.metres, parts: o.trip.parts.length, days: o.trip.day, ms: Date.now() - t0 });
   }
   c.none('Whole trips from start to postcard, nothing odd in any scene', bad, `${data.trips.length} trips`); c.none('Never stuck on the way', stuck, `never more than ${X.stuck} s in one spot`);
   // the numbers over all trips are judged in finish(), when the parts are together
@@ -62,6 +66,7 @@ export function finish(list, E) {
   const c = new Checks(), X = E.trips, T = list.flatMap(d => d.trips), good = T.filter(t => t.careful), km = good.map(t => t.km), all = T.map(t => t.km);
   c.add('How far an ordinary rider gets', med(km) >= X.medianKm[0] && med(km) <= X.medianKm[1], `middle ${med(km).toFixed(1)} km, from ${Math.min(...all).toFixed(1)} to ${Math.max(...all).toFixed(1)} km`);
   c.add('How long a trip is', med(good.map(t => t.minutes)) >= X.minutes[0] && med(good.map(t => t.minutes)) <= X.minutes[1], `middle ${med(good.map(t => t.minutes)).toFixed(0)} minutes`);
+  const mean = b => { const a = good.filter(t => t.bike === b).map(t => t.km); return a.reduce((s, k) => s + k, 0) / a.length; }, by = BIKES.map(b => mean(b.id)); c.add('Both bikes get equally far', Math.max(...by) / Math.min(...by) - 1 <= X.bikesApart, `${BIKES.map((b, i) => `${b.name} ${by[i].toFixed(1)} km (middle ${med(good.filter(t => t.bike === b.id).map(t => t.km)).toFixed(1)})`).join(', ')} on average, the same roads and riders`);
   const share = T.reduce((s, t) => s + t.share, 0) / T.length; c.add('At least four fifths of the time is riding', share >= X.riding, `${(share * 100).toFixed(0)}% riding (every new word read at a normal pace), ${med(good.map(t => t.scenes)) } stops and meetings in a middle trip`);
   c.add('Different trips end differently, and none in the first kilometres', Math.min(...all) > X.shortest, `shortest ${Math.min(...all).toFixed(1)} km; ends: ${['fuel', 'bike', 'home'].map(w => `${w} ${T.filter(t => t.over === w).length}`).join(', ')}`);
   c.add('The kilometres on the postcard are the kilometres ridden', T.every(t => t.odd < 0.08), `at most ${(Math.max(...T.map(t => t.odd)) * 100).toFixed(1)}% apart`);
@@ -84,14 +89,15 @@ function silly(c, X) {
 // 3. every person, every choice, rich and poor
 function everyScene(c) {
   const bad = []; let n = 0;
-  for (const e of ENCOUNTERS) for (let k = 0; k < 4; k++) {
-    const mk = () => { const t = new Trip({ seed: k + 9, pack: PACKS[k % PACKS.length].id, meta: newMeta() }); if (k % 2) { t.coins = 0; t.fuel = 6; t.health = 5; } else { t.coins = 90; t.addPhoto(); } if (k === 2) for (const p of PARTS) t.addPart(p.id, true); t.outbox.length = 0; return t; };
+  for (const { id: bike } of BIKES) for (const e of ENCOUNTERS) for (let k = 0; k < 4; k++) {
+    if (e.when.if && [k + 1, 9].every(depth => !e.when.if({ bike, depth, has: () => false }))) continue;       // only met on the other bike
+    const mk = () => { const t = new Trip({ bike, seed: k + 9, pack: PACKS[k % PACKS.length].id, meta: newMeta() }); if (k % 2) { t.coins = 0; t.fuel = 6; t.health = 5; } else { t.coins = 90; t.addPhoto(); } if (k === 2) for (const p of PARTS) t.addPart(p.id, true); t.outbox.length = 0; return t; };
     const open = t => { if (e.where !== 'stop') return t.meetScene({ data: { id: e.id } }); t.spec = { ...t.spec, stop: e.when.stops[k % e.when.stops.length] }; t.stopScene({ spec: t.spec, stop: {} }); t.stop.event = e.id; return t.stopScene({ spec: t.spec, stop: {} }).choose('event'); };
     const first = open(mk()); if (!first) { bad.push(`${e.id} does not open`); continue; }
-    for (const o of first.options) { if (o.disabled) continue; const t = mk(); let s = open(t).choose(o.id), g = 0; n++; while (s && g++ < 20) { look(s, bad); s = s.choose((s.options.find(q => /^part_/.test(q.id)) || s.options.find(q => q.id === 'go') || s.options[0]).id); } if (s) bad.push(`${e.id}/${o.id} never ends`); if ([t.coins, t.fuel, t.health, t.time].some(v => !(v >= 0))) bad.push(`${e.id}/${o.id}: a number below zero`); }
+    for (const o of first.options) { if (o.disabled) continue; const t = mk(); let s = open(t).choose(o.id), g = 0; n++; while (s && g++ < 20) { look(s, bad, bike); s = s.choose((s.options.find(q => /^part_/.test(q.id)) || s.options.find(q => q.id === 'go') || s.options[0]).id); } if (s) bad.push(`${e.id}/${o.id} never ends`); if ([t.coins, t.fuel, t.health, t.time].some(v => !(v >= 0))) bad.push(`${e.id}/${o.id}: a number below zero`); }
   }
-  c.none('Every choice of every person works, rich or poor', bad, `${ENCOUNTERS.length} people and events, ${n} choices`);
-  const b2 = []; for (const kind of ['fuel', 'garage', 'cafe', 'market', 'camp', 'view']) for (let k = 0; k < 12; k++) { const t = new Trip({ seed: k + 50, meta: newMeta() }), r = new Rng(k); if (k % 3 === 0) { t.coins = 0; } if (k % 3 === 1) { t.coins = 500; t.fuel = 20; t.health = 30; t.parcels = 2; } t.spec = { ...t.spec, stop: kind }; let s = t.stopScene({ spec: t.spec, stop: {} }), g = 0; while (s && g++ < 90) { look(s, b2); const os = s.options.filter(o => !o.disabled); s = s.choose((g > 60 ? s.options.find(o => ['go', 'back'].includes(o.id)) || os[0] : r.pick(os)).id); } if (s) b2.push(`${kind} never ends`); }
+  c.none('Every choice of every person works, rich or poor', bad, `${ENCOUNTERS.length} people and events, ${n} choices, words that fit the bike`);
+  const b2 = []; for (const kind of ['fuel', 'garage', 'cafe', 'market', 'camp', 'view']) for (let k = 0; k < 24; k++) { const bike = BIKES[k % 2].id, t = new Trip({ seed: k + 50, bike, meta: newMeta() }), r = new Rng(k); if (k % 3 === 0) { t.coins = 0; } if (k % 3 === 1) { t.coins = 500; t.fuel = 20; t.health = 30; t.parcels = 2; } t.spec = { ...t.spec, stop: kind }; let s = t.stopScene({ spec: t.spec, stop: {} }), g = 0; while (s && g++ < 90) { look(s, b2, bike); const os = s.options.filter(o => !o.disabled); s = s.choose((g > 60 ? s.options.find(o => ['go', 'back'].includes(o.id)) || os[0] : r.pick(os)).id); } if (s) b2.push(`${kind} never ends`); }
   c.none('Everything you can do at every kind of stop works', b2);
 }
 
@@ -112,14 +118,14 @@ function wayOut(c) {
 
 // 4. rule 6: petrol is honest
 function petrol(c, X) {
-  let forks = 0; const bad = []; for (let seed = 1; seed <= X.petrolSeeds; seed++) { const rng = new Rng(seed); let s = firstRoad(seed), left = 100 - petrolFor(s.length, s.road);
-    for (let d = 1; d <= 40; d++) { const pair = makeForkSpecs(seed, s); forks++; const ok = q => { const n = left - petrolFor(q.length, q.road); return q.stop === 'fuel' ? n >= 0 : n + q.treats.can * 9 >= 0 && n + q.treats.can * 18 >= 24; }; if (!pair.some(ok)) bad.push(`seed ${seed}, fork ${d}`); const q = rng.pick(pair); left = q.stop === 'fuel' ? 100 : Math.min(100, left - petrolFor(q.length, q.road) + q.treats.can * 18); s = q; } }
-  c.none('Petrol is honest: a station or enough cans in reach on at least one road of every fork', bad, `${forks} forks`);
+  let forks = 0; const bad = []; for (const b of BIKES) for (let seed = 1; seed <= X.petrolSeeds; seed++) { const rng = new Rng(seed), T = new Trip({ seed, bike: b.id, meta: newMeta() }).tank, use = q => petrolFor(q.length, q.road) * thirst(b.ride.tank); let s = firstRoad(seed), left = T - use(s);
+    for (let d = 1; d <= 40; d++) { const pair = makeForkSpecs(seed, s); forks++; const ok = q => { const n = left - use(q); return q.stop === 'fuel' ? n >= 0 : n + q.treats.can * 9 >= 0 && n + q.treats.can * 18 >= 24; }; if (!pair.some(ok)) bad.push(`${b.name}, seed ${seed}, fork ${d}`); const q = rng.pick(pair); left = q.stop === 'fuel' ? T : Math.min(T, left - use(q) + q.treats.can * 18); s = q; } }
+  c.none('Petrol is honest: a station or enough cans in reach on at least one road of every fork', bad, `${forks} forks, both bikes`);
 }
 
 // 5. saving and loading
 function saving(c, X) {
-  const bad = []; let n = 0; for (let i = 0; i < X.saves; i++) { const o = rideTrip(500 + i, { seconds: 60 + i * 35, keepGoing: true }), t = o.trip; if (i % 2) t.stopScene(o.route.current); const j = JSON.stringify(t.save()), u = Trip.load(j, newMeta()); n++; if (JSON.stringify(u.save()) !== j) bad.push(`trip ${i}: something is lost`); if (JSON.stringify(u.makeFork({ spec: u.spec })) !== JSON.stringify(t.makeFork({ spec: t.spec }))) bad.push(`trip ${i}: other roads after loading`); }
+  const bad = []; let n = 0; for (let i = 0; i < X.saves; i++) { const kind = BIKES[i % BIKES.length].id, o = rideTrip(500 + i, { kind, seconds: 60 + i * 35, keepGoing: true }), t = o.trip; if (i % 2) t.stopScene(o.route.current); const j = JSON.stringify(t.save()), u = Trip.load(j, newMeta()); n++; if (u.bike !== kind || u.tank !== t.tank) bad.push(`trip ${i}: another bike after loading`); { const d = JSON.parse(j); delete d.bike; const m = newMeta(); m.bike = 'crf'; if (Trip.load(d, m).bike !== 'transalp') bad.push('a save from before the choice is not the Transalp'); } if (JSON.stringify(u.save()) !== j) bad.push(`trip ${i}: something is lost`); if (JSON.stringify(u.makeFork({ spec: u.spec })) !== JSON.stringify(t.makeFork({ spec: t.spec }))) bad.push(`trip ${i}: other roads after loading`); }
   for (const x of [null, '', '{', '{}', { v: 9 }, { v: 1, spec: null }, '[]']) { let threw = false; try { Trip.load(x); } catch { threw = true; } if (!threw || wrapUp(x, newMeta()) !== null) bad.push(`a broken save ${JSON.stringify(x)} is not refused`); }
   c.none('Save and load give back the same trip and the same two roads', bad, `${n} trips and 7 broken saves`); void mixSeed;
   anywhere(c, X);

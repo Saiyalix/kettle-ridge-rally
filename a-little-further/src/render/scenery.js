@@ -16,7 +16,9 @@ import { hash2, noise2, lerp, clamp } from '../core/math.js';
 const CHUNK = 64, _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _sph = new THREE.Sphere();
 const ROOFS = { meadow: ['#c4654a', '#b85a42', '#8d6a58'], pines: ['#6f4f42', '#5a6a5c', '#8a4b3c'], coast: ['#e07a5a', '#5f93a8', '#d8a04c'], autumn: ['#7d4336', '#9a5a3c', '#5e5560'], canyon: ['#c98a5c', '#a85a3e', '#7a9088'], snow: ['#e8f0f6', '#dfe9f2', '#f4f8fb'] };
 const PAINTS = { default: ['#e8705a', '#4f9db5', '#f0c04e', '#7fb58c', '#d987a8'], snow: ['#b5553f', '#7a5a45', '#4f6f8f'], pines: ['#7a5a45', '#8f6a4c', '#6a5548'] };
-const STONE = { rock: 'rock', boulder: 'rock', mesa: 'cliff', arch: 'cliff' };
+const STONE = { rock: 'rock', boulder: 'rock', mesa: 'cliff', arch: 'cliff', wetstone: 'rock', wetboulder: 'rock', stepstone: 'rock', shingle: 'rock' };
+const WET = { wetstone: 1, wetboulder: 1, stepstone: 1 };                     // stand in a ford: their y is the water
+const EDGE = { grit: 1, clods: 1, crumbs: 1, chips: 1 };                      // loose bits along the road
 const MORE = { grass: 2, flower: 3, fireweed: 3, fern: 2 };                 // extra patches beside each one tracks planted
 const pickOf = (list, t) => list[Math.min(list.length - 1, Math.floor(t * list.length))];
 
@@ -46,7 +48,7 @@ const RING = [36, 102];               // things up to here are drawn into the cr
 const FEW = 15;                       // metres: from here on the ground cover has fewer, broader blades
 // How far a patch of cover is seen, as a share of L.cover: the same sum as in the shader (M.cover in materials.js), in whole numbers so both agree.
 const endOf = (x, z) => { const q = v => ((Math.floor(v * 8) % 512) + 512) % 512, a = q(x), b = q(z), n = (a * 167 + b * 239 + (a * b) % 1021 * 37) % 1021; return n ? 0.35 + 0.65 * n / 1021 : 1; };
-const EVEN = { mesa: 1, arch: 1, pole: 1, fence: 1, house: 1, windmill: 1, church: 1, barn: 1, lighthouse: 1, wall: 1, hedge: 1, hut: 1, boat: 1, hay: 1, arrow: 1, post: 1, snowpole: 1 };   // built or cut to size: never squashed
+const EVEN = { mesa: 1, arch: 1, pole: 1, fence: 1, house: 1, windmill: 1, church: 1, barn: 1, lighthouse: 1, wall: 1, hedge: 1, hut: 1, boat: 1, hay: 1, arrow: 1, post: 1, snowpole: 1, ...WET };   // built or cut to size: never squashed
 const TREE = { oak: 1, birch: 1, maple: 1, pine: 1, pineSnow: 1, scots: 1 }, UNDER = { meadow: ['fern', 'grass'], pines: ['fern', 'fern', 'fireweed'], coast: ['grass'], autumn: ['fern', 'grass'], canyon: ['grass'], snow: [] };
 
 // Road signs throw the light of the headlamp straight back, like real ones: yellow, white and red shine at night, black and grey do not. By day nothing changes.
@@ -127,7 +129,7 @@ export class Scenery {
   // Where a piece stands. down 0..1 = how far a broken fence has tipped over, to the side it was hit towards.
   pose(o, s, sq, down = 0) {
     const h = o.broken ? hash2(Math.round(o.x * 3), Math.round(o.z * 3), 61) - 0.5 : 0, turn = o.key && hash2(Math.round(o.x * 3), Math.round(o.z * 3), 67) < 0.5 ? -1 : 1;      // every other piece of a fence stands the other way round
-    _e.set((-(o.pitch || 0) + h * 0.10 * down) * turn, (o.rot || 0) + h * 0.35 * down + (turn < 0 ? Math.PI : 0), (o.fall || 0) * 1.42 * down * turn); _q.setFromEuler(_e); _p.set(o.x - this.ox, o.y - (o.r > 0 ? 0.12 : 0.04) + 0.10 * down, o.z - this.oz); _s.set(s, s * sq, s); return _m.compose(_p, _q, _s);
+    _e.set((-(o.pitch || 0) + h * 0.10 * down) * turn, (o.rot || 0) + h * 0.35 * down + (turn < 0 ? Math.PI : 0), (o.fall || 0) * 1.42 * down * turn); _q.setFromEuler(_e); _p.set(o.x - this.ox, o.y - (WET[o.kind] ? 0 : o.r > 0 ? 0.12 : 0.04) + 0.10 * down, o.z - this.oz); _s.set(s, s * sq, s); return _m.compose(_p, _q, _s);
   }
   // Somebody rode through a fence: that piece tips over now.
   knock(o) {
@@ -216,7 +218,7 @@ export class Scenery {
     return true;
   }
   coverTint(o, ny, g, out) {
-    const R = REGIONS[o.region], v = 0.96 + 0.08 * o.tint; let c, k = 0;                       // k = how much of its own colour, the rest is the ground it stands on
+    const R = REGIONS[o.region], v = 0.96 + 0.08 * o.tint; let c, k = 0; if (EDGE[o.kind]) { c = o.kind === 'grit' ? mixc(lin(R.rock), lin(R.road[o.road] || R.road.gravel), 0.45) : o.kind === 'clods' ? lin(R.road.dirt) : o.kind === 'chips' ? lin(R.road.tarmac) : lin('#f4f9fd'); for (let j = 0; j < 3; j++) out[j] = c[j] * v * (o.kind === 'clods' ? 0.82 : o.kind === 'chips' ? 0.80 : 1); return; }                       // k = how much of its own colour, the rest is the ground it stands on
     groundColor(o.w, 0, o.x, o.y, o.z, ny, 0, g);
     if (o.kind === 'turf') { c = lin(R.leaf.grass); k = 0.10; } else if (o.kind === 'lush') { c = lin(R.leaf.grass); k = 0.18; } else if (o.kind === 'tall') { c = lin(R.leaf.grass); k = 0.32; } else if (o.kind === 'clover') { c = lin(R.leaf.fern); k = 0.45; } else if (o.kind === 'dry') { c = lin(o.region === 'snow' ? '#b9ab84' : o.region === 'canyon' ? '#d2ae6a' : R.leaf.grass); k = 0.85; }
     else if (o.kind === 'leaves') { c = lin([R.leaf.oak, R.leaf.birch, R.leaf.maple][Math.floor(o.tint * 2.99)]); k = 1; } else if (o.kind === 'pebbles') { c = mixc(lin(R.rock), lin(R.verge), 0.35); k = 0.9; } else { out[0] = out[1] = out[2] = 1; return; }
@@ -252,7 +254,7 @@ export class Scenery {
         if (P.far && seen && d + 46 >= rM) { const rD = P.dot && P.dot.mesh ? L.dot : 1e4; if (d - 46 < rD) add(ready(P.far, P.mid, P.near), k, rM, rD, d, thin); if (rD < 1e4 && d + 46 >= rD) add(P.dot, k, rD, 1e4, d, thin); }
         const h = P.shade; if (h && h.simple && d - 46 < L.shade) { let lo = 0; for (let i = 0; i < 3 && lo < L.shade; i++) { const hi = Math.min(i < 2 ? RING[i] : 1e4, L.shade); if (d + 46 >= lo && d - 46 < hi) add(h.rings[i], k, lo, hi, d, k.n); lo = hi; } }
       }
-      if (c.cover || c.old) if (seen && d < L.cover + 48) for (const k of c.cover || c.old) { const p = this.part(COVER[k.kind], 'cover'), q = this.part(COVER2[k.kind], 'cover'), n = Math.ceil(k.n * L.share), end = L.cover + 5; if (!p.mesh) { this.ask(p); continue; } if (!q.mesh) this.ask(q); const cut = q === p || !q.mesh ? end : L.share < 1 ? FEW * 0.6 : FEW; if (d - 46 < cut) add(p, k, 0, cut, d, n); if (cut < end) add(q, k, cut, end, d, n); }
+      if (c.cover || c.old) if (seen && d < L.cover + 48) for (const k of c.cover || c.old) { const p = this.part(COVER[k.kind], 'cover'), q = this.part(COVER2[k.kind], 'cover'), n = Math.ceil(k.n * (EDGE[k.kind] && this.low ? 0.12 : L.share)), end = L.cover + 5; if (!p.mesh) { this.ask(p); continue; } if (!q.mesh) this.ask(q); const cut = q === p || !q.mesh ? end : L.share < 1 ? FEW * 0.6 : FEW; if (d - 46 < cut) add(p, k, 0, cut, d, n); if (cut < end) add(q, k, cut, end, d, n); }
     }
     for (const p of this.parts.values()) if (p.mesh) this.fill(p);
     for (const h of this.shades.values()) for (const m of [h.simple, h.close]) if (m) { let n = 0; for (const q of m === h.close ? h.rings.slice(0, 1) : h.rings) n += q.n; m.count = 0; m.visible = n > 0 && L.shade > 0; if (!m.visible) continue; this.room(m, n); n = 0; for (const q of h.rings) { this.copy(m, q.list, n, true); n += q.n; if (m === h.close) break; } m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; m.position.set(this.ox, 0, this.oz); }

@@ -77,7 +77,8 @@ export const SIZES = {
   deadtree: { h: 5.5, r: 0.25, w: 2.5 }, cactus: { h: 3, r: 0.28, w: 1.4 },
   fern: { h: 0.6, r: 0, w: 1 }, flower: { h: 0.45, r: 0, w: 1.4 }, fireweed: { h: 1.2, r: 0, w: 1.2 }, grass: { h: 0.5, r: 0, w: 1 },
   reed: { h: 1.5, r: 0, w: 1.2 },
-  rock: { h: 0.5, r: 0, w: 0.9 }, boulder: { h: 2.2, r: 1.4, w: 3 }, mesa: { h: 48, r: 27, w: 54 },
+  rock: { h: 0.5, r: 0, w: 0.9 }, stepstone: { h: 0.1, r: 0, w: 2 }, wetstone: { h: 0.55, r: 0, w: 2 }, wetboulder: { h: 0.55, r: 0.95, w: 2 }, shingle: { h: 0.1, r: 0, w: 3 },     // by a ford: 1 = the radius at the water line
+  boulder: { h: 2.2, r: 1.4, w: 3 }, mesa: { h: 48, r: 27, w: 54 },
   // roadside pieces are 4 m long along their own forward direction (rot), centred; `pitch` follows the slope
   hedge: { h: 1.3, r: 0, w: 4 }, fence: { h: 1.1, r: 0, w: 4 }, wall: { h: 0.8, r: 0, w: 4 },
   pole: { h: 7, r: 0.16, w: 0.3 }, snowpole: { h: 2, r: 0, w: 0.1 }, post: { h: 0.9, r: 0, w: 0.12 },

@@ -1,10 +1,11 @@
 // The endless road, without a browser. Half on the roads players get, half on the wildest the game could make.
 import { Checks, newRoute, REGIONS, Rng } from './lib/world.js';
+import { RELIEF, RELIEF_GLSL, relief } from '../src/world/relief.js';
 
 const TAG = { rock: 'rocks', branch: 'branches', log: 'branches', pothole: 'potholes', mud: 'mud', puddle: 'puddles', ice: 'ice', ford: 'ford', sheep: 'sheep', cow: 'cows', cone: 'works', barrier: 'works', tractor: 'tractor', camper: 'tractor' };
 
 export default async function ({ expected: E, part, parts }) {
-  const c = new Checks(), X = E.route, bad = {}, note = (k, m) => (bad[k] ||= []).push(m), st = { grade: 0, minR: 1e9, onStep: 0, offStep: 0, slow: [], ground: [], gap: 99, legs: 0, forkGap: 1e9, sightOk: 0, sightAll: 0 }, made = {};
+  const c = new Checks(), X = E.route, bad = {}, note = (k, m) => (bad[k] ||= []).push(m), st = { grade: 0, minR: 1e9, onStep: 0, offStep: 0, slow: [], ground: [], bump: 0, quick: 0, gap: 99, legs: 0, forkGap: 1e9, sightOk: 0, sightAll: 0 }, made = {};
   const now = () => performance.now();
   for (let q = 0; q < X.seeds; q++) {
     if (parts && q % parts !== part) continue;
@@ -31,6 +32,7 @@ export default async function ({ expected: E, part, parts }) {
           const sn = Math.sin(a.heading), cs = Math.cos(a.heading), o = {}, walk = (x, z, dx, dz, len) => { let h = r.height(x, z); for (let k = 0.25; k <= len; k += 0.25) { const px = x + dx * k, pz = z + dz * k, y = r.height(px, pz), d = Math.abs(y - h); r.locate(px, pz, o); const on = o.dist < o.halfWidth; if (!Number.isFinite(y)) note('nan', tag(leg)); if (!r.thingsNear(px, pz, 10, solids).some(t => t.kind === 'ramp')) { if (on) st.onStep = Math.max(st.onStep, d); else st.offStep = Math.max(st.offStep, d); if (d > (on ? X.stepOnRoad : X.stepOffRoad)) note(on ? 'stepOn' : 'stepOff', `${tag(leg)}, ${o.s | 0} m, ${o.d.toFixed(0)} m aside: ${d.toFixed(2)} m`); } h = y; } };
           const off = rng.range(15, 80); if (i % 18 === 0) walk(a.x + cs * off, a.z - sn * off, -cs, sn, 2 * off);
           const b = leg.at(s, rng.range(-2.2, 2.2), {}); walk(b.x, b.z, sn, cs, 12);
+          bumps(r, leg, s, a, st, X, note, tag);
           sight(r, leg, s, st, X, note, tag);
         }
         const cx = Math.floor(a.x / 64), cz = Math.floor(a.z / 64);
@@ -38,7 +40,7 @@ export default async function ({ expected: E, part, parts }) {
           t = now(); r.groundChunk(cx + u, cz + v); if (q > 1 && !rep) st.ground.push(now() - t); t = now(); const list = r.scatter(cx + u, cz + v); if (q > 1 && !rep) st.ground.push(now() - t);
           if (!rep) for (const it of list) { const o = r.locate(it.x, it.z, {}); if (it.r > 0 && it.kind !== 'pole' && o.dist - o.halfWidth - it.r < X.sceneryClear) note('onroad', `${it.kind} ${(o.dist - o.halfWidth - it.r).toFixed(1)} m from the edge, ${tag(o.leg)}`); }
         }
-        print = (print * 31 + Math.round(r.height(a.x + 7, a.z + 30) * 1000) + r.scatter(cx, cz).length + leg.things.length * 7) | 0;
+        print = (print * 31 + Math.round(r.relief(a.x + 1, a.z + 3) * 1e5) + Math.round(r.height(a.x + 7, a.z + 30) * 1000) + r.scatter(cx, cz).length + leg.things.length * 7) | 0;
         s += leg.step; if (s > leg.length) { s -= leg.length; if (!leg.next) break; leg = leg.next[pick.int(0, 1)]; n++; }
       }
       prints.push(print);
@@ -59,8 +61,25 @@ export default async function ({ expected: E, part, parts }) {
   c.none('Trouble keeps away from the fork, the start and the stop', B('nearstart').concat(B('nearstop')));
   const late = B('sight').length; c.add('Trouble is seen in time', late <= X.lateShare * st.sightAll, `${st.sightAll - late} of ${st.sightAll} visible from ${X.sight} m${late ? `; late: ${B('sight').slice(0, 3).join('; ')}` : ''}`);
   c.none('No tree, wall or house stands on the road', B('onroad'), `${X.sceneryClear} m clear on both sides`);
+  { const [off, high] = twoSides(); c.add('Eye and wheel get the same small shape of the ground', off < 1e-6, `shader and springs differ at most ${(off * 1000).toFixed(4)} mm, for ${high.length} kinds of ground`);
+    const odd = high.filter(([k, h]) => h < X.relief.low || h > X.relief.high || (k === 'tarmac' && h > X.relief.tarmac)); c.none('The small bumps have the right size', odd.map(([k, h]) => `${k} ${(h * 1000).toFixed(0)} mm`), high.map(([k, h]) => `${k} ${(h * 1000).toFixed(0)}`).join(', ') + ' mm'); }
+  c.none('The small bumps never make a step, also where one ground meets another', B('bump'), `biggest ${(st.bump * 1000).toFixed(1)} mm per 2 cm, on the road ${(st.quick * 1000).toFixed(0)} mm in one step of the springs at 100 km/h`);
   c.none('Same seed, same trip', B('same')); c.add('Another seed, another trip', new Set(st.prints).size === st.prints.length, `${st.prints.length} seeds, all different`);
   return { checks: c.list, data: { legs: st.legs, made } };
+}
+
+// relief.js: the shader text read as JavaScript must give the same as relief(). -> biggest difference, and per kind of ground the biggest height or depth.
+function twoSides() {
+  const src = RELIEF_GLSL.replace(/const vec4 (\w+) = vec4\(([^)]*)\);/g, (m, k, v) => { const [x, y, z, w] = v.split(','); return `const ${k} = { x: ${x}, y: ${y}, z: ${z}, w: ${w} };`; })
+    .replace(/float (\w+)\(([^)]*)\) \{/g, (m, k, v) => `function ${k}(${v.replace(/\b(vec2|vec4|float) /g, '')}) {`).replace(/\bfloat /g, 'let ').replace(/\b(sin|abs|max|exp)\(/g, 'Math.$1(');
+  const G = new Function(`${src}; return { reliefAt, R: { ${Object.keys(RELIEF).map(k => `${k}: RELIEF_${k}`)} } };`)(), rng = new Rng(5), high = []; let off = 0;
+  for (const k in RELIEF) { let h = 0; for (let i = 0; i < 1500; i++) { const x = rng.range(0, 1024), z = rng.range(0, 1024), a = rng.range(0, 1024), d = rng.range(-3, 3), y = relief(k, x, z, a, d); h = Math.max(h, Math.abs(y)); off = Math.max(off, Math.abs(y - G.reliefAt(G.R[k], { x, y: z }, { x: a, y: d })), Math.abs(y - relief(k, x - 5120, z + 7168, a + 3072, d))); } high.push([k, h]); }
+  return [off, high];
+}
+// Across the road and along it: no steps in the small bumps, and never more in one step of the springs (1/120 s at 100 km/h = 23 cm) than they can follow.
+function bumps(r, leg, s, a, st, X, note, tag) {
+  const sn = Math.sin(a.heading), cs = Math.cos(a.heading), run = (d, dx, dz, n) => { let x = a.x - cs * d, z = a.z + sn * d, h = r.relief(x, z); const far = []; for (let i = 0; i < n; i++) { x += dx * 0.02; z += dz * 0.02; const y = r.relief(x, z), q = Math.abs(y - h); far.push(y); if (!(q <= st.bump)) st.bump = q; if (!(q < X.relief.step)) note('bump', `${tag(leg)} at ${s | 0} m: ${(q * 1000).toFixed(1)} mm`); h = y; } return far; };
+  run(leg.w[0] + 7, cs, -sn, 700); const y = run((s % 5) - 2.5, sn, cs, 300); for (let i = 12; i < y.length; i++) { const q = Math.abs(y[i] - y[i - 12]); if (q > st.quick) st.quick = q; if (!(q < X.relief.quick)) note('bump', `${tag(leg)} at ${s | 0} m: ${(q * 1000).toFixed(0)} mm in one step of the springs`); }
 }
 
 function checkLine(l, tag, st, note, made) {

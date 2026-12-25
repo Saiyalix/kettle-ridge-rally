@@ -7,6 +7,7 @@ import { clamp, lerp, smoothstep, hash2, noise2, fbm2, Rng, mixSeed, TAU } from 
 import { REGION_IDS, REGIONS, SIZES, AVENUE } from './regions.js';
 import { weightsAt, lakeRim } from './terrain.js';
 import { bendSigns } from './bends.js';
+import { settleFlow, dressFord } from './fords.js';
 
 const MAX = 118, MAX_SOLID = 60;
 // kinds as cumulative tables, once
@@ -70,8 +71,8 @@ export function scatterChunk(ground, c) {
     if (f.x < x0 || f.x >= x0 + 64 || f.z < z0 || f.z >= z0 + 64) continue;
     const n = nearestRoad(c, f.x, f.z); if (n.leg && n.e < f.e - 0.8) continue;                       // another road is in the way
     if (!f.keep && c.trails.length && onTrail(c, f.x, f.z, f.long ? 3.5 : 1.5, SIZES[f.kind].h > 2.5)) continue;
-    const y = ground.height(f.x, f.z); if (y < 0.3) continue;
-    if (!f.big && wet(c, f.x, f.z, y, 0)) continue;
+    const y = f.y ?? Math.max(f.floor ?? -9, ground.height(f.x, f.z)); if (y < 0.3) continue;      // y: stands in water, floor: never sinks lower than this
+    if (!f.big && !f.wet && wet(c, f.x, f.z, y, 0)) continue;
     let pitch = f.sign ? f.pitch : 0;
     if (f.long) {
       const sn = Math.sin(f.rot), cs = Math.cos(f.rot), a = 1.6, xa = clamp(f.x - sn * a, x0, x0 + 63.99), za = clamp(f.z - cs * a, z0, z0 + 63.99), xb = clamp(f.x + sn * a, x0, x0 + 63.99), zb = clamp(f.z + cs * a, z0, z0 + 63.99);
@@ -190,6 +191,7 @@ export function placeRoadside(leg, ground, seed) {
     const k = leg.at(s, 0, P).k; if (Math.abs(k) < 1 / Math.max(125, leg.pace.R0 * 1.6) || leg.bends.some(b => s > b.s0 - 12 && s < b.s1 + 12)) continue;
     const side = k > 0 ? -1 : 1; if (!leg.pads.some(p => p.side === side && Math.abs(p.s - s) < p.hl + 3) && !leg.waters.some(w => w.type === 'stream' && Math.abs(w.s - s) < 9)) add('post', s, side, 1.1);
   }
+  for (const w of leg.waters) if (w.type === 'stream') dressFord(leg, w, seed);
   // home: where the trip starts
   if (leg.runUp) { add('house', leg.runUp - 22, 1, 17, { big: true, rot: leg.h[0] + Math.PI / 2 }); add('barn', leg.runUp + 14, 1, 27, { big: true, rot: leg.h[0] + Math.PI / 2 + 0.3 }); }
   // the sea side: beach huts in a row, and a lighthouse
@@ -248,5 +250,6 @@ export function settleStreams(leg, ground) {
         P[i].y = P[i].far > 60 ? Math.min(y, land - 0.6) : y;                                        // the ends run into the ground
       }
     }
+    settleFlow(w);
   }
 }

@@ -7,7 +7,9 @@
 //   - Weight matters: brake or shut the gas and the front bites (tighter), gas pushes the back. In a dip the tyres hold more, over a
 //     crest less. Come out of a good slide on the gas and the bike shoots forward for a moment.
 //   - On loose ground the back steps out sooner, on a soft spring, so it always comes back by itself.
-//   - Each wheel has its own spring on the ground. That gives dips, dives, squats, take-offs and landings without special cases.
+//   - Each wheel has its own weight, tyre and spring, and rolls over route.height + route.relief (ruts, washboard, stones). The two ends of
+//     the body hang on those springs. So the wheels chatter while the body floats; dips, dives, squats, take-offs and landings come by themselves.
+//   - The ground answers a little: ruts guide you when you don't steer, rough ground costs some speed and makes the tail dance.
 //   - Solid things are circles. Hard and straight into one = a fall (2 s). Everything else = a knock and you slide along it.
 // Signs: + = right for steer, lean, slide. Turning right makes `heading` smaller. pitch + = nose up.
 //
@@ -17,9 +19,14 @@
 //   brush = through or along a line of something: `what` = 'fence' (it breaks, v = speed through it), 'hedge' (v = riding speed) or
 //   'wall' (you scrape along it, v = speed into it; harder than 4 m/s it is a knock instead, or a crash). `piece` = the scatter item.
 // Fields beyond the contract: course (direction of travel), turn (rad/s, + right), slide (radians, + = tail out to the right),
-//   forkF, forkR (0 = normal height, 1 = fully squashed, about -0.9 = hanging), accel, depth (water, m), wobble, at (last route.locate).
+//   forkF, forkR (0 = normal height, 1 = fully squashed, about -0.7 = hanging; times bike.ride.strokeF / strokeR = metres), accel, depth (water, m), wobble, at (last route.locate).
+// For eye, ear and camera: y and pitch are the wheels on the real ground, so they chatter. y - chatter = the height without the small bumps (for
+//   the camera), pitch - nod = how the body itself stands (headlamp). roughF, roughR = relief under each wheel now, m. shake 0..1 = how rough it feels,
+//   stand 0..1 = how far the rider wants to stand. kind, ride = which bike (src/core/bikes.js): new Bike({ kind }), bike.setKind(id).
 
 import { clamp, wrapAngle, smoothstep } from '../core/math.js';
+import { bikeOf } from '../core/bikes.js';
+import { RELIEF } from '../world/relief.js';
 import { SURFACES, surfaceOf, SOLID_KINDS, HARD, WEATHER_GRIP } from './surfaces.js';
 
 const G = 9.81, DEG = Math.PI / 180, KMH = 1 / 3.6;
@@ -42,28 +49,49 @@ export const TUNE = {
   dig: 1.4, scrub: 26, scrubMax: 10, digSlide: 17 * DEG,
   brakeBite: 0.24, liftBite: 0.08, springBite: 0.28,        // extra grip from braking, from shutting the gas, from squashed springs
   shoot: 0.55,          // extra pull for a moment after a slide
-  // springs
-  spring: 9, springDamp: 0.6, travel: 0.26, stopSpring: 42, dive: 0.66, squat: 0.95, hug: 2, press: 0.16,
+  // springs. How far they go and how firm they are is in src/core/bikes.js
+  wheelMass: 0.14,      // a wheel weighs this share of the body above it: light, so it follows the ground quickly
+  tyre: 95,             // rad/s, how stiffly a wheel stands on its tyre
+  dampKnee: 0.7,        // m/s, above this the dampers give way: quick chatter doesn't reach the body
+  deep: 60, landing: 15, stopSpring: 42,         // deeper in, and just after a landing, the damper bites harder; the last bit is a rubber stop
+  dive: 0.66, squat: 0.95, press: 0.30, hug: 2,  // braking, gas, bends press the body down; hug = holds on over small crests, m/s2
+  // the ground answers
+  rough: 0.9, dance: 3.4 * DEG, rutPull: 0.1, rutTurn: 0.03,    // m/s2 lost on rough ground, how far the tail dances, how ruts guide
   // body
-  wheelbase: 1.505, wheelF: 0.335, wheelR: 0.32, bodyR: 0.36, reach: 0.72,
+  bodyR: 0.36, reach: 0.72,
   crashSpeed: 46 * KMH, downTime: 2.0,
   // fences, hedges, walls: half their thickness (m); a fence takes a little speed and only throws you off above fenceFall
   fence: 0.06, hedge: 0.55, wall: 0.28, fenceKeep: 0.86, fenceFall: 62 * KMH,
 };
-const T = TUNE, HALF = T.wheelbase / 2;
+const T = TUNE;
 const GEAR_TOP = [44, 72, 98, 124, 152].map(k => k * KMH);
 
 const num = (v, d) => (typeof v === 'number' && v === v && v !== Infinity && v !== -Infinity ? v : d);
 const NO_MODS = {};
 const BUMPY = { pothole: 1, branch: 1 };
 
+// One end of the bike: b = height the body end would have with its spring fully out, v its speed; w = the wheel's lowest point, u its speed;
+// g = the ground under it, relief and all.
+const makeEnd = () => ({ b: 0, v: 0, w: 0, u: 0, g: 0, on: true, rate: 0, sag: 0.1, stroke: 0.1, travel: 0.2, W2: 100, cIn: 8, cOut: 15 });
+
 export class Bike {
-  constructor() {
+  constructor({ kind = 'transalp' } = {}) {
+    this._F = makeEnd(); this._R = makeEnd(); this.setKind(kind);
     this.events = [];
     this.at = { leg: null, s: 0, d: 0, dist: 0, halfWidth: 3, onRoad: false, heading: 0, k: 0, surface: 'tarmac' };
     this.solids = []; this.bumps = []; this.lines = [];
     this._loc = { ...this.at }; this._spot = { x: 0, z: 0, heading: 0 }; this._good = new Float64Array(8);
     this._zero(0, 0, 0);
+  }
+
+  // Another bike under you, at any moment. Only the numbers change.
+  setKind(id) {
+    const B = bikeOf(id), r = B.ride; this.kind = B.id; this.ride = r; this._wb = r.wheelbase; this._half = r.wheelbase / 2;
+    this._end(this._F, r.travelF, r.strokeF, r); this._end(this._R, r.travelR, r.strokeR, r); return this;
+  }
+  _end(E, travel, stroke, r) {
+    E.travel = travel; E.stroke = stroke; E.sag = travel - stroke; E.W2 = G / E.sag; const W = Math.sqrt(E.W2);
+    E.cIn = 2 * r.dampIn * W; E.cOut = 2 * r.dampOut * W; E.b = E.w - E.sag;
   }
 
   _zero(x, z, h) {
@@ -75,7 +103,9 @@ export class Bike {
     this.gas = this.brake = 0; this.down = 0; this.surface = 'tarmac'; this.wobble = 0;
     this.accel = 0; this.depth = 0;
     this._t = 0; this._tick = 0; this._stop = 0; this._shift = 0; this._gasS = 0; this._brakeS = 0;
-    this._bF = this._bR = this._vF = this._vR = 0; this._gF = this._gR = this._wF = this._wR = 0; this._slope = 0; this._climb = 0;
+    this.chatter = this.nod = 0; this.roughF = this.roughR = 0; this.shake = 0; this.stand = 0;
+    for (const E of [this._F, this._R]) { E.b = -E.sag; E.v = E.w = E.u = E.g = E.rate = 0; E.on = true; }
+    this._gF = this._gR = 0; this._press0 = 0; this._shk = this._shkS = this._standV = 0; this._rode = 0; this._dance = this._danceV = 0; this._firm = 1; this._drip = 0; this._catch = 0; this._px = x; this._pz = z; this._slope = 0; this._climb = 0;
     this._swing = this._swingV = 0; this._wobT = 0; this._wobA = 0; this._wasWet = false; this._jumpHeld = false;
     this._touch = null; this._touchT = 0; this._slip = 0; this._stuck = 0; this._squeeze = 0; this._squeezing = false; this._ax = this._az = 1e9; this._grace = 0; this._knockT = 0;
     this._brushT = 0; this._brushOf = ''; this._press = 0;
@@ -100,11 +130,12 @@ export class Bike {
   }
 
   _settleGround(route) {
-    const sag = G / (T.spring * T.spring), sh = Math.sin(this.heading) * HALF, ch = Math.cos(this.heading) * HALF;
+    const F = this._F, R = this._R, sh = Math.sin(this.heading) * this._half, ch = Math.cos(this.heading) * this._half;
     this._gF = num(route.height(this.x + sh, this.z + ch), this.y); this._gR = num(route.height(this.x - sh, this.z - ch), this.y);
-    this._bF = this._gF - sag; this._bR = this._gR - sag; this._vF = this._vR = 0; this._wF = this._gF; this._wR = this._gR;
-    this.y = (this._gF + this._gR) / 2; this.pitch = Math.atan2(this._gF - this._gR, T.wheelbase);
-    this._slope = this._climb = (this._gF - this._gR) / T.wheelbase;
+    this.roughF = route.relief ? num(route.relief(this.x + sh, this.z + ch), 0) : 0; this.roughR = route.relief ? num(route.relief(this.x - sh, this.z - ch), 0) : 0;
+    F.g = F.w = this._gF + this.roughF; R.g = R.w = this._gR + this.roughR; F.b = F.w - F.sag; R.b = R.w - R.sag; F.v = R.v = F.u = R.u = F.rate = R.rate = 0; F.on = R.on = true;
+    this.y = (F.w + R.w) / 2; this.chatter = this.y - (this._gF + this._gR) / 2; this.pitch = Math.atan2(F.w - R.w, this._wb); this.nod = 0; this._firm = 1;
+    this._slope = this._climb = (this._gF - this._gR) / this._wb; this._px = this.x; this._pz = this.z;
     this.forkF = this.forkR = 0; this.grounded = true; this.airTime = 0;
   }
 
@@ -141,9 +172,9 @@ export class Bike {
     const w = mods.weather || (this.at.leg && this.at.leg.spec && this.at.leg.spec.weather);
     const wg = id === 'tarmac' && w ? WEATHER_GRIP[w] || 1 : 1;
     g = clamp(g, 0.3, 2);
-    const top = T.topSpeed * clamp(num(mods.top, 1), 0.3, 2), tame = clamp((32 - top) / 28, 0, 0.5);        // soft ground hardly holds a slow bike back
-    const pace = Math.min(1.05, (S.pace + (1 - S.pace) * tame) * (0.75 + 0.25 * g)) * (this.depth > 0.4 ? 0.7 : 1);
-    this._lat += (S.grip * (0.4 + 0.6 * g) * wg - this._lat) * k;
+    const B = this.ride, soft = S.loose > 0.3 ? 1 : 0, top = T.topSpeed * B.top * clamp(num(mods.top, 1), 0.3, 2), tame = clamp((32 - top) / 28, 0, 0.5);        // soft ground hardly holds a slow bike back
+    const pace = Math.min(1.05, (1 - (1 - S.pace) * B.sink * (1 - tame)) * (0.75 + 0.25 * g)) * (this.depth > 0.4 ? 0.7 : 1);
+    this._lat += (S.grip * (0.4 + 0.6 * g) * wg * (soft ? B.gripSoft : B.gripHard) - this._lat) * k;
     this._vt += (top * pace - this._vt) * k;
     this._brk += (Math.min(13, S.brake * (0.5 + 0.5 * g) * wg) - this._brk) * k;
     this._loose += (S.loose / g - this._loose) * k;
@@ -157,6 +188,7 @@ export class Bike {
     this._t += dt; this._tick++;
     const dx = this.x - this._sx, dz = this.z - this._sz;
     if (this._tick % 6 === 0 || dx * dx + dz * dz > 4) this._lookAround(route);
+    if (Math.abs(this.x - this._px) + Math.abs(this.z - this._pz) > 1) this._settleGround(route);          // somebody else moved it (rolling in to a stop)
     if (this.down > 0) { this._fallen(dt, route); this._guard(route); return; }
 
     // ---- hands
@@ -164,7 +196,7 @@ export class Bike {
     let gas = clamp(num(inp.gas, 0), 0, 1), brk = clamp(num(inp.brake, 0), 0, 1);
     if (M.noFuel) gas = 0;
     this.gas = gas; this.brake = brk;
-    const w = T.steerRate + (T.steerFast - T.steerRate) * clamp((Math.abs(this.speed) - 14) / 28, 0, 1);   // smooth in, smooth out, never overshoots
+    const flick = this.ride.flick, w = flick * (T.steerRate + (T.steerFast - T.steerRate) * clamp((Math.abs(this.speed) - 14) / 28, 0, 1));   // smooth in, smooth out, never overshoots
     this.steerV += (w * w * (wantSteer - this.steer) - 2 * w * this.steerV) * dt;
     this.steer = clamp(this.steer + this.steerV * dt, -1, 1);
     this._gasS += (gas - this._gasS) * (1 - Math.exp(-(gas > this._gasS ? 9 : 14) * dt));
@@ -177,7 +209,7 @@ export class Bike {
     this._surfaceBlend(1 - Math.exp(-11 * dt), M);
     const wet = this.depth > 0.15 || surfaceOf(this.surface).wet;
     if (wet && !this._wasWet && this.grounded && Math.abs(this.speed) > 2) this._emit('splash', Math.abs(this.speed), this.depth > 0.15 ? 'ford' : this.surface, 'surface');
-    if (this.grounded) this._wasWet = wet;
+    if (this.grounded) { if (wet && this.depth > 0.15) this._drip = 1; else if (this._drip > 0) { if (this._drip === 1 && this._climb > 0.03 && this.speed > 2) this._emit('splash', this.speed * 0.5, this.surface, 'surface').out = true; this._drip = Math.max(0, this._drip - dt * 1.4); } this._wasWet = wet; }
 
     // ---- speed
     const v0 = this.speed;
@@ -185,7 +217,7 @@ export class Bike {
     let v = v0, a = 0;
     if (grip) {
       const sp = Math.abs(v), q = sp / this._vt;
-      let push = T.pull * clamp(num(M.accel, 1), 0.3, 2) * (1 + T.shoot * this._shoot) * Math.max(0, 1 - Math.pow(q, 1.8)) * this._gasS;
+      let push = T.pull * this.ride.pull * clamp(num(M.accel, 1), 0.3, 2) * (1 + T.shoot * this._shoot) * Math.max(0, 1 - Math.pow(q, 1.8)) * this._gasS;
       if (this._shift > 0) push *= 1 - 0.35 * Math.sin(Math.PI * clamp(this._shift / 0.26, 0, 1));
       if (M.limp) {
         push *= clamp(0.62 + 0.45 * Math.sin(this._t * 9.1) * Math.sin(this._t * 3.7 + 1), 0.1, 1);
@@ -193,7 +225,8 @@ export class Bike {
       }
       let drag = (T.coast + T.coastV * sp) * (M.noFuel ? 0.45 : 1 - this._gasS) * Math.min(1, sp / 2);
       if (q > 1) drag += Math.min(wet ? 9 : 5.5, (sp - this._vt) * (wet ? 0.9 : 0.55));                    // too fast for this ground: it eases you down
-      drag += Math.min(T.scrubMax, T.scrub * this._over);
+      drag += Math.min(T.scrubMax, T.scrub * this._over) + T.rough * this.ride.rough * this._shkS * clamp((sp - 5) / 8, 0, 1);
+      if (this._drip > 0 && this._slope > 0) drag += Math.min(2.5, 14 * this._slope) * this._drip * clamp((sp - 3) / 4, 0, 1);     // climbing out of the water, dripping
       const hill = -T.slopePull * G * this._slope / Math.sqrt(1 + this._slope * this._slope);   // + = pushes forward
       const brakePower = this._brk * clamp(num(M.brake, 1), 0.3, 1.5);
       if (sp < 0.25 && gas < 0.05) {
@@ -222,13 +255,13 @@ export class Bike {
     let want = 0;
     if (grip) {
       // weight on the tyres: squashed springs, braking and shutting the gas all make the front bite
-      const load = clamp(1 + T.springBite * (0.6 * this.forkF + 0.4 * this.forkR), 0.75, 1.25);
+      const load = clamp(1 + T.springBite * (0.6 * (this.forkF - this._press0 / (this._F.W2 * this._F.stroke)) + 0.4 * (this.forkR - this._press0 / (this._R.W2 * this._R.stroke))), 0.75, 1.25);
       this._load += (load - this._load) * (1 - Math.exp(-9 * dt));
       this._latM = this._lat * this._load * (1 + T.brakeBite * this._brakeS + T.liftBite * (1 - this._gasS));
       want = this.steer * v / (T.tightest + v * v / (this._latM * T.dig));
       if (Math.abs(wantSteer) < 0.05) want += this._assist(inp, M, v);
       want += this._gust(M, sp);
-      this.turn += (want - this.turn) * (1 - Math.exp(-T.turnRate * dt));
+      this.turn += (want - this.turn) * (1 - Math.exp(-T.turnRate * flick * dt));
       this._over += (Math.max(0, sp * Math.abs(this.turn) / this._latM - 1) - this._over) * (1 - Math.exp(-12 * dt));
     } else { this.turn *= Math.exp(-0.8 * dt); this._over *= Math.exp(-6 * dt); }                  // in the air it carries on, a bit
 
@@ -249,7 +282,11 @@ export class Bike {
     this._shoot = Math.max(0, this._shoot - dt * 1.1);
     this.course = wrapAngle(this.course - this.turn * dt);
     this._swingV += (-100 * this._swing - 20 * this._swingV) * dt; this._swing += this._swingV * dt;
-    this.heading = wrapAngle(this.course + this.slide + this._swing);
+    // rough, loose ground: the tail dances a few degrees behind you. Only the nose moves; where you go stays yours
+    this._rode += sp * dt;
+    const lively = grip ? T.dance * this.ride.dance * this._shkS * Math.min(1, this._loose * 1.3) * smoothstep(7, 17, sp) * (0.6 + 0.4 * this._gasS) : 0;
+    this._danceV += (64 * (lively * (0.62 * Math.sin(this._rode * 0.43) + 0.55 * Math.sin(this._rode * 0.71 + 1.3)) - this._dance) - 9 * this._danceV) * dt; this._dance += this._danceV * dt;
+    this.heading = wrapAngle(this.course + this.slide + this._swing + this._dance);
 
     // ---- move
     const flat = 1 / Math.sqrt(1 + this._slope * this._slope);
@@ -268,8 +305,10 @@ export class Bike {
     const as = clamp(num(inp.assist, num(M.assist, 0.5)), 0, 1), at = this.at;
     if (!as || !at.leg || v < 6 || Math.abs(at.d) > at.halfWidth + 0.5) return 0;
     let e = wrapAngle(this.course - at.heading), k = at.k;                    // e > 0: we must turn right
-    if (Math.abs(e) > Math.PI / 2) { e = wrapAngle(e + Math.PI); k = -k; }     // riding back the way we came is fine too
+    let way = 1; if (Math.abs(e) > Math.PI / 2) { e = wrapAngle(e + Math.PI); k = -k; way = -1; }     // riding back the way we came is fine too
     if (Math.abs(e) > 0.5) return 0;
+    const rut = RELIEF[at.surface] ? RELIEF[at.surface][3] : 0;                 // the nearest wheel track draws you in, gently, if there is one
+    if (rut > 0.01 && this.surface === at.surface) { const o = (at.d < 0 ? -0.95 : 0.95) - at.d; if (Math.abs(o) < 0.8) e += way * clamp(T.rutPull * o, -T.rutTurn, T.rutTurn) * clamp(rut / 0.035, 0, 1) * clamp((0.8 - Math.abs(o)) * 5, 0, 1); }
     const fade = 1 - smoothstep(0.25, 0.5, Math.abs(e)), cap = 1.6 / Math.max(v, 8);   // at most 1.6 m/s2 sideways
     return as * fade * clamp(1.6 * e + 0.6 * k * v, -cap, cap);
   }
@@ -433,7 +472,7 @@ export class Bike {
     if (sp < 0.4) this.speed = 0;
     else if (this.speed >= 0) { this.course = Math.atan2(vx, vz); this.speed = sp; }
     else { this.course = Math.atan2(-vx, -vz); this.speed = -sp; }
-    this._swing = wrapAngle(h0 - this.course - this.slide);                   // the nose comes round smoothly, it doesn't jump
+    this._swing = wrapAngle(h0 - this.course - this.slide - this._dance);                   // the nose comes round smoothly, it doesn't jump
     if (into > 1 && (this._touch !== (o.ref || o) || this._knockT <= 0) && this._knockT < 0.35) {
       this._touch = o.ref || o; this._knockT = 0.6;
       this._emit('knock', into, o, 'solid');
@@ -498,7 +537,7 @@ export class Bike {
     this.surface = route.surface(this.x, this.z) || this.surface;
     this._ground(dt, route, NO_MODS, NO_MODS);
     if (this.down <= 0) {
-      this.down = 0; this.lean = 0; this.speed = 0; this.course = this.heading; this.slide = 0; this._swing = this._swingV = 0;
+      this.down = 0; this.lean = 0; this.speed = 0; this.course = this.heading; this.slide = 0; this._swing = this._swingV = 0; this._dance = this._danceV = 0;
       this._grace = 1.5; this._stop = 0; this._stuck = 0; this._squeeze = 0; this._squeezing = false;
       this._emit('up', 0);
     }
@@ -526,45 +565,46 @@ export class Bike {
     S.heading = at.leg ? wrapAngle(num(q.heading, this.heading) + Math.sign(q.d) * Math.atan(away / 14)) : this.heading;
   }
 
-  // ---- springs, take-off and landing. _b = height the body end would have with its spring fully out; _g = ground under the wheel.
+  // ---- springs, take-off and landing. _gF, _gR = the smooth land under the wheels; the relief comes on top of it.
   _ground(dt, route, M, inp) {
-    const sh = Math.sin(this.heading) * HALF, ch = Math.cos(this.heading) * HALF;
+    const F = this._F, R = this._R, sh = Math.sin(this.heading) * this._half, ch = Math.cos(this.heading) * this._half, up = this.down <= 0, sp = Math.abs(this.speed);
     const fx = this.x + sh, fz = this.z + ch, rx = this.x - sh, rz = this.z - ch, feel = clamp(num(M.bump, 1), 0, 2);
     let gF = num(route.height(fx, fz), this._gF), gR = num(route.height(rx, rz), this._gR);
-    if (this.bumps.length && this.grounded && this.down <= 0) this._crossed(fx, fz, feel);
+    if (this.bumps.length && this.grounded && up) this._crossed(fx, fz, feel);
     this._bumpT += dt;
-    const lim = Math.abs(this.speed) * 1.6 + 3, W = T.spring, C = 2 * T.springDamp * W;
+    const jF = gF - this._gF, jR = gR - this._gR, lim = sp * 1.6 + 3;
+    if (Math.abs(jF) > 2 && Math.abs(jR) > 2 && Math.min(Math.abs(jF), Math.abs(jR)) > sp * dt * 8) {       // no hill is that steep: far from any road the land itself was made anew. Go along with it
+      F.b += jF; F.w += jF; F.g += jF; R.b += jR; R.w += jR; R.g += jR; this._gF = gF; this._gR = gR;
+    }
     gF = Math.max(gF - 0.6, Math.min(gF, this._gF + lim * dt)); gR = Math.max(gR - 0.6, Math.min(gR, this._gR + lim * dt));    // up a step: quickly, not at once (but never deep inside a cliff)
-    const cF0 = gF - this._bF - this._vF * dt, cR0 = gR - this._bR - this._vR * dt, wasAir = !this.grounded;
-    const rF = clamp((gF - this._gF) / dt, -lim, lim) - this._vF, rR = clamp((gR - this._gR) / dt, -lim, lim) - this._vR;
     this._gF = gF; this._gR = gR;
-    // braking pushes the front down, gas the back
-    const shift = this.grounded && this.down <= 0 ? this.accel : 0, press = this.grounded && this.down <= 0 ? T.press * Math.min(18, Math.abs(this.speed * this.turn)) : 0, dF = shift * (shift < 0 ? T.dive : 0.25) - press, dR = -shift * (shift < 0 ? 0.35 : T.squat) - press;
-    let aF = this._spring(cF0, rF, W, C) + (cF0 > 0 ? dF : 0) - G, aR = this._spring(cR0, rR, W, C) + (cR0 > 0 ? dR : 0) - G;
-    if (inp.jump && !this._jumpHeld && this.grounded && this.down <= 0) { this._vF += 3.4; this._vR += 3.1; }
+    if (route.relief) { this.roughF = num(route.relief(fx, fz), 0); this.roughR = num(route.relief(rx, rz), 0); }
+    const nF = gF + this.roughF, nR = gR + this.roughR, gvF = clamp((nF - F.g) / dt, -lim - 3, lim + 3), gvR = clamp((nR - R.g) / dt, -lim - 3, lim + 3), wasAir = !this.grounded;
+    const hitF = gvF - F.v, hitR = gvR - R.v;
+    // braking pushes the front down, gas the back, a fast bend both
+    const B = this.ride, held = this.grounded && up, shift = held ? this.accel : 0, press = this._press0 = held ? T.press * Math.min(18, Math.abs(this.speed * this.turn)) : 0;
+    let dF = shift * (shift < 0 ? T.dive * B.dive : 0.25) - press, dR = -shift * (shift < 0 ? 0.35 : T.squat * B.dive) - press;
+    if (inp.jump && !this._jumpHeld && this.grounded && up) { F.v += 3.4; R.v += 3.1; }
     this._jumpHeld = !!inp.jump;
-    if (cF0 < 0 && cR0 < 0) {
+    const cF = nF - F.b - F.v * dt, cR = nR - R.b - R.v * dt; if (cF <= 0) dF = 0; if (cR <= 0) dR = 0;
+    if (cF < 0 && cR < 0) {
       // in the air: the nose slowly follows the way we fly
-      const sp = Math.max(6, Math.abs(this.speed)), tgt = clamp((this._vF + this._vR) / 2 / sp, -0.45, 0.45) * 0.7 * T.wheelbase;
-      const tw = 7 * (tgt - (this._bF - this._bR)) - 4 * (this._vF - this._vR);
-      aF += tw / 2; aR -= tw / 2;
-      if (this.vy > 7 && this.airTime > 0.25) { aF -= 4 * (this.vy - 7); aR -= 4 * (this.vy - 7); }
+      const tgt = clamp((F.v + R.v) / 2 / Math.max(6, sp), -0.45, 0.45) * 0.7 * this._wb, tw = 7 * (tgt - (F.b - R.b)) - 4 * (F.v - R.v);
+      dF += tw / 2; dR -= tw / 2;
+      if (this.vy > 4.5) { dF -= 5 * (this.vy - 4.5); dR -= 5 * (this.vy - 4.5); }                  // high enough: jumps invite, they don't hurt
     }
     // the bike hugs the ground over small crests: it takes a real jump to leave it
-    if (this.airTime < 0.3 && this.down <= 0) {
-      const sag = G / (W * W);
-      aF -= T.hug * clamp(1 - cF0 / sag, 0, 1) * clamp(1 + (cF0 + 0.05) / 0.25, 0, 1);
-      aR -= T.hug * clamp(1 - cR0 / sag, 0, 1) * clamp(1 + (cR0 + 0.05) / 0.25, 0, 1);
+    if (this.airTime < 0.3 && up) {
+      const hug = T.hug * B.hug; dF -= hug * clamp(1 - cF / F.sag, 0, 1) * clamp(1 + (cF + 0.05) / 0.25, 0, 1); dR -= hug * clamp(1 - cR / R.sag, 0, 1) * clamp(1 + (cR + 0.05) / 0.25, 0, 1);
     }
-    this._vF += aF * dt; this._vR += aR * dt;
-    this._bF += this._vF * dt; this._bR += this._vR * dt;
-    // springs right at the end: the body can go no lower
-    this._limit(gF, rF, gR, rR);
-    const cF = gF - this._bF, cR = gR - this._bR, on = cF > 0 || cR > 0;
+    this._catch = this.grounded ? Math.max(0, this._catch - dt * 4) : clamp(this.airTime * 8 - 0.4, 0, 1);
+    const most = Math.max(5.2, this._climb * sp);                         // the ground can't throw us up faster than we were climbing
+    this._spring(F, nF, gvF, dF, most, dt); this._spring(R, nR, gvR, dR, most, dt);
+    const on = F.on || R.on;
     if (on) {
       if (wasAir) {
-        const hit = Math.max(cF > 0 ? rF : 0, cR > 0 ? rR : 0, 0);
-        if (this.airTime > 0.14 && hit > 0.8 && this.down <= 0) {
+        const hit = Math.max(F.on ? hitF : 0, R.on ? hitR : 0, 0);
+        if (this.airTime > 0.14 && hit > 0.8 && up) {
           this._emit('land', hit, this.airTime, 'air');
           if (hit > 7.5) { this.speed *= 1 - clamp((hit - 7.5) * 0.02, 0, 0.12); this._shake(clamp((hit - 6.5) / 6, 0.1, 1) * 0.14); }
         }
@@ -572,30 +612,42 @@ export class Bike {
       }
     } else this.airTime += dt;
     this.grounded = on;
-    // a wheel that leaves the ground drops out of the springs quickly, not at once
-    const wF = this._wF = Math.max(gF, this._bF, on || this.airTime < 0.3 ? this._wF + (this._vF - 2.2) * dt : -1e9);
-    const wR = this._wR = Math.max(gR, this._bR, on || this.airTime < 0.3 ? this._wR + (this._vR - 2.2) * dt : -1e9);
-    this.y = (wF + wR) / 2; this.vy = (this._vF + this._vR) / 2;
-    this.pitch += (Math.atan2(wF - wR, T.wheelbase) - this.pitch) * (1 - Math.exp(-45 * dt));
+    this.y = (F.w + R.w) / 2; this.vy = (F.v + R.v) / 2;
+    this.pitch = Math.atan2(F.w - R.w, this._wb); this.nod = this.pitch - Math.atan2(F.b + F.sag - R.b - R.sag, this._wb);
+    // y - chatter = the land while we ride, the bike itself while we fly
+    this._firm = clamp(this._firm + (on || this.airTime < 0.05 ? dt * 7 : -dt * 7), 0, 1);
+    this.chatter = (this.y - (gF + gR) / 2) * this._firm;
     if (on) this._climb += (this._slope - this._climb) * (1 - Math.exp(-7 * dt));
-    if (on) this._slope += (clamp((gF - gR) / T.wheelbase, -2.5, 2.5) - this._slope) * (1 - Math.exp(-30 * dt));
-    const sag = G / (W * W), room = T.travel - sag;                            // 0 = normal riding height, 1 = fully squashed, below 0 = hanging
-    this.forkF = clamp((wF - this._bF - sag) / room, -sag / room, 1); this.forkR = clamp((wR - this._bR - sag) / room, -sag / room, 1);
+    if (on) this._slope += (clamp((gF - gR) / this._wb, -2.5, 2.5) - this._slope) * (1 - Math.exp(-30 * dt));
+    this.forkF = clamp((F.w - F.b - F.sag) / F.stroke, -F.sag / F.stroke, 1); this.forkR = clamp((R.w - R.b - R.sag) / R.stroke, -R.sag / R.stroke, 1);
+    // how rough it feels, from how fast the springs work; the rider gets up when it goes on
+    const q = Math.min(4, F.rate * F.rate + R.rate * R.rate) / 2 * feel; this._shk += (q - this._shk) * (1 - Math.exp(-(q > this._shk ? 9 : 4) * dt));
+    this.shake += (Math.min(1, Math.sqrt(this._shk) / 0.9) - this.shake) * (1 - Math.exp(-12 * dt)); this._shkS += (this.shake - this._shkS) * (1 - Math.exp(-2.5 * dt));
+    const air = !on && this.airTime > 0.1, st = !up ? 0 : air ? 1 : Math.max(smoothstep(0.22, 0.6, this._shkS), this.depth > 0.15 ? 0.6 : 0) * smoothstep(3, 9, sp) * (1 - 0.6 * this._brakeS), ws = air ? 9 : 4;
+    this._standV += (ws * ws * (st - this.stand) - 2 * ws * this._standV) * dt; this.stand = clamp(this.stand + this._standV * dt, 0, 1);
+    this._px = this.x; this._pz = this.z;
   }
 
-  _spring(c, rate, W, C) {
-    if (c <= 0) return 0;
-    let f = W * W * c + C * rate * Math.min(1, c / 0.03);
-    if (c > T.travel * 0.8) { const o = c - T.travel * 0.8; f += T.stopSpring * T.stopSpring * o * 0.5 + (rate > 0 ? 22 * rate * Math.min(1, o / 0.03) : 0); }
-    return clamp(f, 0, 260);
-  }
-
-  _limit(gF, rF, gR, rR) {
-    const max = T.travel * 1.15, up = Math.max(6, this._climb * Math.abs(this.speed) * 1.05);   // the ground can't throw us up faster than we were climbing
-    if (gF - this._bF > max) { this._bF = gF - max; this._vF = Math.max(this._vF, Math.min(up, this._vF + rF)); }
-    if (gR - this._bR > max) { this._bR = gR - max; this._vR = Math.max(this._vR, Math.min(up, this._vR + rR)); }
-    if (this._vF > up) this._vF = up;
-    if (this._vR > up) this._vR = up;
+  // One end for one step, in two halves: the tyre pushes the wheel up, the spring stands between wheel and body. to = the ground now, gv its
+  // speed up or down, push = everything else on the body, most = how fast the body may be thrown up.
+  _spring(E, to, gv, push, most, dt) {
+    const m = T.wheelMass, K = T.tyre * T.tyre, C = 0.7 * T.tyre, rest = G * (1 + m) / m / K, h = dt / 2, from = Math.max(E.g, to - 0.6);
+    for (let i = 1; i <= 2; i++) {
+      const g = from + (to - from) * i / 2, c = E.w - E.b, rate = E.u - E.v; let f = 0;
+      if (c > 0) {
+        const q = Math.max(0, c - E.sag) / E.stroke, a = Math.abs(rate);
+        f = E.W2 * c + ((rate > 0 ? E.cIn : E.cOut) * rate / (1 + a / (rate > 0 ? T.dampKnee : 2 * T.dampKnee)) + (rate > 0 ? (T.deep * q * q + T.landing * this._catch) * rate : 0)) * Math.min(1, c / 0.03);
+        if (q > 0.8) f += T.stopSpring * T.stopSpring * (q - 0.8) * E.stroke;
+        f = clamp(f, 0, 260);
+      }
+      const touch = g - E.w + rest, tyre = touch > 0 ? Math.max(0, K * touch + C * (gv - E.u)) : 0;
+      E.v += (f + push - G) * h; E.u += (tyre - f / m - G) * h; if (E.v > most) E.v = most;
+      E.b += E.v * h; E.w += E.u * h;
+      if (E.w < g - 0.012) { E.w = g - 0.012; if (E.u < gv) E.u = gv; }              // a tyre gives a centimetre, not more
+      if (E.w < E.b) { E.w = E.b; if (E.u < E.v) E.u = E.v; }                        // hanging, all the way out
+      if (E.w - E.b > E.travel) { E.b = E.w - E.travel; if (E.v < E.u) E.v = Math.min(most, E.u); }      // all the way in
+    }
+    E.g = to; E.rate = E.u - E.v; E.on = E.w < to + 0.012;
   }
 
   // The front wheel in a pothole or on a branch. (Their shape is part of route.height, so the springs feel it anyway.)
@@ -619,8 +671,8 @@ export class Bike {
   _looks(dt, M) {
     const v = this.speed, sp = Math.abs(v), W = 13;
     // lean settles like something with weight: a touch past, then still
-    const la = Math.atan(sp * (v < 0 ? 0 : this.turn) / G), leanT = la * (1 - 0.17 * Math.abs(la)) + 0.05 * this._lift;       // never quite flat on the ground
-    if (this.grounded) this.leanV += (W * W * (leanT - this._leanB()) - 2 * 0.78 * W * this.leanV) * dt;
+    const Wl = W * this.ride.flick, la = Math.atan(sp * (v < 0 ? 0 : this.turn) / G), leanT = la * (1 - 0.17 * Math.abs(la)) + 0.05 * this._lift;       // never quite flat on the ground
+    if (this.grounded) this.leanV += (Wl * Wl * (leanT - this._leanB()) - 2 * 0.78 * Wl * this.leanV) * dt;
     else this.leanV += (-10 * this._leanB() - 5 * this.leanV) * dt;
     const base = this._leanB() + this.leanV * dt;
     this._wobT += dt;
@@ -642,15 +694,15 @@ export class Bike {
     if (M.limp) rpmT *= 0.85 + 0.2 * Math.sin(this._t * 23) * Math.sin(this._t * 3.7 + 1);
     if (M.noFuel) rpmT = 0;
     this.rpm += (clamp(rpmT, 0, 1) - this.rpm) * (1 - Math.exp(-(this._shift > 0 ? 11 : 16) * dt));
-    this.wheelF = (this.wheelF + v / T.wheelF * dt) % (Math.PI * 200);
-    this.wheelR = (this.wheelR + (v + 5 * spin + (this.grounded ? 0 : 3 * this._gasS)) / T.wheelR * dt) % (Math.PI * 200);
+    this.wheelF = (this.wheelF + v / this.ride.wheelF * dt) % (Math.PI * 200);
+    this.wheelR = (this.wheelR + (v + 5 * spin + (this.grounded ? 0 : 3 * this._gasS)) / this.ride.wheelR * dt) % (Math.PI * 200);
   }
   _leanB() { return this.lean - this.wobble; }
 
   // Whatever strange number comes in from outside, the bike is never lost.
   _setGood() { const g = this._good; g[0] = this.x; g[1] = this.z; g[2] = this.course; }
   _guard(route) {
-    const s = this.x + this.y + this.z + this.heading + this.speed + this.lean + this.pitch + this.steer + this.slide + this.turn + this._bF + this._bR + this._vF + this._vR + this.rpm + this._lat;
+    const s = this.x + this.y + this.z + this.heading + this.speed + this.lean + this.pitch + this.steer + this.slide + this.turn + this._F.b + this._R.b + this._F.v + this._R.v + this._F.w + this._R.w + this._F.u + this._R.u + this.rpm + this._lat + this._shk + this.stand + this._dance + this.chatter + this.nod;
     if (s - s === 0) { if (this._tick % 30 === 0) this._setGood(); return; }
     const g = this._good, ev = this.events, x = g[0], z = g[1], h = g[2];
     this._zero(x, z, h); this.events = ev; this._settleGround(route);

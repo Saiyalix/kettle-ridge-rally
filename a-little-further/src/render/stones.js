@@ -59,3 +59,26 @@ export function wall(g, lod) {
   for (let i = 0, x = -2.03; i < 14; i++) { const w = 4.06 / 14; g.in(x + w / 2, 0.63, 0, rr(i, 13, -0.08, 0.08), () => block(g, 0, 0, 0, w - 0.03, rr(i, 11, 0.16, 0.25), rr(i, 12, 0.40, 0.50), 0.04, rr(i, 14, 0.80, 1.06)), 1, 0, rr(i, 15, -0.16, 0.12)); x += w; }
 }
 export const pebbles = g => { for (let i = 0; i < 9; i++) { const a = i * 2.4, r = 0.9 * Math.sqrt((i + 0.5) / 9), s = rr(i, 2, 0.03, 0.07) * (i % 4 ? 1 : 1.6), x = Math.cos(a) * r, z = Math.sin(a) * r, t = rnd(i, 3) * TAU, k = rr(i, 4, 0.78, 1.12), n = 4; g.surf('rock').col(grey(k), 1); const P = (j, q, y) => [x + Math.cos(t + j / n * TAU) * s * q * (1 + 0.35 * Math.cos(j * 2 * TAU / n)), y, z + Math.sin(t + j / n * TAU) * s * q]; for (let j = 0; j < n; j++) { g.quad(P(j + 1, 1, -0.01), P(j, 1, -0.01), P(j, 0.62, s * 0.8), P(j + 1, 0.62, s * 0.8)); if (j > 1) g.tri(...P(0, 0.62, s * 0.8), ...P(j, 0.62, s * 0.8), ...P(j - 1, 0.62, s * 0.8)); } } };
+// Stones in a ford: y = 0 is the water, 1 unit = the radius there. Dark and wet from the water line down, dry on top.
+const soak = (g, from, y0, y1) => { for (let i = from; i < g.p.length; i += 3) { const j = i / 3 * 4, t = Math.min(1, Math.max(0, (g.p[i + 1] - y0) / (y1 - y0))), k = lerp(0.34, 1, t * t * (3 - 2 * t)); g.c[j] *= k; g.c[j + 1] *= k * (t < 0.6 ? 1.06 : 1); g.c[j + 2] *= k; } };
+export function wetstone(g, lod, seed = 4) { const n = g.p.length; rock(g, 0, -0.12, 0, 1.12, 0.74, 0.98, lod ? 1 : 2, seed, { cuts: 9, floor: -0.55 }); soak(g, n, 0.06, 0.34); if (!lod && seed === 12) { const m = g.p.length; rock(g, 1.15, -0.1, 0.5, 0.42, 0.34, 0.38, 1, 5, { cuts: 7, floor: -0.4 }); rock(g, -0.95, -0.1, -0.8, 0.3, 0.26, 0.32, 1, 9, { cuts: 7, floor: -0.4 }); soak(g, m, 0.02, 0.2); } }
+export function stepstone(g, lod) {                          // a flat slab, worn by feet
+  const n = lod ? 6 : 9, m = g.p.length, at = (i, q, y) => { const a = i / n * TAU, r = q * (0.94 + 0.16 * rnd(i % n, 5)); return [Math.cos(a) * r * 1.05, y, Math.sin(a) * r * 0.95]; }; g.surf('rock');
+  for (let i = 0; i < n; i++) { const h = 0.33 + 0.05 * (rnd(i, 2) - 0.5), h2 = 0.33 + 0.05 * (rnd((i + 1) % n, 2) - 0.5); g.col(grey(0.86 + 0.1 * rnd(i, 3)), 1).quad(at(i + 1, 1.08, -0.8), at(i, 1.08, -0.8), at(i, 1, h - 0.10), at(i + 1, 1, h2 - 0.10)); g.col(grey(1.02), 1).quad(at(i + 1, 1, h2 - 0.10), at(i, 1, h - 0.10), at(i, 0.86, h), at(i + 1, 0.86, h2)); g.col(grey(0.97 + 0.05 * rnd(i, 7)), 1).tri(0, 0.34, 0, ...at(i + 1, 0.86, h2), ...at(i, 0.86, h)); }
+  soak(g, m, 0.04, 0.26);
+}
+// A handful of lumps of size lo..hi (radius, metres) within R metres. n = how many, m = corners of each, flat = height against size.
+function lumps(g, { n, R, lo, hi, m = 5, flat = 0.85, seed = 2, top = 0.55, k0 = 0.76, k1 = 1.12, long = 0.3 }) {
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + seed, r = R * Math.sqrt((i + 0.5) / n), s = lerp(lo, hi, rnd(i, seed) ** 2.2), x = Math.cos(a) * r, z = Math.sin(a) * r, t = rnd(i, seed + 1) * TAU, h = s * flat * rr(i, seed + 2, 0.75, 1.2), tilt = 0.3 * (rnd(i, seed + 4) - 0.5), c = rr(i, seed + 3, k0, k1);
+    const P = (j, q, y) => { const b = t + j / m * TAU, e = s * q * (0.85 + 0.3 * rnd(j % m, i + seed)) * (1 + long * Math.cos(2 * (b - t))); return [x + Math.cos(b) * e, y * (1 + tilt * Math.cos(b)), z + Math.sin(b) * e]; };
+    for (let j = 0; j < m; j++) { g.col(grey(c * 0.80), 1).quad(P(j + 1, 1, -0.012), P(j, 1, -0.012), P(j, top + 0.12, h), P(j + 1, top + 0.12, h)); g.col(grey(c), 1).tri(x, h * 1.12, z, ...P(j + 1, top + 0.12, h), ...P(j, top + 0.12, h)); }
+  }
+}
+export const shingle = (g, lod) => { g.surf('rock'); lumps(g, lod ? { n: 11, R: 1.45, lo: 0.06, hi: 0.17, m: 4, flat: 0.6, seed: 6 } : { n: 34, R: 1.5, lo: 0.035, hi: 0.16, m: 5, flat: 0.62, seed: 6 }); };
+// What lies along a road, never higher than a few centimetres: loose stones, clods of earth, crumbs of snow, broken bits of tarmac. few = the version for further away.
+const few = (o, n) => [g => { g.surf(o.surf); lumps(g, o); }, g => { g.surf(o.surf); lumps(g, { ...o, n, m: 4, lo: (o.lo + o.hi) / 2.4 }); }];
+export const EDGE = {
+  grit: few({ surf: 'rock', n: 15, R: 0.52, lo: 0.012, hi: 0.050, seed: 3 }, 4), clods: few({ surf: 'soil', n: 11, R: 0.50, lo: 0.018, hi: 0.062, flat: 0.72, seed: 8, long: 0.15 }, 4),
+  crumbs: few({ surf: 'snow', n: 10, R: 0.50, lo: 0.020, hi: 0.085, flat: 0.7, seed: 5, k0: 0.95, k1: 1.02, long: 0.1 }, 4), chips: few({ surf: 'asphalt', n: 8, R: 0.36, lo: 0.025, hi: 0.080, m: 4, flat: 0.34, seed: 7, top: 0.80, k0: 0.7, k1: 1 }, 4),
+};

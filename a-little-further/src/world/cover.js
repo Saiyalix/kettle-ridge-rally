@@ -22,7 +22,18 @@ const MIX = {
 const T = REGION_IDS.map(id => { let a = 0; return { id, ...MIX[id], g: Object.entries(MIX[id].ground).map(([k, v]) => [k, (a += v)]) }; });
 const TREES = { oak: 1, birch: 1, maple: 1, pine: 1, pineSnow: 1, scots: 1, deadtree: 1, stump: 1 }, LINES = { fence: 1, wall: 1, hedge: 1 }, ROCKS = { rock: 1, boulder: 1 }, BUSH = { bush: 1, cactus: 1 };
 
-export function coverJob(ground, cx, cz, items) { const c = ground.chunk(cx, cz); return { ground, c, items, row: 0, out: [], solid: items.filter(o => o.r > 1.2) }; }
+// What lies along the road and between its wheel tracks, per surface: [kind, chance, from, to (metres from the road's edge, + = outside), size]. Low things only: never higher than 7 cm, and 3 cm where you ride.
+// Bits lie in heaps, and stay visible a shorter way than the plants do (`close`).
+const ALONG = {
+  tarmac: [['chips', 0.34, -0.10, 0.16, 1], ['grit', 0.42, 0.12, 0.75, 0.9], ['turf', 0.42, -0.10, 0.22, 0.42]],
+  gravel: [['grit', 0.88, -0.45, 0.25, 1.1], ['grit', 0.55, 0.2, 0.9, 1], ['turf', 0.22, 0.05, 0.4, 0.45]],
+  dirt: [['clods', 0.72, -0.40, 0.25, 1.1], ['grit', 0.40, -0.1, 0.8, 0.9], ['turf', 0.30, -0.05, 0.35, 0.5]],
+  sand: [['grit', 0.30, -0.3, 0.8, 0.8], ['dry', 0.14, 0.1, 0.6, 0.5]],
+  snow: [['crumbs', 0.80, -0.35, 0.35, 1.15], ['crumbs', 0.30, 0.3, 0.9, 0.9]],
+}, MIDDLE = { gravel: ['grit', 0.42, 0.55], dirt: ['clods', 0.30, 0.45], snow: ['crumbs', 0.25, 0.4], sand: null, tarmac: null }, GRASSY = { meadow: 1, pines: 1, autumn: 1 };
+const rank = (x, z) => { const q = v => ((Math.floor(v * 8) % 512) + 512) % 512, a = q(x), b = q(z); return (a * 167 + b * 239 + (a * b) % 1021 * 37) % 1021; };       // how far a patch is seen (M.cover): 0 to 1020
+
+export function coverJob(ground, cx, cz, items) { const c = ground.chunk(cx, cz); return { ground, c, items, row: 0, k: 0, out: [], solid: items.filter(o => o.r > 1.2) }; }
 const W = new Float32Array(6);
 export function coverStep(job) {
   const { ground, c, out } = job, seed = ground.seed, H = c.heights, NV = c.n + 1; if (job.row > 46) return false;
@@ -36,6 +47,7 @@ export function coverStep(job) {
     if (c.trails.length) for (const t of c.trails) for (const p of t.pts) if ((p.x - x) ** 2 + (p.z - z) ** 2 < 2.4) return;
     const flat = e < 1.8 ? 0.4 : 1; out.push({ kind, x, y, z, nx: nx * flat, nz: nz * flat, rot, scale, tint, region, e, w: Float32Array.from(W), h: hash2(Math.round(x * 8), Math.round(z * 8), seed + 81) });
   };
+  if (job.row === 46 && job.k < c.near.length) { along(job, put); return true; }
   if (job.row === 46) {                                            // last: company for trees, fences and stones; then mix the order
     for (const o of job.items) {
       const kindOf = TREES[o.kind] || BUSH[o.kind] ? 1 : LINES[o.kind] ? 2 : ROCKS[o.kind] ? 3 : 0; if (!kindOf) continue; const h = hash2(Math.round(o.x * 5), Math.round(o.z * 5), seed + 71), n = kindOf === 2 ? 4 : 4;
@@ -62,5 +74,27 @@ export function coverStep(job) {
     put(kind, x, z, e, (e < 1.6 ? 0.62 : 0.72 + 0.32 * full) + 0.34 * v, h * 97 * TAU, u, R.id);
   }
   job.row = Math.min(46, job.row + ROWS); return true;
+}
+// One piece of about half a millisecond: a few metres of road, both edges and the strip between the wheel tracks.
+function along(job, put) {
+  const { ground, c } = job, seed = ground.seed; let left = 3;
+  for (; job.k < c.near.length && left > 0; job.k += 2) {
+    const L = c.near[job.k], i = c.near[job.k + 1], x0 = L.x[i], z0 = L.z[i], pad = L.w[i] + 6; if (L.ghost || x0 < c.x0 - pad || x0 > c.x0 + 64 + pad || z0 < c.z0 - pad || z0 > c.z0 + 64 + pad) continue; left--;
+    const surf = L.surfaceAt(i * L.step), list = ALONG[surf], mid = MIDDLE[surf], sn = L.sin[i], cs = L.cos[i], w = L.w[i], N = 6;
+    const lay = (kind, s, d, e, size, h, close) => {                  // s, d: along and across from sample i
+      let x = x0 + sn * s - cs * d, z = z0 + cs * s + sn * d; const near = nearestRoad(c, x, z); if (Math.abs(near.e - e) > 0.25 || onPad(c, x, z, 0.1)) return;
+      if (close) { let b = 9e9, bx = x, bz = z; for (let q = 0; q < 9; q++) { const X = x + (q % 3 - 1) * 0.125, Z = z + ((q / 3 | 0) - 1) * 0.125, r = rank(X, Z) || 1021; if (r < b) { b = r; bx = X; bz = Z; } } x = bx; z = bz; }
+      weightsAt(c, x, z, W); const R = T[W.indexOf(Math.max(...W))]; if (kind === 'turf' && !GRASSY[R.id]) kind = R.id === 'snow' ? 'crumbs' : 'dry'; if (kind === 'dry' && close) return;
+      const n = job.out.length; put(kind, x, z, e, size * (0.8 + 0.4 * h), h * 97 * TAU, h, R.id); if (job.out.length > n) job.out[n].road = surf;
+    };
+    for (let q = 0; q < N; q++) {
+      const s = (q + hash2(i, q, seed + L.id * 7)) / N * L.step;
+      for (const side of [-1, 1]) list.forEach(([kind, much, from, to, size], j) => {
+        const h = hash2(i * 8 + q, j * 4 + side, seed + 91 + L.id), heap = smoothstep(0.30, 0.62, noise2((i * L.step + s) / 3.1, side * 9 + j * 5 + L.id, seed + 92)); if (h > much * (0.35 + 0.95 * heap)) return;
+        const u = hash2(i * 8 + q, j * 4 + side, seed + 93 + L.id), e = lerp(from, to, u); lay(kind, s, side * (w + e), e, size, u, kind !== 'turf' && kind !== 'dry');
+      });
+      if (mid && q % 2 === 0) { const h = hash2(i * 8 + q, 77, seed + L.id), d = (u => (u - 0.5) * 0.9)(hash2(i * 8 + q, 78, seed + L.id)); if (h < mid[1]) lay(mid[0], s, d, Math.abs(d) - w, mid[2], h / mid[1], true); else if (surf === 'dirt' && h > 0.62) lay('turf', s, d * 0.7, Math.abs(d * 0.7) - w, 0.40, h, false); }
+    }
+  }
 }
 const SIZE = o => (o.kind === 'boulder' ? 1.9 : 0.95) * o.scale;

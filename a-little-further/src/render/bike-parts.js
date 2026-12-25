@@ -202,3 +202,21 @@ export class Dirt {
     if (wet > 0.2 && pose.surface !== 'mud') this.a += (0.02 - this.a) * (1 - Math.exp(-0.05 * wet * dt)); u.uDust.value.set(this.a, 0, this.low + 0.18 * this.a, this.high * (0.55 + 0.6 * this.a));
   }
 }
+
+// ---- the same on every bike --------------------------------------------------------------------------------------------------------
+// The bones. What hangs where: bike-model.js. spring and damper: the shock (between a point on the body and one on the swingarm); link: its rocker.
+export const BONE = { body: 0, steer: 1, fork: 2, wheelF: 3, arm: 4, wheelR: 5, engine: 6, chainA: 7, chainB: 8, flag: 9, dog: 10, spring: 11, damper: 12, link: 13 };
+// How far the handlebar is turned (radians, + = left). More when slow; at speed the lean does the work. Bike and rider both use this, so the hands stay on the grips.
+export const barAngle = pose => { const sp = Math.abs(pose.speed || 0); return -(pose.steer || 0) * mix(0.42, 0.05, sm(1, 18, sp)) + (pose.slide ? clamp(-pose.slide, -0.4, 0.4) : 0); };
+// A tyre: outer radius r, where the rim begins (lip), half width w. at(angle round the wheel, angle across the tread, lift) = a point on its skin, seen from the axle.
+export function tyreForm(r, lip, w) { const rm = (r + lip) / 2 + 0.002; return { r, lip, w, at: (th, a, lift = 0) => { const h = r - 0.007 - rm + lift, x = Math.sin(a) * (w + lift * 0.8) * (1 - 0.12 * Math.max(0, Math.abs(a) - 1.4)), q = rm + h * Math.cos(a); return v3(x, Math.cos(th) * q, Math.sin(th) * q); } }; }
+// Tread blocks: n times round, rows of [from angle, to angle, start 0..1, length 0..1, skew]. T = a tyreForm, M = the matrix of the axle.
+export function treadBlocks(k, T, n, rows, M, mat, lift = 0.007) {
+  for (let i = 0; i < n; i++) for (const [a0, a1, off, len, skew] of rows) {
+    const t0 = (i + off) / n * 6.28318, dt = len / n * 6.28318, q = (u, v, l, g) => T.at(t0 + dt * (u + (u - 0.5) * g) + skew * dt * (v - 0.5), mix(a0, a1, v) + (v - 0.5) * g * (a1 - a0), l), pos = [], idx = [], N = Math.abs(a1 - a0) > 0.5 && k.hi ? 2 : 1;
+    for (let j = 0; j <= N; j++) for (const u of [0, 1]) pos.push(q(u, j / N, lift, 0)); for (let j = 0; j <= N; j++) for (const u of [0, 1]) pos.push(q(u, j / N, -0.001, 0.22)); const B = (N + 1) * 2;
+    for (let j = 0; j < N; j++) { const a = j * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3, a, a + B, a + 2, a + 2, a + B, a + B + 2, a + 1, a + 3, a + B + 1, a + 3, a + B + 3, a + B + 1); } const e = N * 2; idx.push(0, 1, B, 1, B + 1, B, e, e + B, e + 1, e + 1, e + B, e + B + 1);
+    const c = pos[0].clone().add(pos[1]).add(pos[2]).add(pos[3]).multiplyScalar(0.25), nn = pos[2].clone().sub(pos[0]).cross(pos[1].clone().sub(pos[0])), up = v3(c.x * 3, c.y, c.z); if (nn.dot(up) < 0) for (let j = 0; j < idx.length; j += 3) { const t = idx[j]; idx[j] = idx[j + 1]; idx[j + 1] = t; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos.flatMap(p => [p.x, p.y, p.z]), 3)); g.setIndex(idx); k.add(g, mat, { m: M, crease: 30 });
+  }
+}

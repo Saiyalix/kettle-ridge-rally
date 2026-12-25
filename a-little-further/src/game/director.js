@@ -77,6 +77,11 @@ export function makeForkSpecs(seed, from) {
   for (let i = 0; i < 2; i++) pair.push(makeRoad(from, { depth, D, rest, tone: tones[i], region: regions[i], petrol: fuelAt === i, other: pair[0] }, rng));
   if (rng.chance(0.5)) pair.reverse();
   pair.forEach((s, i) => { s.key = mixSeed(from.key, depth, i + 1); });
+  // More fords where there are streams: about one road in four, and most trips meet one within the first three forks. An rng of its own, so nothing else about a road changes.
+  for (const s of pair) {
+    const own = new Rng(mixSeed(seed, s.key, 606)); if (s.region === 'snow' || s.region === 'coast' || s.trouble.includes('ford') || !own.chance(depth <= 3 ? 0.26 : 0.11)) continue;
+    if (s.trouble.length > 2) s.trouble.pop(); s.trouble.push('ford');
+  }
   return pair;
 }
 

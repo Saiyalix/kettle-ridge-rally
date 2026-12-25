@@ -133,9 +133,10 @@ export class Ground {
   }
   stream(w) {
     const p = [], c = [], o = w.pts[0], L = w.pts.length;
-    const row = i => { const a = w.pts[Math.max(i - 1, 0)], b = w.pts[Math.min(i + 1, L - 1)], q = w.pts[i], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, e = q.w * 1.25; return [[q.x + nx * e, q.y, q.z + nz * e, 0.8], [q.x, q.y, q.z, 0.35], [q.x - nx * e, q.y, q.z - nz * e, 0.8]]; };
+    // five points across: out to w + 6 m on both sides, where the land has risen above it and cuts it off. Fourth number: how shallow (1 = shore).
+    const row = i => { const a = w.pts[Math.max(i - 1, 0)], b = w.pts[Math.min(i + 1, L - 1)], q = w.pts[i], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, s = Math.max(0.35, 1 - (q.depth ?? 0.7) * 0.9); return [[-q.w - 6, 1], [-q.w, 0.88], [0, s], [q.w, 0.88], [q.w + 6, 1]].map(([e, k]) => [q.x + nx * e, q.y, q.z + nz * e, k]); };
     const put = v => { p.push(v[0] - o.x, v[1] - o.y, v[2] - o.z); c.push(v[3], 0, 0, 1); };
-    for (let i = 0; i < L - 1; i++) { const A = row(i), B = row(i + 1); for (let k = 0; k < 2; k++) for (const v of [A[k], A[k + 1], B[k], B[k + 1], B[k], A[k + 1]]) put(v); }
+    for (let i = 0; i < L - 1; i++) { const A = row(i), B = row(i + 1); for (let k = 0; k < 4; k++) for (const v of [A[k + 1], A[k], B[k], B[k + 1], A[k + 1], B[k]]) put(v); }
     return this.waterMesh(p, c, o.x, o.y, o.z, true);
   }
   waterMesh(p, c, x, y, z, two) {

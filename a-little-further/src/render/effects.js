@@ -7,7 +7,8 @@ import { lin, make } from './geo.js';
 import { REGIONS } from './palettes.js';
 import { clamp, lerp, smoothstep, TAU } from '../core/math.js';
 import { U, S, BASE, LIB, SHADE, DEPTH, quads, soft, level } from './soft.js';
-import { setWaterQuality } from './water.js';
+import { setWaterQuality, wading, plop, ripples } from './water.js';
+import { Marks } from './marks.js';
 
 const MAX = 700, ROOM = { high: 700, mid: 340, low: 170 }, BITS = 110;
 const CLOUD = 0, STAR = 1, GRAIN = 2, DROP = 3, FLAME = 4, GLOW = 5, RING = 6;
@@ -97,9 +98,10 @@ const FRAG = /* glsl */`
     gl_FragColor = vec4(finish(col) * a, a * (1.0 - add));
   }`;
 
+const WET = [0.018, 0.017, 0.016];
 export class Effects {
   constructor(root, M) {
-    this.free = []; this.live = []; this.room = ROOM.high; this.quality = 'high'; this.light = [1, 1, 1]; this.E = { kick: 0, tyre: 0, hang: 0, grit: 0, stone: 0, glint: 0, spray: 0, drop: 0, leaf: 0, smoke: 0, ex: 0, breath: 0, rain: 0, drift: 0, ring: 0 };
+    this.free = []; this.live = []; this.room = ROOM.high; this.quality = 'high'; this.light = [1, 1, 1]; this.E = { kick: 0, tyre: 0, hang: 0, grit: 0, stone: 0, glint: 0, spray: 0, drop: 0, leaf: 0, smoke: 0, ex: 0, breath: 0, rain: 0, drift: 0, ring: 0, bow: 0, drip: 0 };
     for (let i = 0; i < MAX; i++) this.free.push({ i });
     const A = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
     this.at = [A(), A(), A(), A()]; const g = quads(0, { aP: this.at[0], aC: this.at[1], aK: this.at[2], aV: this.at[3] });
@@ -107,6 +109,7 @@ export class Effects {
     this.mesh = soft(new THREE.Mesh(g, this.mat)); this.mesh.frustumCulled = false; this.mesh.renderOrder = 12; root.add(this.mesh);
     this.bits = []; this.bi = 0; for (let i = 0; i < BITS; i++) this.bits.push({ life: 0 });
     const B = this.bitMesh = new THREE.InstancedMesh(make(g => g.col([1, 1, 1], 1).box(0, -0.5, 0, 1, 1, 1)), M.solid, BITS); B.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(BITS * 3), 3); B.instanceMatrix.setUsage(THREE.DynamicDrawUsage); B.frustumCulled = false; B.count = 0; B.visible = false; root.add(B);
+    this.track = new Marks(root);                       // wet wheel tracks after a ford
     this.setQuality('high');
   }
   get low() { return this.quality === 'low'; }
@@ -126,7 +129,7 @@ export class Effects {
   // ---- what the bike throws up -------------------------------------------------------------------------------------------------
   // Called once per frame. V = the view: takes route, weather (w), wetness, mix (region), hillsW, air, quality from it.
   ride(b, dt, V) {
-    S.uRain.value = V.w.rain || 0; if (dt <= 0) return; const e = this.E, sp = Math.abs(b.speed || 0), s = Math.sin(b.heading), c = Math.cos(b.heading), crs = b.course ?? b.heading, v = b.speed || 0, bx = Math.sin(crs) * v, bz = Math.cos(crs) * v, surf = b.surface, down = b.down > 0;
+    S.uRain.value = V.w.rain || 0; if (dt <= 0) return; const W = wading(b, dt, V), e = this.E, sp = Math.abs(b.speed || 0), s = Math.sin(b.heading), c = Math.cos(b.heading), crs = b.course ?? b.heading, v = b.speed || 0, bx = Math.sin(crs) * v, bz = Math.cos(crs) * v, surf = b.surface, down = b.down > 0;
     const few = this.quality === 'low' ? 0.36 : this.quality === 'mid' ? 0.55 : 1, wet = V.wetness > 0.5, id = V.mix.t > 0.5 ? V.mix.b : V.mix.a, rx = b.x - s * 0.8, rz = b.z - c * 0.8, y = b.y, T = THROW[surf], tar = !T && surf !== 'puddle' && surf !== 'ford' && surf !== 'ice';
     const slide = b.slide || 0, turn = Math.abs(b.turn || 0), over = b._over ?? clamp(sp * turn / 15 - 1, 0, 0.4), gas = b.gas || 0, brk = b.brake || 0, side = clamp(slide * 3, -1, 1);
     const slip = clamp(Math.max(over * 2.6, (Math.abs(slide) - 0.05) * 2.3), 0, 1) * smoothstep(2, 7, sp), pull = gas * (1 - smoothstep(8, 26, sp)) * smoothstep(0.5, 3, sp), go = clamp(slip * (0.55 + 0.45 * gas) + (tar ? 0 : pull * 0.45 + gas * 0.13) + (b._shoot || 0) * 0.35 * gas, 0, 1), fast = smoothstep(3, 24, sp), wild = smoothstep(0.12, 0.5, go);      // wild: 0 = riding straight on: only a thin veil at the wheel, the thick part hangs behind and beside; 1 = sliding or digging
@@ -159,14 +162,32 @@ export class Effects {
         const k = Math.max(slip, brk > 0.6 ? 0.18 : 0);
         often('smoke', few * (7 + 26 * k), () => { const q = R1() * 0.7 + side; this.cloud(rx + R1() * 0.15, y + 0.10, rz + R1() * 0.15, bx * 0.60 - c * q * 1.3, 0.25 + R() * 0.55, bz * 0.60 + s * q * 1.3, [0.80, 0.81, 0.84], 0.20, 1.2 + 1.6 * k + R(), 1.2 + 2.2 * R(), 0.20 + 0.42 * k, { drag: 1.5, wind: 1, floor: y, in: 12 }); });
       }
-      if (surf === 'puddle' || surf === 'ford') {
-        const deep = surf === 'ford' ? 1 : 0.6; often('drop', few * (24 + sp * 10) * deep, () => { const e2 = R() < 0.5 ? 1 : -1, k = R() < 0.5 ? 0.7 : -0.7, o = 0.7 + R() * (1 + 0.14 * sp); this.drop(b.x + s * k - c * e2 * 0.12, y + 0.08, b.z + c * k + s * e2 * 0.12, bx * 0.6 - c * e2 * o, 1.0 + R() * (1.4 + 0.12 * sp), bz * 0.6 + s * e2 * o, 0.010 + R() * R() * R() * 0.045, y); });
-        often('spray', few * (5 + sp * 2.4) * deep, () => { const e2 = R() < 0.5 ? 1 : -1; this.cloud(b.x + s * 0.4, y + 0.15, b.z + c * 0.4, bx * 0.55 - c * e2 * 1.4, 0.7 + R(), bz * 0.55 + s * e2 * 1.4, [0.93, 0.97, 1.0], 0.16, 0.8 + 0.05 * sp + 0.6 * R(), 0.45 + R() * 0.5, 0.62, { floor: y, in: 40, grav: 3.2, wet: 1 }); });
+      if (W.in) this.wade(b, W, sp, s, c, bx, bz, few, often);
+      else if (surf === 'puddle') {
+        often('drop', few * (24 + sp * 10) * 0.6, () => { const e2 = R() < 0.5 ? 1 : -1, k = R() < 0.5 ? 0.7 : -0.7, o = 0.7 + R() * (1 + 0.14 * sp); this.drop(b.x + s * k - c * e2 * 0.12, y + 0.08, b.z + c * k + s * e2 * 0.12, bx * 0.6 - c * e2 * o, 1.0 + R() * (1.4 + 0.12 * sp), bz * 0.6 + s * e2 * o, 0.010 + R() * R() * R() * 0.045, y); });
+        often('spray', few * (5 + sp * 2.4) * 0.6, () => { const e2 = R() < 0.5 ? 1 : -1; this.cloud(b.x + s * 0.4, y + 0.15, b.z + c * 0.4, bx * 0.55 - c * e2 * 1.4, 0.7 + R(), bz * 0.55 + s * e2 * 1.4, [0.93, 0.97, 1.0], 0.16, 0.8 + 0.05 * sp + 0.6 * R(), 0.45 + R() * 0.5, 0.62, { floor: y, in: 40, grav: 3.2, wet: 1 }); });
         often('ring', few * (4 + sp * 0.5), () => this.ring(b.x + R1() * 1.2, y + 0.03, b.z + R1() * 1.2, 0.9 + R() * 1.2));
       }
       if ((V.hillsW.autumn || 0) > 0.4 && !wet && surf !== 'ford' && surf !== 'puddle') often('leaf', few * V.hillsW.autumn * smoothstep(4, 16, sp) * (2.2 + 5 * slip), () => { const e2 = R() < 0.5 ? 1 : -1, o = 0.5 + R() * 1.6; this.bit(b.x - s * (0.6 + R()) - c * e2 * o, y + 0.12, b.z - c * (0.6 + R()) + s * e2 * o, bx * 0.55 - c * e2 * (0.6 + R()), 1.5 + R() * 2.2, bz * 0.55 + s * e2 * (0.6 + R()), [0.07 + R() * 0.05, 0.008, 0.08 + R() * 0.05], pick(LEAF), y, 1, 2.8); });
     }
-    this.breath(b, dt, V, s, c, sp, often, few); this.air(b, dt, V, often, few);
+    this.dry(b, W, V, s, c, sp, down, few, often); this.breath(b, dt, V, s, c, sp, often, few); this.air(b, dt, V, often, few);
+  }
+  // Riding through water: each wheel lifts a sheet to both sides that tears into drops, falls back and makes rings. Deeper and faster = higher and wider.
+  wade(b, W, sp, s, c, bx, bz, few, often) {
+    const L = W.level, k = clamp(W.depth / 0.22, 0.25, 1.2), f = clamp(sp / 13, 0, 1.3), go = k * smoothstep(0.8, 7, sp);
+    if (go > 0.02) {
+      often('bow', few * (24 + 70 * f) * go, () => { const e = R() < 0.5 ? 1 : -1, fr = R() < 0.62, q = fr ? 0.80 : -0.62, o = (0.8 + 2.4 * f) * (0.55 + 0.6 * R()), up = (0.8 + 2.3 * f) * (0.5 + 0.7 * R()); this.cloud(b.x + s * q - c * e * 0.14, L + 0.05, b.z + c * q + s * e * 0.14, bx * 0.50 - c * e * o, up, bz * 0.50 + s * e * o, [0.90, 0.96, 1.0], 0.13, (0.55 + 0.75 * f + 0.4 * R()) * (0.6 + 0.4 * k), 0.40 + 0.32 * f + R() * 0.25, 1.0, { drag: 0.8, floor: L, in: 40, grav: 6.5, wet: 1 }); });
+      often('drop', few * (40 + 220 * f) * go, () => { const e = R() < 0.5 ? 1 : -1, q = R() < 0.6 ? 0.80 : -0.70, o = (0.7 + 3.4 * f) * (0.3 + R()), up = (1.0 + 2.9 * f) * (0.4 + 0.9 * R()); this.drop(b.x + s * q - c * e * 0.14, L + 0.05, b.z + c * q + s * e * 0.14, bx * 0.55 - c * e * o, up, bz * 0.55 + s * e * o, 0.014 + R() * R() * R() * 0.055, L, 1.3); });
+      often('spray', few * 9 * f * go, () => { const e = R() < 0.5 ? 1 : -1; this.cloud(b.x - s * 0.7 - c * e * 0.3, L + 0.25, b.z - c * 0.7 + s * e * 0.3, bx * 0.34 - c * e * (0.6 + R()), 0.5 + 0.7 * R(), bz * 0.34 + s * e * (0.6 + R()), [0.88, 0.93, 0.97], 0.3, 1.5 + 1.2 * R(), 0.8 + 0.7 * R(), 0.16 * go, { drag: 1.3, floor: L, in: 12 }); });      // fine mist that stays behind
+    }
+    if (!ripples.on) often('ring', few * (4 + sp * 0.5), () => this.ring(b.x + R1() * 1.2, L + 0.03, b.z + R1() * 1.2, 0.9 + R() * 1.2));
+  }
+  // Out again: dark wet tracks that get thinner, and water that drips off the bike.
+  dry(b, W, V, s, c, sp, down, few, often) {
+    const T = this.track, t = U.uTime.value, on = !W.in && W.wet > 0.02 && !down && b.grounded !== false && sp > 0.4 && V.route, crs = b.course ?? b.heading, dx = Math.sin(crs), dz = Math.cos(crs), a = Math.pow(W.wet, 1.4) * (V.wetness > 0.5 ? 0.25 : 0.62);
+    if (on || T.used) for (const [k, q] of [[0, 0.75], [1, -0.75]]) { const x = b.x + s * q, z = b.z + c * q; T.put(k, x, on ? V.route.height(x, z) + 0.026 : 0, z, dx, dz, 0.075 + 0.05 * W.wet * W.wet, on ? a : 0, WET, 0, t); }
+    if (W.in) { for (const w of T.w) w.on = false; } T.update(t);
+    if (W.wet > 0.02 && !W.in) often('drip', few * 34 * W.wet * W.wet, () => { const q = R1() * 0.8, o = R1() * 0.22; this.drop(b.x + s * q - c * o, b.y + 0.28 + R() * 0.45, b.z + c * q + s * o, Math.sin(crs) * sp * 0.86, 0, Math.cos(crs) * sp * 0.86, 0.008 + 0.010 * R(), b.y, 0.6); });
   }
   // The exhaust, warm breath in the cold.
   breath(b, dt, V, s, c, sp, often, few) {
@@ -194,7 +215,7 @@ export class Effects {
   drops(x, y, z, vx, vz, n) { for (let i = 0; i < n; i++) { const a = R() * TAU, q = 0.6 + R() * 2.2; this.drop(x, y + 0.1, z, vx + Math.cos(a) * q, 1.4 + R() * 2.6, vz + Math.sin(a) * q, 0.02 + R() * 0.035, y); } }
   // Water thrown up to both sides, with mist and rings.
   splash(x, y, z, h, v, n) {
-    const s = Math.sin(h), q = Math.cos(h); for (let i = 0; i < n * 4; i++) { const e = i % 2 ? 1 : -1, o = 0.8 + R() * (1.6 + 2.8 * v), f = R() * 4 * v; this.drop(x - q * e * 0.15 + s * (R() - 0.3), y + 0.08, z + s * e * 0.15 + q * (R() - 0.3), -q * e * o + s * f, 1.6 + R() * (1.8 + 3.0 * v), s * e * o + q * f, 0.011 + R() * R() * R() * 0.055, y, 0.9); }
+    if (plop(x + Math.sin(h) * 0.5, z + Math.cos(h) * 0.5, 0.35 + 0.65 * v)) y += ripples.depthAt(x, z); const s = Math.sin(h), q = Math.cos(h); for (let i = 0; i < n * 4; i++) { const e = i % 2 ? 1 : -1, o = 0.8 + R() * (1.6 + 2.8 * v), f = R() * 4 * v; this.drop(x - q * e * 0.15 + s * (R() - 0.3), y + 0.08, z + s * e * 0.15 + q * (R() - 0.3), -q * e * o + s * f, 1.6 + R() * (1.8 + 3.0 * v), s * e * o + q * f, 0.011 + R() * R() * R() * 0.055, y, 0.9); }
     for (let i = 0; i < 18; i++) { const e = i % 2 ? 1 : -1, o = 0.9 + R() * (1.4 + 2.4 * v); this.cloud(x + s * R1() * 1.2, y + 0.12, z + q * R1() * 1.2, -q * e * o + s * 2 * v, 1.3 + R() * (1.0 + 2.2 * v), s * e * o + q * 2 * v, [0.94, 0.98, 1.0], 0.20, 0.8 + v * 0.7 + R() * 0.5, 0.5 + R() * 0.5, 0.62, { drag: 1.3, floor: y, in: 40, grav: 3.4, wet: 1 }); }
     for (let i = 0; i < 4; i++) this.ring(x + R1() * 0.8, y + 0.03, z + R1() * 0.8, 1.6 + R() * 2, 1.2 + R() * 0.5);
   }
@@ -233,12 +254,12 @@ export class Effects {
     for (const b of this.bits) {
       if (b.life <= 0) continue; b.life -= dt; if (b.life <= 0) continue; const f = b.flutter;
       b.vy -= (f ? 3.2 : 11) * dt; if (f) { const d = Math.exp(-2.4 * dt), w = U.uWind.value; b.vx = b.vx * d + 0.8 * w * (1 - d); b.vz = b.vz * d + 0.5 * w * (1 - d); b.vy = Math.max(b.vy, -1.1); b.x += Math.sin(b.life * 7 + b.k * 40) * 0.6 * dt; b.z += Math.cos(b.life * 5.7 + b.k * 30) * 0.5 * dt; } b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.rx += b.wx * dt; b.ry += b.wy * dt; b.rz += b.wz * dt;
-      const lo = b.floor + b.size[1] * 0.6; if (b.y < lo) { b.y = lo; b.vy = f || b.vy > -1.5 ? 0 : -b.vy * 0.32; const q = f ? 0 : 0.55; b.vx *= q; b.vz *= q; b.wx *= 0.3; b.wy *= 0.5; b.wz *= 0.3; b.rx = Math.round(b.rx / Math.PI) * Math.PI; b.rz = Math.round(b.rz / Math.PI) * Math.PI; }
+      const lo = b.floor + b.size[1] * 0.6; if (b.y < lo) { if (b.vy < -1.5 && ripples.on) plop(b.x, b.z, 0.12 + b.size[1] * 2); b.y = lo; b.vy = f || b.vy > -1.5 ? 0 : -b.vy * 0.32; const q = f ? 0 : 0.55; b.vx *= q; b.vz *= q; b.wx *= 0.3; b.wy *= 0.5; b.wz *= 0.3; b.rx = Math.round(b.rx / Math.PI) * Math.PI; b.rz = Math.round(b.rz / Math.PI) * Math.PI; }
       const k = Math.min(1, b.life / 0.5); _e.set(b.rx, b.ry, b.rz); _p.set(b.x - ox, b.y, b.z - oz); _s.set(b.size[0] * k, b.size[1] * k, b.size[2] * k); _m.compose(_p, _q.setFromEuler(_e), _s); A.set(_m.elements, n * 16); for (let j = 0; j < 3; j++) C[n * 3 + j] = b.c[j] * b.k; n++;
     }
     B.count = n; B.visible = n > 0; if (!n) return; B.position.set(ox, 0, oz); for (const [a, w] of [[B.instanceMatrix, 16], [B.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * w); a.needsUpdate = true; }
   }
-  clear() { for (const p of this.live) this.free.push(p); this.live.length = 0; for (const b of this.bits) b.life = 0; }
+  clear() { this.track.clear(); for (const p of this.live) this.free.push(p); this.live.length = 0; for (const b of this.bits) b.life = 0; }
   update(dt, ox, oz) {
 
     this.bits_(dt, ox, oz); const L = this.live, W = U.uWind.value, wx = 1.5 * W, wz = 0.9 * W, ex = U.uEye.value.x + ox, ey = U.uEye.value.y, ez = U.uEye.value.z + oz, t0 = U.uTime.value; let n = 0;
@@ -246,7 +267,7 @@ export class Effects {
       if (p.delay > 0) { p.delay -= dt; p.key = 1e9; L[n++] = p; continue; }
       p.life -= dt; if (p.life <= 0) { this.free.push(p); continue; } const d = Math.exp(-p.drag * dt), w = p.wind * (1 - Math.exp(-0.9 * dt));
       p.vx = p.vx * d + (p.wind ? (wx - p.vx) * w : 0); p.vz = p.vz * d + (p.wind ? (wz - p.vz) * w : 0); p.vy = p.vy * d - p.grav * dt; if (p.swirl) { p.vx += Math.sin(t0 * 5 + p.seed * 40) * 2 * dt; p.vz += Math.cos(t0 * 4.3 + p.seed * 70) * 2 * dt; }
-      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.grav > 4 && p.y < p.floor) { if (p.kind === DROP || p.life > 0.12 && p.vy < 0) p.life = Math.min(p.life, 0.05); p.y = p.floor; p.vy = 0; }
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.grav > 4 && p.y < p.floor) { if (p.kind === DROP && ripples.on && p.life > 0.05 && p.max > 0.3 && R() < 0.4) plop(p.x, p.z, 0.02 + p.s1 * 3); if (p.kind === DROP || p.life > 0.12 && p.vy < 0) p.life = Math.min(p.life, 0.05); p.y = p.floor; p.vy = 0; }
       const X = p.x - ex, Y = p.y - ey, Z = p.z - ez; p.key = X * X + Y * Y + Z * Z; L[n++] = p;
     }
     L.length = n; for (let i = 1; i < n; i++) { const p = L[i], k = p.key; let j = i - 1; while (j >= 0 && L[j].key < k) { L[j + 1] = L[j]; j--; } L[j + 1] = p; }        // far ones first; nearly sorted already, so this is quick

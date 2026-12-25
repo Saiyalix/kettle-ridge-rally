@@ -1,8 +1,8 @@
 // The rider: touring jacket, adventure helmet with peak and mirrored visor, gloves, boots. Sits on the Transalp (same origin as bike-model.js).
 // One soft skin over 15 bones, modelled in the normal riding pose, so that this is the pose that looks best. How the rider moves is all in update().
 import * as THREE from 'three';
-import { Kit, Dirt, v3, at, along, lathe, tube, ball, cyl, bbox, rbox, fineness, loft, sheet as skinOf, spl, mix, clamp, sm, curve } from './bike-parts.js';
-import { RIDER, twoInOne } from './bike-model.js';
+import { Kit, Dirt, v3, at, along, lathe, tube, ball, cyl, bbox, rbox, fineness, loft, sheet as skinOf, spl, mix, clamp, sm, curve, barAngle } from './bike-parts.js';
+import { KINDS, twoInOne } from './bike-model.js';
 import { makeSkin, picUv } from './decals.js';
 import { U } from './materials.js';
 
@@ -104,9 +104,11 @@ function riderShape(hi, B) {
   return k;
 }
 
-export function makeRider({ jacket = '#8a3b2e', quality = null } = {}) {
+const HOME = { ...KINDS.transalp.places, head: KINDS.transalp.head, axis: KINDS.transalp.axis }, shapes = {};           // the pose the skin is made in, and the skins: the same for every bike
+export function makeRider({ jacket = '#8a3b2e', quality = null, places = null } = {}) {
+  let P = HOME;
   const group = new THREE.Group(), B = Array.from({ length: 15 }, () => new THREE.Bone()), [root, torso, head] = B; for (const b of B) if (b !== root) root.add(b); group.add(root);
-  const dirt = new Dirt(0.1, 0.8), colour = new THREE.Color(jacket); let level = null, mesh = null, skin = null, skeleton = null, ride = null; const shapes = {};
+  const dirt = new Dirt(0.1, 0.8), colour = new THREE.Color(jacket); let level = null, mesh = null, skin = null, skeleton = null, ride = null;
   const build = q => { if (q === level) return; if (mesh) { group.remove(mesh); mesh.geometry.dispose(); skin.dispose(); } level = q; const hi = q; if (!shapes[hi]) { fineness(hi === 'mid' ? 0.56 : 1); shapes[hi] = riderShape(hi !== 'low', ride); fineness(1); } const shape = h => shapes[h]; if (!shapes[hi].baked) { shapes[hi].bakeShade([], 0.17); shapes[hi].baked = true; } skin = makeSkin(q); skin.userData.u.uJacket.value = colour; mesh = twoInOne(shape(hi), shape('low'), skin, skeleton); group.add(mesh); R.tris = { solid: shapes[hi].tris, shadow: shapes.low.tris }; };
   const hip = v3(0, 0, 0), A = v3(0, 0, 0), E = v3(0, 0, 0), M = v3(0, 0, 0), pole = v3(0, 0, 0), grip = v3(0, 0, 0), foot = v3(0, 0, 0), up2 = v3(0, 0, 0), G2 = [v3(0, 0, 0), v3(0, 0, 0)]; let look = 0, hang = 0, stand = 0, down = 0, sit = 0, tuck = 0, kick = 0, t = 0, seatY = null, ry = 0, rv = 0;
   const ramp = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, lim = (v, a) => Math.max(-a, Math.min(a, v));
@@ -121,10 +123,9 @@ export function makeRider({ jacket = '#8a3b2e', quality = null } = {}) {
       stand += ((air ? 1 : pose.rough || 0) - stand) * ease(air ? 9 : 6); down += ((sp < 0.6 ? 1 : 0) - down) * ease(9); kick += (ramp(0.24, 0.45, Math.abs(pose.slide || 0)) * ramp(3, 6, sp) * (1 - ramp(15, 21, sp)) * (air ? 0 : 1) - kick) * ease(8);
       const h = (pose.y || 0) - (pose.sink || 0); if (dt > 0 && seatY !== null) { const d = Math.min(dt, 0.034), v = (h - seatY) / dt; if (Math.abs(v) > 25) { ry = h; rv = 0; } else { rv += ((h - ry) * 190 + (v - rv) * 11) * d; ry += rv * d; } } else { ry = h; rv = 0; } seatY = h; let off = ry - h; if (off < -0.11 || off > 0.13) { off = Math.max(-0.11, Math.min(0.13, off)); ry = h + off; }
       const H = Math.abs(hang), fl = ramp(28, 44, sp) * 0.008, crouch = Math.max(0, -off);
-      hip.copy(RIDER.seat); hip.y += 0.105 + stand * 0.13 - H * 0.02 + off * (0.55 + 0.45 * stand); hip.z += stand * 0.05 - sit * 0.05 - tuck * 0.05; hip.x = -hang * 0.125; if (hip.y < RIDER.seat.y + 0.07) hip.y = RIDER.seat.y + 0.07;
+      hip.copy(P.seat); hip.y += 0.105 + stand * 0.13 - H * 0.02 + off * (0.55 + 0.45 * stand); hip.z += stand * 0.05 - sit * 0.05 - tuck * 0.05; hip.x = -hang * 0.125; if (hip.y < P.seat.y + 0.07) hip.y = P.seat.y + 0.07;
       torso.position.copy(hip); torso.rotation.set(0.2 + stand * 0.24 + tuck * 0.26 - sit * 0.17 + H * 0.08 + crouch * 1.6 + Math.sin(t * 27) * fl, -hang * 0.17 - look * 0.05, hang * 0.15 + Math.sin(t * 33) * fl);
-      const bar = -(pose.steer || 0) * (0.42 + (0.05 - 0.42) * Math.min(1, Math.max(0, (sp - 1) / 17))) + lim(-(pose.slide || 0), 0.4);
-      for (const s of [-1, 1]) { const x = s * 0.385, z = RIDER.grip.z - 0.455; G2[s > 0 ? 1 : 0].set(x * Math.cos(bar) + z * Math.sin(bar), RIDER.grip.y + 0.012, 0.45 - x * Math.sin(bar) + z * Math.cos(bar)); }
+      const bar = barAngle(pose); for (const s of [-1, 1]) G2[s > 0 ? 1 : 0].copy(P.grip).setX(s * P.grip.x).sub(P.head).applyAxisAngle(P.axis, bar).add(P.head);
       // arms are only so long: where they would let go of the bars, the body follows the hands
       for (let k = 0; k < 4; k++) { torso.updateMatrix(); for (const s of [-1, 1]) { A.set(s * 0.2, 0.42, 0.01).applyMatrix4(torso.matrix); grip.copy(G2[s > 0 ? 1 : 0]).sub(A); const l = grip.length(); if (l > 0.575) torso.position.addScaledVector(grip, 0.8 * (1 - 0.575 / l)); } } torso.updateMatrix(); hip.copy(torso.position);
       up2.set(0, 0.52, 0.03).applyMatrix4(torso.matrix); head.position.copy(up2); head.rotation.set(0.05 - tuck * 0.05 + stand * 0.04 + crouch * 0.6, -hang * 0.46 - look * 0.25, -lean * 0.5);   // the head stays nearly level and looks into the bend
@@ -132,7 +133,7 @@ export function makeRider({ jacket = '#8a3b2e', quality = null } = {}) {
         const b = S[s], inn = Math.max(0, -s * hang); A.set(s * 0.2, 0.42, 0.01).applyMatrix4(torso.matrix);       // inn: this is the side of the bend
         grip.copy(G2[s > 0 ? 1 : 0]);
         pole.set(s * (0.9 + 0.5 * tuck), -0.55 + 0.35 * inn, -0.35); joint(M, A, grip, 0.3, 0.29, pole); aim(B[b], A, M); aim(B[b + 1], M, grip); B[b + 4].position.copy(grip); B[b + 4].rotation.set(0.25, 0, 0); R.reach = Math.max(R.reach || 0, A.distanceTo(grip));
-        A.set(hip.x * 0.85 + s * 0.09, hip.y - 0.02, hip.z + 0.02); foot.set(s * (RIDER.peg.x + 0.05), RIDER.peg.y + 0.035, RIDER.peg.z - 0.03); let toe = 0;
+        A.set(hip.x * 0.85 + s * 0.09, hip.y - 0.02, hip.z + 0.02); foot.set(s * (P.peg.x + 0.05), P.peg.y + 0.035, P.peg.z - 0.03); let toe = 0;
         if (s === 1 && down > 0.01) { foot.x += down * 0.17; foot.y += (0.03 - foot.y) * down; foot.z += down * 0.12; }                             // left foot down when standing still
         const out = kick * (-s * (Math.abs(lean) > 0.05 ? lean : -(pose.slide || 0)) > 0 ? 1 : 0); if (out > 0.01) { const x = 0.5; foot.x += (s * x - foot.x) * out; foot.y += (x * Math.tan(Math.min(0.75, Math.abs(lean))) + 0.09 - foot.y) * out; foot.z += 0.42 * out; toe = -0.3 * out; }
         E.copy(foot); E.y += 0.22; E.z -= 0.03 + 0.06 * out; pole.set(s * (0.35 + 1.5 * inn + 0.5 * out), 0.1 + 0.25 * inn, 1); joint(M, A, E, 0.42, 0.33, pole); aim(B[b + 2], A, M); aim(B[b + 3], M, E); B[b + 5].position.copy(foot); B[b + 5].rotation.set(toe, s * (0.05 + 0.3 * inn), 0);
@@ -140,9 +141,11 @@ export function makeRider({ jacket = '#8a3b2e', quality = null } = {}) {
     },
     setQuality(q) { build(q === 'low' || q === 'mid' ? q : 'high'); },
     setLook({ jacket: c } = {}) { if (c) { colour.set(c); const l = colour.r * 0.3 + colour.g * 0.6 + colour.b * 0.1; if (l < 0.09) colour.addScalar((0.09 - l) * 0.4); } },
+    setPlaces(p) { P = { ...HOME, ...p }; },                                          // sit on another bike: bike.places
     dirt, tris: {}, dispose() { if (mesh) { mesh.geometry.dispose(); skin.dispose(); skeleton.dispose(); } },
   };
   // the riding pose is the pose the skin is made in
-  R.update({ speed: 12 }, 0); group.updateMatrixWorld(true); skeleton = new THREE.Skeleton(B); ride = B.map(b => ({ matrixWorld: b.matrixWorld.clone() })); shapes.low = riderShape(false, ride);
+  R.update({ speed: 12 }, 0); group.updateMatrixWorld(true); skeleton = new THREE.Skeleton(B); ride = B.map(b => ({ matrixWorld: b.matrixWorld.clone() })); shapes.low ||= riderShape(false, ride);
+  if (places) { P = { ...HOME, ...places }; seatY = null; R.update({ speed: 12 }, 0); }
   if (quality) build(quality); return R;
 }

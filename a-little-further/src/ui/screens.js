@@ -10,13 +10,18 @@ import { Hud, clocks } from './hud.js';
 import * as book from '../game/scrapbook.js';
 import { PART } from '../game/parts.js';
 import { paceAt } from '../game/balance.js';
+import { BIKES, bikeOf } from '../core/bikes.js';
 
 const clock = () => performance.now(), home = Math.round(paceAt(0));      // home: the bike's top speed on the first road, km/h
 const LOOKS = { high: 'Every detail, soft shadows, glowing light.', mid: 'Nearly as pretty, and easier to run.', low: 'Simple light, for when it stutters.' };
 const LEAVE = ['go', 'back', 'bye', 'leave', 'skip', 'no'];      // choices that only move on; Esc picks one of these when none is marked leave: true
+// How the bikes differ, as bars between 0 and 1. The numbers are those the riding uses.
+const BARS = [['Speed', r => (r.top - 0.5) / 0.55], ['Light', r => (1.45 - r.mass) / 0.85], ['Soft springs', r => r.soak / 1.6], ['Tank', r => (r.tank - 0.5) / 0.55]];
 const partIcon = o => icon(o.part && hasIcon('part:' + o.part.id) ? 'part:' + o.part.id : o.part && o.part.icon || o.icon);
 const snap = p => (p.url ? `<img src="${esc(p.url)}" alt="">` : `<div class="drawn">${scene({ region: p.region, light: p.light })}</div>`);
 const jacketSvg = hex => icon('jacket').replace(/#7ba05b/g, hex);
+
+const TURN = { ArrowLeft: [1, 0, 0], ArrowRight: [-1, 0, 0], KeyA: [1, 0, 0], KeyD: [-1, 0, 0], ArrowUp: [0, 1, 0], ArrowDown: [0, -1, 0], KeyW: [0, 1, 0], KeyS: [0, -1, 0], Equal: [0, 0, -1], NumpadAdd: [0, 0, -1], Minus: [0, 0, 1], NumpadSubtract: [0, 0, 1] };
 
 export class Screens {
   constructor(root = document.body, app = {}) {
@@ -33,19 +38,20 @@ export class Screens {
     el.addEventListener('input', e => { if (e.target.type === 'range') this.slide(e.target); });
     // Before anything else hears the key: while a screen is open, keys belong to it.
     addEventListener('keydown', e => { if (this.name && !e.ctrlKey && !e.metaKey && !e.altKey) this.key(e); }, true);
+    addEventListener('keyup', e => this.hold(e.code, false), true); addEventListener('blur', () => { this.held?.clear(); if (this.app.orbit) this.app.orbit.turn = { x: 0, y: 0, z: 0 }; });
     this.pad = this.pad.bind(this);
-    addEventListener('resize', () => { if (this.name === 'end') this.redraw(); });
+    addEventListener('resize', () => { if (this.name === 'end') this.redraw(); else if (this.app.orbit) this.app.frameBike?.(); });
   }
 
   // ---------- showing ----------
   show(name, data = {}) { this.trail = []; this.draw(name, data); }
   open(name, data = {}) { this.trail.push([this.name, this.data]); this.draw(name, data); }      // from one screen to the next, with a way back
-  back() { const t = this.trail.pop(); if (t) this.draw(t[0], t[1]); }
+  back() { const t = this.trail.pop(); if (this.name === 'look') this.app.lookAt?.(null); if (t) this.draw(t[0], t[1]); }
   draw(name, data, keep = false) {
     const was = this.name, fresh = was !== name;
     this.name = name; this.data = data || {}; this.sure = null;
     if (!keep) this.shownAt = clock();
-    if (Hud.current && (was === null || name === 'title' || name === 'end')) Hud.current.quiet(name === 'title' || name === 'end' || name === 'pause');
+    if (Hud.current && (was === null || name === 'title' || name === 'end')) Hud.current.quiet(name === 'title' || name === 'end' || name === 'pause' || name === 'look');
     this.el.className = fresh ? 'enter' : '';
     this.el.innerHTML = (this[name] || this.missing).call(this, this.data);
     const bd = this.el.querySelector('.talk .body');
@@ -73,13 +79,36 @@ export class Screens {
   title() {
     const a = this.app, best = this.best();
     return `<div class="field"><h1 class="logo"><span>A Little</span><span>Further</span></h1>
-      <nav class="menu">${a.canContinue ? `<button class="arm big" data-do="continue">Continue${this.savedKm()}</button>` : ''}
+      <nav class="menu">${a.canContinue ? `<button class="arm big" data-do="continue">Continue${this.savedNote()}</button>` : ''}
         <button class="arm ${a.canContinue ? '' : 'big'}" data-do="new">New trip</button>
         <div class="pair"><button class="arm pale" data-do="scrapbook">Scrapbook</button><button class="arm pale" data-do="settings">Settings</button></div></nav>
       <p class="sub">${best > 0 ? `Furthest so far: <b>${best.toFixed(1)} km</b>` : 'Pack light, pick a road, see how far you get.'}</p></div>`;
   }
   best() { const m = this.app.meta || {}; return (m.stats && m.stats.longestKm) || (m.best || 0) / 1000; }
-  savedKm() { const t = this.app.saved, d = t && (t.dist ?? (t.trip && t.trip.dist)); return d > 0 ? `<small>${km(d)} km</small>` : ''; }
+  savedNote() { const t = this.app.saved, d = t && (t.dist ?? (t.trip && t.trip.dist)), b = t && bikeOf(t.bike ?? t.trip?.bike).name; return t ? `<small>${b}${d > 0 ? `, ${km(d)} km` : ''}</small>` : ''; }
+
+  // Which bike? The real one stands beside the panel; drag it round.
+  bike(d) {
+    const a = this.app, b = bikeOf(d.id);
+    this.after = () => { const o = a.lookAt?.('choose'); if (o) o.bind(this.el.querySelector('.turn')); };
+    return `<div class="turn"></div><div class="field choose"><h2>Which bike?</h2>
+      <div class="bikes" role="group" aria-label="Bike">${BIKES.map(q => `<button class="pick" data-do="bike" data-v="${q.id}" tabindex="-1" aria-pressed="${q === b}" style="--c:${q.color};--a:${q.accent}"><b>${esc(q.name)}</b><span>${q.year}</span></button>`).join('')}</div>
+      <div class="about"><p class="full">${esc(b.full)}</p><p class="line">${esc(b.line)}</p>
+      <div class="bars">${BARS.map(([n, f]) => { const v = Math.max(0.08, Math.min(1, f(b.ride))); return `<span>${n}</span><i role="img" aria-label="${n} ${Math.round(v * 10)} of 10"><b style="transform:scaleX(${v.toFixed(2)})"></b></i>`; }).join('')}</div></div>
+      <div class="row"><button class="arm back pale" data-do="totitle">Back</button><button class="arm big" data-do="topack" data-first>Take this one</button></div></div>
+      <p class="tip"><span class="byhand">Drag to turn it round</span><span class="bykeys"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> other bike, <kbd>A</kbd> <kbd>D</kbd> turn it round</span><span class="bypad">Left and right: other bike. Right stick: turn it round</span></p>`;
+  }
+  other(n) { const i = BIKES.findIndex(b => b.id === this.data.id); this.take(BIKES[(i + n + BIKES.length) % BIKES.length].id); }
+  take(id) { if (id === this.data.id) return this.focusFirst(); this.app.sound?.cue?.('choose'); this.app.ride?.(id); this.data = { id }; this.redraw(); this.focusFirst(); }
+
+  // The bike by itself, from the pause.
+  look() {
+    const a = this.app, b = bikeOf(a.bikeId);
+    this.after = () => { const o = a.lookAt?.('look'); if (o) o.bind(this.el.querySelector('.turn')); };
+    return `<div class="turn"></div><div class="plate" style="--c:${b.color};--a:${b.accent}"><b>${esc(b.full)}</b><span>${b.year}</span></div>
+      <div class="lookbtns"><button class="arm back pale" data-do="back" data-first>Back</button><button class="arm pale" data-do="alone" aria-pressed="${!!a.alone}">${a.alone ? 'Get back on' : 'Hop off'}</button></div>
+      <p class="tip"><span class="byhand">Drag to turn, pinch to come closer</span><span class="bykeys">Drag or <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to turn, wheel or <kbd>+</kbd> <kbd>&minus;</kbd> to come closer</span><span class="bypad">Right stick: turn. Triggers: closer, further</span></p>`;
+  }
 
   pack(d) {
     const a = this.app, list = d.packs || book.packList(a.meta).filter(p => p.unlocked).slice(0, 3);
@@ -88,7 +117,7 @@ export class Screens {
     a.showPack?.(this.chosen);
     return `<div class="field packing"><h2>What do you take along?</h2>
       <div class="packs">${list.map(p => `<button class="pack" data-do="pickpack" data-v="${esc(p.id)}" aria-pressed="${p.id === this.chosen}">${icon(p.icon)}<span><b>${esc(p.name)}</b><p>${esc(p.text)}</p><p>${(p.items || []).map(esc).join(', ')}</p></span></button>`).join('')}</div>
-      <div class="row"><button class="arm back pale" data-do="totitle">Back</button><button class="arm big" data-do="start" data-first>Off we go</button>${a.canContinue ? '<span class="hint">This ends your other trip.</span>' : ''}</div></div>
+      <div class="row"><button class="arm back pale" data-do="tobike">Back</button><button class="arm big" data-do="start" data-first>Off we go</button>${a.canContinue ? '<span class="hint">This ends your other trip.</span>' : ''}</div></div>
       <div class="wardrobe"><b>Jacket</b><div class="swatches" style="--n:${js.length};--h:${js.length > 6 ? Math.ceil(js.length / 2) : js.length}">${js.map(j => `<button class="swatch" data-do="jacket" data-v="${j.id}" aria-label="${esc(j.name)}" title="${esc(j.name)}" aria-pressed="${j.chosen}" style="--c:${j.hex}"><i></i></button>`).join('')}</div></div>`;
   }
 
@@ -118,7 +147,7 @@ export class Screens {
     return `<div class="field">${t.fuel != null ? clocks(t) : ''}<h2>Having a break</h2>
       <p class="sub">${t.dist != null ? `Day ${t.day || 1}, ${km(t.dist)} km from home.` : ''}${jobs.length ? ` ${jobs.map(j => esc(j.text || '')).filter(Boolean).join('. ')}.` : ''}</p>
       <nav class="menu"><button class="arm big" data-do="resume">Ride on</button>
-        ${has ? '<button class="arm pale" data-do="bag">Bike and bags</button>' : ''}<button class="arm pale" data-do="settings">Settings</button>
+        ${has ? '<div class="pair"><button class="arm pale" data-do="bag">Bags</button><button class="arm pale" data-do="look">See the bike</button></div>' : '<button class="arm pale" data-do="look">See the bike</button>'}<button class="arm pale" data-do="settings">Settings</button>
         <div class="pair"><button class="arm pale" data-do="home">Call it a day</button><button class="arm pale" data-do="leave">Title</button></div></nav>
       <p class="keys">${[['W A S D', 'ride'], ['Space', 'brake'], ['E', 'stop'], ['F', 'photo'], ['H', 'horn'], ['C', 'camera'], ['R', 'back on the road']].map(k => `<span><kbd>${k[0]}</kbd> ${k[1]}</span>`).join('')}</p></div>`;
   }
@@ -189,7 +218,7 @@ export class Screens {
     this.after = () => { fit(); document.fonts?.ready.then(fit); const m = this.el.querySelector('.mapside'), k = 640 / (m.clientWidth || 640) * (innerHeight < 480 ? 0.8 : 1), old = m.querySelector('.route'); if (old) old.remove(); m.insertAdjacentHTML('afterbegin', routeMap(legs.length ? legs : [{ region: 'meadow', km: Math.max(0.1, dist) }], { w: m.clientWidth * k, h: m.clientHeight * k, foot: innerHeight < 480 || innerWidth < 700 ? 6 : 50 * k, max: innerHeight < 480 ? 5 : 8, fs: innerHeight < 480 || innerWidth < 700 ? 13.5 * k : 14.5, seed: s.seed || t.seed || 1 })); };
     return `<div class="endwrap"><article class="postcard"><div class="mapside"><h2 class="title">${esc(why)}</h2>
         <div class="legend">${seen.map(r => `<span><i style="background:${REGION_COLOUR[r]}"></i>${REGION[r] || ''}</span>`).join('')}</div></div>
-      <div class="write"><div class="top"><div><div class="big">${dist.toFixed(1)} <small>km</small></div><p class="days">${[plural(days, 'day'), people ? `${plural(people, 'person', 'people')} met` : '', jobs ? plural(jobs, 'delivery', 'deliveries') : '', top > home ? `up to ${top} km/h` : ''].filter(Boolean).join(', ')}</p></div><div class="stampbox">${bikeArt()}</div></div>
+      <div class="write"><div class="top"><div><div class="big">${dist.toFixed(1)} <small>km</small></div><p class="days">${[plural(days, 'day'), people ? `${plural(people, 'person', 'people')} met` : '', jobs ? plural(jobs, 'delivery', 'deliveries') : '', top > home ? `up to ${top} km/h` : ''].filter(Boolean).join(', ')}</p></div><div class="stampbox">${bikeArt(s.bike || t.bike)}</div></div>
         <div class="story">${lines.slice(0, 7).map(q => `<p>${esc(q)}</p>`).join('')}</div><div class="low"><div class="news">${news.slice(0, 4).join('')}</div>${shot ? `<div class="shot">${snap(shot)}</div>` : ''}</div></div></article>
       <div class="endbtns"><button class="arm back pale" data-do="totitle">Title</button><button class="arm pale" data-do="scrapbook">Scrapbook</button><button class="arm big" data-do="new" data-first>One more trip</button></div></div>`;
   }
@@ -204,6 +233,11 @@ export class Screens {
       case 'start': return a.startTrip(this.chosen);
       case 'pickpack': this.chosen = v; this.redraw(); if (document.documentElement.dataset.input !== 'touch') this.el.querySelector('[data-do=start]').focus(); return;
       case 'jacket': (a.setJacket ? a.setJacket(v) : book.setJacket(a.meta, v)); return this.redraw();
+      case 'bike': return this.take(v);
+      case 'topack': return a.toPack();
+      case 'tobike': return a.chooseBike();
+      case 'look': a.alone = false; return this.open('look');
+      case 'alone': a.alone = !a.alone; return this.redraw();
       case 'totitle': return a.toTitle();
       case 'option': return this.pick(v);
       case 'resume': return a.resume();
@@ -237,7 +271,9 @@ export class Screens {
   key(e) {
     const c = e.code; let used = true; usedInput('keys');
     const ready = clock() - this.shownAt > 280 && !e.repeat, foc = document.activeElement;
-    if (/^Arrow/.test(c) || /^Key[WASD]$/.test(c)) this.move({ ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' }[c], e.repeat);
+    if (this.name === 'bike' && /^Arrow(Left|Right)$/.test(c)) { if (!e.repeat) this.other(c === 'ArrowLeft' ? -1 : 1); }
+    else if ((this.name === 'bike' || this.name === 'look') && this.app.orbit && TURN[c]) this.hold(c, true);
+    else if (/^Arrow/.test(c) || /^Key[WASD]$/.test(c)) this.move({ ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' }[c], e.repeat);
     else if (c === 'Enter' || c === 'NumpadEnter' || c === 'KeyE' || c === 'Space') { if (ready) this.press(); }
     else if (/^(Digit|Numpad)[1-9]$/.test(c) && this.name === 'scene') { const b = this.el.querySelector(`[data-n="${c.slice(-1)}"]`); if (b && ready) { b.focus(); this.act(b); } }
     else if (c === 'Escape' || c === 'KeyP') { if (ready) this.out(); }
@@ -245,11 +281,14 @@ export class Screens {
     if (used && c !== 'Tab') { if (!/^F\d/.test(c)) e.preventDefault(); }
     e.stopImmediatePropagation();
   }
+  // Keys that turn the bike work as long as they are held.
+  hold(c, on) { const H = this.held ??= new Set(); if (on) H.add(c); else if (!H.delete(c)) return; const o = this.app.orbit; if (!o) return H.clear(); const T = o.turn; T.x = T.y = T.z = 0; for (const k of H) { const [x, y, z] = TURN[k]; T.x += x; T.y += y; T.z += z; } }
   press() { const f = document.activeElement; if (f && this.el.contains(f) && f.dataset.do) this.act(f); else if (!f || !this.el.contains(f)) this.focusFirst(); }
   out() {                                            // Esc or B: the polite way off this screen
     if (this.trail.length) return this.back();
     if (this.name === 'pause') return this.app.resume();
-    if (this.name === 'pack' || this.name === 'end') return this.app.toTitle();
+    if (this.name === 'pack') return this.app.chooseBike ? this.app.chooseBike() : this.app.toTitle();
+    if (this.name === 'bike' || this.name === 'end') return this.app.toTitle();
     if (this.name === 'title') return this.open('settings');
     if (this.name === 'scene') {                     // the choice marked leave: true, else one that only moves on, else the only one there is
       const o = (this.data.options || []).filter(q => !q.disabled), q = o.find(x => x.leave) || LEAVE.map(id => o.find(x => x.id === id)).find(Boolean) || (o.length === 1 ? o[0] : null);
@@ -281,7 +320,9 @@ export class Screens {
     const b = i => !!(p.buttons[i] && p.buttons[i].pressed), x = p.axes[0] || 0, y = p.axes[1] || 0, t = clock();
     const now = { ok: b(0) || b(2), out: b(1), start: b(9), left: b(14) || x < -0.6, right: b(15) || x > 0.6, up: b(12) || y < -0.6, down: b(13) || y > 0.6 }, was = this.padWas;
     this.padWas = now; if (!was) return;
+    const o = this.app.orbit; if (o && !(this.held && this.held.size)) { const ax = i => (Math.abs(p.axes[i] || 0) > 0.18 ? p.axes[i] : 0), tr = i => (p.buttons[i] ? p.buttons[i].value : 0), look = this.name === 'look'; o.turn.x = -ax(2) - (look ? ax(0) : 0); o.turn.y = -ax(3); o.turn.z = tr(6) - tr(7); if (o.turn.x || o.turn.y || o.turn.z) usedInput('pad'); }
     if (Object.values(now).some(Boolean)) usedInput('pad');
+    if (this.name === 'bike') { if (now.left && !was.left) return this.other(-1); if (now.right && !was.right) return this.other(1); now.left = now.right = false; }
     for (const d of ['left', 'right', 'up', 'down']) if (now[d] && (!was[d] || t > this.padAt)) { this.padAt = t + (was[d] ? 130 : 380); this.move(d, was[d]); return; }
     if (t - this.shownAt < 280) return;
     if (now.ok && !was.ok) this.press(); else if (now.out && !was.out) this.out(); else if (now.start && !was.start && this.name === 'pause') this.app.resume();

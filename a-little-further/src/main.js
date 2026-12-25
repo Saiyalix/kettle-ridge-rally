@@ -17,9 +17,12 @@ import { Hud } from './ui/hud.js';
 import { Screens } from './ui/screens.js';
 import { Picture } from './ui/picture.js';
 import { Loading } from './ui/loading.js';
+import { Orbit } from './ui/orbit.js';
+import { bikeOf } from './core/bikes.js';
+import { drawBike } from './ui/art.js';
 
 const STEP = 1 / 120, $ = id => document.getElementById(id);
-const POSE = ['x', 'y', 'z', 'heading', 'lean', 'pitch', 'slide', 'steer', 'forkF', 'forkR', 'wheelF', 'wheelR', 'speed', 'course', 'turn', '_shoot', '_over'];
+const POSE = ['x', 'y', 'z', 'heading', 'lean', 'pitch', 'slide', 'steer', 'forkF', 'forkR', 'wheelF', 'wheelR', 'speed', 'course', 'turn', '_shoot', '_over', 'roughF', 'roughR', 'shake', 'stand'];
 const ANGLES = new Set(['course', 'heading']);
 
 // Where and when the bike rides behind the title. The last one is for people who play in the evening.
@@ -54,7 +57,7 @@ class App {
     this.bike.reset(start, route); route.update(this.bike.x, this.bike.z); this.copyPose(this.now); this.copyPose(this.was); this.region = null; this.forkShown = null;
   }
   titleWorld(at = null) {
-    this.packing = false;
+    this.packing = false; this.lookAt(null); this.ride(this.meta.bike);
     // a demo trip that is never saved: the robot potters along behind the menu
     const hour = new Date().getHours(), demo = this.demo = new Trip({ seed: (Date.now() / 60000) | 0, pack: null, meta: this.meta });
     const v = at || SHOW[hour >= 6 && hour < 20 ? demo.seed % (SHOW.length - 1) : SHOW.length - 1]; demo.time = v.time; this.showEnd = v.time + 0.7;      // the light stays: nobody's title screen turns into the middle of the night
@@ -65,10 +68,25 @@ class App {
   toTitle() { this.save(); this.mode = 'title'; this.paused = false; this.trip = null; this.saved = store.loadTrip(); this.hud.show(false); this.hud.prompt(null); this.hud.fork(null); this.titleWorld(); this.screens.show('title'); }
 
   // ---- trips ------------------------------------------------------------------------------------------------------
-  newTrip() { this.sound.cue('choose'); this.seed = this.nextSeed ?? (Math.random() * 0xffffffff) >>> 0; this.screens.show('pack', { packs: Trip.offerPacks(this.seed, this.meta) }); }
+  // New trip: which bike, what goes along, off. The pack screen comes with its own packs for this seed; going back keeps them.
+  newTrip() {
+    this.sound.cue('choose'); if (this.mode !== 'title') { this.mode = 'title'; this.paused = false; this.trip = null; this.titleWorld(); }
+    this.seed = this.nextSeed ?? (Math.random() * 0xffffffff) >>> 0; this.chooseBike();
+  }
+  chooseBike() { this.packing = true; this.view.setGear([]); this.screens.show('bike', { id: this.bikeId }); }
+  toPack() { this.sound.cue('choose'); this.lookAt(null); this.screens.show('pack', { packs: Trip.offerPacks(this.seed, this.meta) }); }
+  // The other bike, for the riding, the picture, the sound and the little drawings.
+  ride(id) { id = this.bikeId = bikeOf(id).id; this.bike.setKind?.(id); this.view.setBike?.(id); this.sound.setBike?.(id); drawBike(id); }
+  // Walk round the bike: 'choose' (the panel is on the left), 'look' (it has the screen to itself) or null: back to normal.
+  lookAt(how) {
+    if (!how) { if (this.orbit) { this.view.showRider?.(true); if (this.paused) this.settle = 1.8; } this.orbit = null; return null; } if (this.orbit?.how === how) { this.frameBike(); return this.orbit; }
+    this.orbit = new Orbit({ yaw: (this.view.chase?.sunSide || 1) * 1.95, near: how === 'look' ? 1.6 : 2.4 }); this.orbit.how = how; this.alone = how === 'choose'; this.frameBike(); const o = this.orbit; o.want.dist = o.now.dist = this.far0; return o;
+  }
+  // Where the bike stands in the picture: in the part no panel covers.
+  frameBike() { const o = this.orbit, a = innerWidth / innerHeight, wide = a > 1.2, c = o.how === 'choose'; o.side = c && wide ? -0.42 : 0; o.y = wide ? 0.66 : c ? -0.55 : 0.6; this.far0 = wide ? c ? 4.5 : 3.7 : 4.6; o.far = this.far0 * 1.35; }
   startTrip(pack) {
     if (this.saved) { wrapUp(this.saved, this.meta); store.saveMeta(this.meta); }                   // the kilometres of a trip you left behind still count
-    store.clearTrip(); this.saved = null; this.trip = new Trip({ seed: this.seed >>> 0, pack, meta: this.meta }); this.begin();
+    store.clearTrip(); this.saved = null; this.meta.bike = this.bikeId; store.saveMeta(this.meta); this.trip = new Trip({ seed: this.seed >>> 0, pack, meta: this.meta, bike: this.bikeId }); this.trip.bike ??= this.bikeId; this.begin();
     this.hud.banner(this.touch ? 'Off you go' : 'Off you go', 'No hurry. See how far you get.');
   }
   continueTrip() {
@@ -80,7 +98,7 @@ class App {
     }
   }
   begin() {
-    const trip = this.trip; this.packing = false; this.hud.fork(null); this.hud.prompt(null);
+    const trip = this.trip; this.packing = false; this.lookAt(null); this.ride(trip.bike); this.hud.fork(null); this.hud.prompt(null);
     this.world(new Route({ seed: trip.seed, firstSpec: trip.firstSpec(), makeFork: leg => trip.makeFork(leg) }));
     const leg = this.route.legs[0]; if (trip.isUsed) for (const t of leg.things) if (trip.isUsed(t)) { if (t.kind === 'meet') { if (t.data) t.data.met = true; } else t.gone = true; }
     if (trip.at > 0) { const q = leg.at(clamp(trip.at, 6, leg.length - 60), 0, {}); this.bike.reset({ x: q.x, z: q.z, heading: q.heading }, this.route); for (const e of this.route.update(q.x, q.z)) this.routeEvent(e); this.route.locate(q.x, q.z, this.loc); this.copyPose(this.now); this.copyPose(this.was); }
@@ -100,7 +118,7 @@ class App {
 
   // ---- pausing and settings -----------------------------------------------------------------------------------------
   pause() { if (this.mode !== 'ride' || this.paused) return; this.paused = true; this.save(); this.sound.cue('back'); this.screens.show('pause'); }
-  resume() { this.paused = false; this.sound.cue('choose'); this.screens.hide(); }
+  resume() { this.lookAt(null); this.paused = false; this.sound.cue('choose'); this.screens.hide(); }
   setSetting(k, v) {
     this.settings[k] = v; store.saveSettings(this.settings); this.applyVolumes();
     if (k === 'quality') { this.picture.choose(v); this.repaint(); }
@@ -109,7 +127,7 @@ class App {
   // Another graphics level or resolution, also in the middle of a ride: only the picture changes, never the trip.
   repaint() {
     const v = this.view, q = this.quality(); if (v.quality !== q) { v.setQuality(q); for (const leg of this.route.legs) v.addLeg(leg); this.picture.clear(2500); }
-    v.setScale?.(this.picture.scale); document.documentElement.dataset.picture = q;
+    v.setScale?.(this.picture.scale); v.setDepth?.(this.picture.depth); v.setWater?.(this.picture.water); document.documentElement.dataset.picture = q;
   }
   // No choice made in the settings? Then the real time per picture decides, see ui/picture.js.
   watchSpeed(gap) {
@@ -121,7 +139,7 @@ class App {
   }
   keepPicture() { if (!this.settings.quality) { this.settings.picture = this.picture.memo(); store.saveSettings(this.settings); } }
   // Packing: the bike stands still and shows what goes along.
-  showPack(id) { this.packing = true; const g = PACK[id]?.give || {}; this.view.setGear((g.parts || []).map(p => PART[p]?.gear).filter(Boolean)); }
+  showPack(id) { this.packing = true; this.lookAt(null); const g = PACK[id]?.give || {}; this.view.setGear((g.parts || []).map(p => PART[p]?.gear).filter(Boolean)); }
   setJacket(id) { book.setJacket(this.meta, id); store.saveMeta(this.meta); this.view.setRider({ jacket: book.jacketHex(this.meta) }); }
 
   // ---- stops and people ----------------------------------------------------------------------------------------------
@@ -191,12 +209,12 @@ class App {
   }
 
   // ---- the loop -----------------------------------------------------------------------------------------------------------
-  copyPose(o) { for (const k of POSE) o[k] = this.bike[k]; }
+  copyPose(o) { for (const k of POSE) o[k] = this.bike[k] ?? 0; }
   step(dt, inp) {
     const b = this.bike, route = this.route, trip = this.trip; this.copyPose(this.was);
     if (this.mode === 'roll') this.stepRoll(dt);
     else if (this.mode === 'ride' || this.mode === 'photo' || this.mode === 'title') {
-      const auto = this.mode === 'title' || this.autopilot, u = auto ? this.robot.read(b, route, dt) : inp; if (this.packing) { u.gas = 0; u.brake = Math.abs(b.speed) > 0.4 ? 0.55 : 0.1; if (Math.abs(b.speed) < 2) u.steer = 0; } u.assist = this.settings.assist === false ? 0 : 0.5;
+      const auto = this.mode === 'title' || this.autopilot, u = auto ? this.robot.read(b, route, dt) : inp; if (this.packing) { u.gas = 0; u.brake = Math.abs(b.speed) > 0.4 ? this.orbit ? 1 : 0.55 : 0.1; if (Math.abs(b.speed) < 2) u.steer = 0; } u.assist = this.settings.assist === false ? 0 : 0.5;
       b.horn = !!inp?.horn; b.step(dt, u, route, trip ? trip.mods : {});
       const p = route.locate(b.x, b.z, this.loc);
       for (const e of route.update(b.x, b.z)) this.routeEvent(e);
@@ -255,9 +273,13 @@ class App {
     const a = this.mode === 'end' || this.paused ? 1 : clamp(this.acc / STEP, 0, 1), p = this.pose, b = this.bike; for (const k of POSE) p[k] = ANGLES.has(k) ? lerpAngle(this.was[k], this.now[k], a) : lerp(this.was[k], this.now[k], a);
     p.grounded = b.grounded; p.down = b.down; p.gas = b.gas; p.brake = b.brake; p.surface = b.surface; p.rpm = b.rpm; p.engine = !this.trip || this.trip.fuel > 0;
     const trip = this.trip || this.demo, frozen = this.paused || this.mode === 'end'; if (this.mode === 'title' && !this.trip) trip.time = Math.min(this.showEnd, trip.time + dt * 0.006);
-    let mode = 'ride', focus = null; if (this.mode === 'title') mode = this.packing && this.view.chase?.pack ? 'pack' : 'title'; else if (this.mode === 'photo') mode = 'photo'; else if (b.down > 0) mode = 'crash'; else if (this.mode === 'end') mode = 'photo';
+    let mode = 'ride', focus = null, orbit = null; const still = this.orbit && (this.paused || Math.abs(p.speed) < 0.5);
+    const u = this.upright = (this.upright || 0) + ((still ? 1 : 0) - (this.upright || 0)) * (1 - Math.exp(-dt * 7));      // to look at, it stands straight, also when the break began in a corner or in the air
+    if (u > 0.002) { p.speed = 0; for (const k of ['lean', 'steer', 'slide', 'turn', 'shake', 'stand', '_shoot', '_over']) p[k] *= 1 - u; p.gas = 0; if (still) { p.down = 0; p.grounded = true; } if (this.paused) { p.y = lerp(p.y, this.route.height(p.x, p.z), u); p.pitch = lerp(p.pitch, this.slope(p), u); } }
+    if (this.settle > 0) this.settle -= dt;
+    if (this.orbit) { this.view.showRider?.(!(still && this.alone)); mode = 'look'; orbit = this.orbit.tick(dt); } else if (this.mode === 'title') mode = this.packing && this.view.chase?.pack ? 'pack' : 'title'; else if (this.mode === 'photo') mode = 'photo'; else if (b.down > 0) mode = 'crash'; else if (this.mode === 'end') mode = 'photo';
     else if (this.place?.type === 'stop' || this.mode === 'roll' && this.roll.place.type === 'stop') { mode = 'stop'; focus = (this.place || this.roll.place).leg.stop; } else if (this.place?.type === 'meet' || this.mode === 'roll') { mode = 'meet'; focus = (this.place?.thing || this.roll?.place.thing); }
-    this.view.render({ bike: p, route: this.route, time: trip.time, weather: trip.weather || 'clear', camera: { mode, focus, beauty: this.mode === 'title', near: this.settings.camera !== 'far', panel: this.mode === 'scene' }, dt: frozen ? 0 : dt, t: this.t });
+    this.view.render({ bike: p, route: this.route, time: trip.time, weather: trip.weather || 'clear', camera: { mode, focus, beauty: this.mode === 'title' || !!orbit, orbit, near: this.settings.camera !== 'far', panel: this.mode === 'scene' }, dt: frozen && !orbit && !(this.settle > 0) ? 0 : dt, t: this.t });
     const e = this.ears, m = this.route.regionMix(b.x, b.z, this.mix); e.mode = this.mode; e.paused = this.paused; e.speed = Math.abs(b.speed); e.rpm = b.rpm; e.gear = b.gear; e.gas = b.gas; e.surface = b.surface; e.slide = Math.min(1, Math.abs(b.slide) * 2); e.over = b._over; e.shoot = b._shoot; e.wake = clamp((trip.spec?.depth || 0) / 14, 0, 1); e.grounded = b.grounded; e.region = m.t > 0.5 ? m.b : m.a; e.weather = trip.weather || 'clear'; e.time = trip.time; e.down = b.down; e.noFuel = !p.engine; e.limp = !!trip.mods?.limp; e.stop = this.place?.leg?.stop?.kind || null; this.sound.update(e, dt);
   }
 }

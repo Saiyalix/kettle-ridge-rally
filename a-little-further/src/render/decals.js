@@ -182,7 +182,7 @@ vInk = uv;
 if (kf > 0.0) transformed += normal * kf * uFlap * (sin(uClock * 21.0 + position.x * 9.0 + position.z * 17.0 + position.y * 11.0) + 0.6 * sin(uClock * 33.0 - position.z * 26.0));
 `;
 const FRAG_HEAD = /* glsl */`
-varying vec4 vCol; varying vec4 vMat; varying vec3 vObj; varying vec3 vObjN; uniform sampler2D uInk; uniform sampler2DArray uRelief; uniform vec4 uDust; uniform vec3 uDustCol; uniform vec3 uJacket; uniform vec4 uLamp; uniform float uWet;
+varying vec4 vCol; varying vec4 vMat; varying vec3 vObj; varying vec3 vObjN; uniform sampler2D uInk; uniform sampler2DArray uRelief; uniform vec4 uDust; uniform vec3 uDustCol; uniform vec3 uJacket; uniform vec4 uLamp; uniform float uWet; uniform vec3 uInkR; uniform vec4 uInkG; uniform vec3 uInkB; uniform vec3 uBulb;
 #ifdef INKS
 varying vec2 vInk;
 #endif
@@ -198,8 +198,8 @@ int tag = int(vMat.w + 0.5); int layer = int(vMat.z + 0.5); diffuseColor.rgb = v
   #ifdef HOLES
   if (hole > 0.5) discard;
   #endif
-  vec3 grey = tag == 1 ? vec3(0.108, 0.090, 0.078) : diffuseColor.rgb * (layer == 0 && vMat.y < 0.05 ? 0.006 : 0.2);          // the number plate is printed in real black
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.001, 0.088, 0.041), k.r); kGreen = k.r * (1.0 - k.g); diffuseColor.rgb = mix(diffuseColor.rgb, grey, k.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.83, 0.74), k.b * (layer == 2 ? 0.32 : tag == 1 ? 0.5 : 1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008), hole); }
+  vec3 grey = tag == 1 ? uInkG.rgb : diffuseColor.rgb * (layer == 0 && vMat.y < 0.05 ? 0.006 : 0.2);          // the number plate is printed in real black
+  diffuseColor.rgb = mix(diffuseColor.rgb, uInkR, k.r); kGreen = k.r * (1.0 - k.g); diffuseColor.rgb = mix(diffuseColor.rgb, grey, k.g); diffuseColor.rgb = mix(diffuseColor.rgb, uInkB, k.b * (layer == 2 ? 0.32 : tag == 1 ? uInkG.w : 1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008), hole); }
 #endif
 #if defined(RELIEF) || defined(GLASS)                    // the smoothest level looks at the dust once
 #define NEAR_DUST textureGrad(uRelief, vec3(kU * 7.0, 0.0), kUx * 7.0, kUy * 7.0).b
@@ -227,7 +227,7 @@ if (layer > 0) { float tile = ${F1(TILE)}[layer], deep = ${F1(DEEP)}[layer] * (1
 `;
 const FRAG_GLOW = /* glsl */`
 #include <emissivemap_fragment>
-if (tag == 2) totalEmissiveRadiance += vec3(1.0, 0.035, 0.02) * uLamp.y; else if (tag == 3) totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * uLamp.x * (0.3 + 1.5 * exp(-600.0 * dot(vec2(abs(vObj.x) - 0.066, vObj.y - 0.992), vec2(abs(vObj.x) - 0.066, vObj.y - 0.992)))); else if (tag == 4) totalEmissiveRadiance += vec3(1.0, 0.78, 0.4) * uLamp.z; else if (tag == 5) totalEmissiveRadiance += vec3(1.0, 0.55, 0.18) * uLamp.w;
+if (tag == 2) totalEmissiveRadiance += vec3(1.0, 0.035, 0.02) * uLamp.y; else if (tag == 3) totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * uLamp.x * (0.3 + 1.5 * exp(-600.0 * dot(vec2(abs(vObj.x), vObj.y) - uBulb.xy, vec2(abs(vObj.x), vObj.y) - uBulb.xy))); else if (tag == 4) totalEmissiveRadiance += vec3(1.0, 0.78, 0.4) * uLamp.z; else if (tag == 5) totalEmissiveRadiance += vec3(1.0, 0.55, 0.18) * uLamp.w;
 `;
 const FRAG_SHADE = /* glsl */`
 { float a = vCol.a, sp = saturate(a * 1.25 - 0.12); reflectedLight.indirectDiffuse *= a; reflectedLight.indirectSpecular *= mix(sp, 1.0, 0.1); reflectedLight.directDiffuse *= mix(1.0, a, 0.4); reflectedLight.directSpecular *= sp;
@@ -237,11 +237,15 @@ clearcoatSpecularIndirect *= sp * dull; clearcoatSpecularDirect *= dull;
 #endif
 }
 `;
+// The colours of the inks on the Transalp; another bike gives its own as { r, g, b: '#rrggbb', light: how strongly b covers the paint, 0..1 }.
+const INKS = { r: [0.001, 0.088, 0.041], g: [0.108, 0.090, 0.078], b: [0.86, 0.83, 0.74], light: 0.5 }, tint = c => { const v = new THREE.Color(); return typeof c === 'string' ? v.set(c) : v.setRGB(...c); };
+// inks: true = the Transalp's picture and colours (rider), or a kind of bike with its own { picture(), inks, bulb }.
 // quality 'high' | 'mid' | 'low'. Each material has its own lamps, dust and jacket colour: material.userData.u
 export function makeSkin(quality = 'high', { inks = true, glass = false, coat = quality === 'high' && !glass } = {}) {
-  const k = { side: glass ? THREE.DoubleSide : THREE.FrontSide }, mat = coat ? new THREE.MeshPhysicalMaterial({ ...k, clearcoat: 1, clearcoatRoughness: 0.16 }) : new THREE.MeshStandardMaterial(k);
+  const own = { picture: inkPicture, bulb: null, ...(inks && inks !== true ? inks : {}) }, ink = { ...INKS, ...(own.inks || {}) }, gr = tint(ink.g), k = { side: glass ? THREE.DoubleSide : THREE.FrontSide }, mat = coat ? new THREE.MeshPhysicalMaterial({ ...k, clearcoat: 1, clearcoatRoughness: 0.16 }) : new THREE.MeshStandardMaterial(k);
   mat.defines = { ...mat.defines }; if (inks) mat.defines.INKS = ''; if (quality !== 'low') { if (!glass) mat.defines.RELIEF = ''; if (inks) mat.defines.HOLES = ''; } if (coat) mat.defines.COAT = ''; if (glass) { mat.defines.GLASS = ''; mat.transparent = true; mat.depthWrite = false; }
-  const u = mat.userData.u = { uClock: { value: 0 }, uFlap: { value: 0 }, uInk: { value: inks ? inkPicture() : null }, uRelief: { value: reliefPictures() }, uDust: { value: new THREE.Vector4(0.03, 0, 0.15, 0.85) }, uDustCol: { value: new THREE.Color('#a48a66') }, uJacket: { value: new THREE.Color('#8a3b2e') }, uLamp: { value: new THREE.Vector4(0.1, 0.1, 0, 0) }, uWet: U.uWet };
+  const u = mat.userData.u = { uClock: { value: 0 }, uFlap: { value: 0 }, uInk: { value: inks ? own.picture() : null }, uRelief: { value: reliefPictures() }, uDust: { value: new THREE.Vector4(0.03, 0, 0.15, 0.85) }, uDustCol: { value: new THREE.Color('#a48a66') }, uJacket: { value: new THREE.Color('#8a3b2e') }, uLamp: { value: new THREE.Vector4(0.1, 0.1, 0, 0) }, uWet: U.uWet,
+    uInkR: { value: tint(ink.r) }, uInkG: { value: new THREE.Vector4(gr.r, gr.g, gr.b, ink.light) }, uInkB: { value: tint(ink.b) }, uBulb: { value: own.bulb || new THREE.Vector3(0.066, 0.992, 0) } };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); share?.(s); s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT);
     let f = FRAG_HEAD + s.fragmentShader; const r = (a, b) => { if (!f.includes(a)) console.warn('bike material: no ' + a); f = f.replace(a, () => b); };

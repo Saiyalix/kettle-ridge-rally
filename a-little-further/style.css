@@ -110,6 +110,24 @@ html:not([data-input=touch]) .arm.back:focus { transform: translateX(-6px); }
 html[data-input=touch] .keys { display: none; }
 kbd { display: inline-block; min-width: 1.7em; padding: 1px 5px; text-align: center; font: 700 .86em/1.45 var(--text); color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 4px; }
 
+/* which bike? and walking round it */
+.turn { position: absolute; inset: 0; touch-action: none; cursor: grab; } .turn:active { cursor: grabbing; }
+.enter .turn { animation: none; }
+.bikes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pick { position: relative; min-height: 56px; padding: 8px 12px 8px 26px; text-align: left; background: var(--grain), var(--paper); box-shadow: var(--drop); display: grid; align-content: center; gap: 1px; }
+.pick::before, .plate::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 16px; background: linear-gradient(90deg, var(--c) 0 10px, var(--a) 10px 100%); border: solid var(--paper); border-width: 2px 0 2px 2px; box-sizing: border-box; }
+.pick b { font: 800 clamp(18px, 1.7vw, 25px)/1.1 var(--slab); } .pick span { font-weight: 700; font-size: clamp(14px, 1.1vw, 16px); color: var(--soft); }
+.pick[aria-pressed=true] { background: var(--grain), var(--green); color: var(--paper); } .pick[aria-pressed=true] span { color: #d8e2cf; }
+.pick[aria-pressed=true]::after { content: ''; position: absolute; inset: 4px 4px 4px 20px; border: 1.5px dashed rgb(251 245 230 / .6); pointer-events: none; }
+.about { display: grid; gap: 4px; padding-right: 9vh; } .about .line { text-wrap: balance; } .about .full { font: 700 clamp(16px, 1.4vw, 20px)/1.2 var(--slab); } .about .line { font-size: clamp(15px, 1.2vw, 18px); line-height: 1.3; }
+.bars { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px 12px; margin-top: 6px; font-weight: 700; font-size: clamp(14px, 1.1vw, 16px); line-height: 1.15; }
+.bars i { height: 12px; background: rgb(60 50 24 / .2); overflow: hidden; } .bars i b { display: block; height: 100%; background: var(--green); transform-origin: 0 0; transition: transform .35s cubic-bezier(.2, .8, .3, 1); }
+.tip { position: absolute; right: calc(clamp(12px, 2.4vw, 36px) + var(--r)); bottom: calc(clamp(12px, 3vh, 32px) + var(--b)); padding: 7px 13px; background: var(--grain), var(--sand); box-shadow: var(--drop); font-size: 14px; font-weight: 700; line-height: 1.3; pointer-events: none; }
+.tip > span { display: none; } html[data-input=touch] .tip .byhand, html[data-input=keys] .tip .bykeys, html[data-input=pad] .tip .bypad { display: inline; }
+.enter .tip { animation: fade .5s .4s both; }
+.plate { position: absolute; left: calc(clamp(12px, 2.4vw, 36px) + var(--l)); top: calc(clamp(12px, 3vh, 32px) + var(--t)); padding: 9px 16px 9px 28px; background: var(--grain), var(--paper); box-shadow: var(--drop); display: flex; align-items: baseline; gap: 12px; pointer-events: none; }
+.plate b { font: 800 clamp(17px, 1.7vw, 25px)/1.15 var(--slab); } .plate span { font-weight: 700; color: var(--soft); }
+.lookbtns { position: absolute; left: calc(clamp(12px, 2.4vw, 36px) + var(--l)); bottom: calc(clamp(12px, 3vh, 32px) + var(--b)); display: flex; gap: 10px; pointer-events: none; } .lookbtns .arm { pointer-events: auto; }
 /* packing */
 .field.wide { width: min(80vw, 1120px); padding-right: calc(17vh + 6vw + 12px + var(--r)); }
 .field h2 { font-size: clamp(24px, min(3.2vw, 7.4vh), 42px); color: var(--green); }
@@ -437,6 +455,7 @@ html.has-touch.riding[data-input=touch] #touch { visibility: visible; }
   .menu { width: min(270px, 100%); gap: 6px; } .menu .pair { gap: 6px; } .menu .pair .arm { font-size: 14px; padding-left: 9px; }
   .menu .arm small { font-size: 14px; }
   .keys { display: none; }
+  .field.choose { gap: 7px; } .pick { min-height: 46px; padding: 5px 9px 5px 23px; } .pick b { font-size: 17px; } .about { gap: 1px; } .about .full { font-size: 15px; } .about .line { font-size: 14.5px; } .bars { gap: 3px 10px; margin-top: 4px; font-size: 14px; } .bars i { height: 10px; } .tip { font-size: 13.5px; padding: 5px 11px; }
   .field.wide { width: min(94vw, 860px); gap: 8px; }
   .packs { gap: 6px; } .pack { padding: 5px 10px 5px 7px; gap: 0 9px; min-height: 46px; } .pack:not([aria-pressed=true]) p { display: none; }
   .pack .ic { width: 34px; height: 34px; padding: 3px; } .pack b { font-size: 16px; } .pack p { font-size: 13.5px; line-height: 1.2; margin-top: 2px; } .wardrobe { padding: 2px 4px; } .set.all { grid-template-columns: auto minmax(0, 1fr); gap: 1px 14px; } .set.all .seg { grid-column: 1 / -1; } .set.all .hint { grid-area: 1 / 2; text-align: right; } .wardrobe > b { display: none; }
@@ -478,6 +497,7 @@ html.has-touch.riding[data-input=touch] #touch { visibility: visible; }
 @media (orientation: portrait) and (max-width: 700px) {
   .field, .field.wide { width: 100%; inset: auto 0 0 0; padding: 40px 20px calc(20px + var(--b)); }
   .field::before { left: -90px; right: -90px; top: 14px; bottom: -60px; transform: rotate(-3.5deg); transform-origin: 50% 0; } .field::after { left: -20px; right: -20px; width: auto; height: 10px; top: 14px; bottom: auto; transform: rotate(-3.5deg); transform-origin: 50% 0; background: var(--green); }
+  .tip { top: calc(14px + var(--t)); bottom: auto; } html[data-screen=look] .tip { top: calc(72px + var(--t)); right: auto; left: 12px; }
   .menu { width: 100%; } .wardrobe > b { display: none; } .wardrobe { padding: 6px 10px; left: 20px; right: auto; bottom: auto; top: calc(14px + var(--t)); max-width: calc(100% - 40px); }
   .sets { grid-template-columns: 1fr; }
   .talk { inset: auto 0 0 0; width: 100%; max-height: 74%; padding: 26px 16px calc(14px + var(--b)); }

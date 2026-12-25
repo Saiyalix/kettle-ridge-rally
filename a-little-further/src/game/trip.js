@@ -1,7 +1,8 @@
 // One trip: what you have, what happens to it, and who you meet. The lead (main.js) calls tick / take / hit / the scenes.
 import { Rng, clamp, mixSeed } from '../core/math.js';
 import * as B from './balance.js';
-import { DAYPART, REGION } from './words.js';
+import { DAYPART, REGION, forBike } from './words.js';
+import { BIKES, bikeOf } from '../core/bikes.js';
 import { PACK, PART, gather, pairsOf, rollParts, surpriseParts } from './parts.js';
 import { firstRoad, makeForkSpecs } from './director.js';
 import { ENCOUNTER, placeMeets } from './encounters.js';
@@ -13,7 +14,7 @@ import { POSTCARD, addCard, addTrip, newMeta, packList } from './scrapbook.js';
 
 export const SAVE_VERSION = 1;
 const KM_CARDS = [5, 10, 15, 20, 30, 40, 50, 75, 100];
-const KEEP = ['seed', 'pack', 'fuel', 'tank', 'health', 'coins', 'friendNames', 'parts', 'jobs', 'doneJobs', 'time', 'day', 'dist', 'legStart', 'weather', 'weatherHeld',
+const KEEP = ['seed', 'pack', 'bike', 'fuel', 'tank', 'health', 'coins', 'friendNames', 'parts', 'jobs', 'doneJobs', 'time', 'day', 'dist', 'legStart', 'weather', 'weatherHeld',
   'stats', 'photos', 'over', 'items', 'parcels', 'boost', 'spec', 'forks', 'later', 'met', 'seenAt', 'stop', 'atStop', 'log', 'moments', 'newCards', 'teddy', 'rainM', 'recorded', 'cards', 'told', 'used', 'behind'];
 // Said once ever, at the moment they first matter (meta.tips remembers).
 const TIPS = {
@@ -28,11 +29,12 @@ const OOF = ['Oof. Up you get.', 'Down, and up again.', 'Well, that was solid.',
 const usedKey = t => (t.data?.detour ? `${t.kind}~` : t.kind);   // things off the road are counted apart
 
 export class Trip {
-  constructor({ seed = 1, pack = 'wallet', meta = null } = {}) {
+  // bike: an id from src/core/bikes.js, for the whole trip. Left out = the one you chose last (meta.bike).
+  constructor({ seed = 1, pack = 'wallet', bike = null, meta = null } = {}) {
     const P = PACK[pack] || PACK.wallet, g = P.give;
-    this.meta = meta || newMeta();
+    this.meta = meta || newMeta(); this.bike = this.meta.bike = bikeOf(bike || this.meta.bike).id;
     Object.assign(this, {
-      seed: seed >>> 0, pack: P.id, fuel: 100, tank: 100, health: 100, coins: g.coins || 0, friendNames: ['Jo'], parts: [], jobs: [], doneJobs: [],
+      seed: seed >>> 0, pack: P.id, fuel: 200, tank: 100, health: 100, coins: g.coins || 0, friendNames: ['Jo'], parts: [], jobs: [], doneJobs: [],
       time: B.DAY_START, day: 1, dist: 0, legStart: 0, weather: 'clear', weatherHeld: null,
       stats: { knocks: 0, falls: 0, jumps: 0, air: 0, coins: 0, cans: 0, photos: 0, jobs: 0, rescues: 0, stops: 0, rainKm: 0, nightKm: 0, regions: [], helped: 0 },
       photos: [], over: null, items: { can: 0, kit: g.kit || 0 }, parcels: 0, boost: null, forks: {}, later: [], met: [], seenAt: {},
@@ -73,7 +75,7 @@ export class Trip {
   static load(json, meta = null) {                  // throws if the save cannot be read
     const d = typeof json === 'string' ? JSON.parse(json) : json;
     if (!d || !d.v || d.v > SAVE_VERSION || !d.spec) throw new Error('not a saved trip');
-    const t = new Trip({ seed: d.seed, pack: d.pack, meta });
+    const t = new Trip({ seed: d.seed, pack: d.pack, bike: bikeOf(d.bike).id, meta });          // a save from before there was a choice: the Transalp
     for (const k of KEEP) if (d[k] !== undefined) t[k] = structuredClone(d[k]);
     t.rng.s = d.rng >>> 0;
     t._start(); t._loaded = true; t.at = t._resume = d.at == null ? null : d.at + RUN_UP; t._free = t.atStop && t.at === null;
@@ -148,7 +150,7 @@ export class Trip {
     // petrol, wear, clock
     const f = this.fx, surf = bike.surface || loc.surface || 'tarmac', wet = this.weather === 'rain', snowy = this.weather === 'snow' || surf === 'snow';
     if (!this._free && this.fuel > 0 && this.health > 0) {
-      let use = dx * B.FUEL_RATE * (B.FUEL_SURFACE[surf] || 1) * B.fuelByGas(clamp(bike.gas || 0, 0, 1)) * (f.mul.fuel || 1);
+      let use = dx * B.FUEL_RATE * (B.FUEL_SURFACE[surf] || 1) * B.fuelByGas(clamp(bike.gas || 0, 0, 1)) * (f.mul.fuel || 1) * B.thirst(bikeOf(this.bike).ride.tank);
       if (snowy) use *= f.mul.fuelSnow || 1;
       if (surf === 'sand') use *= f.mul.fuelSand || 1;
       if (this.boosted) use *= 0.9 - (f.add.boostFuel || 0);
@@ -223,7 +225,7 @@ export class Trip {
     if (!thing || (thing.kind === 'meet' && !who) || now < this._honkT || h.n >= 2) return null;
     this._honkT = now + 2.5; if (h.n && this.fun.chance(0.5)) return null;
     const a = answer(this.fun, thing, who, this._said); if (!a) return null;
-    h.n++; this._said = a.text; return { icon: a.icon, text: a.text, tone: 'info' };
+    h.n++; this._said = a.text; return { icon: a.icon, text: this.words(a.text), tone: 'info' };
   }
 
   // ---- the bike picked something up. quiet: a coin; count it, don't make a fuss
@@ -322,7 +324,7 @@ export class Trip {
     ids = ids || rollParts(this.rng, this.parts, 3, this.depth);
     if (!ids.length) { this.apply({ coins: 30 }); return back(); }
     return new Scene(this, { kind: 'parts', id: 'parts', title, sub: 'Choose one', art: 'parcel', text, options: [
-      ...ids.map(id => ({ id: `part_${id}`, label: PART[id].name, note: PART[id].text, icon: PART[id].icon, part: plain(PART[id]), act: () => { this.addPart(id); return back(); } })),
+      ...ids.map(id => ({ id: `part_${id}`, label: PART[id].name, note: PART[id].text, icon: PART[id].icon, part: plain(PART[id], this.bike), act: () => { this.addPart(id); return back(); } })),
       { id: 'coins', label: 'Rather have coins', icon: 'coin', leave: true, note: '+15 coins', act: () => { this.apply({ coins: 15 }); return back(); } }] });
   }
   openParcel(back) {
@@ -333,7 +335,7 @@ export class Trip {
   }
 
   // ---- what happens to you
-  say(icon, text, tone = 'info', cue) { this.outbox.push({ icon, text, tone, ...(cue ? { cue } : {}) }); }
+  say(icon, text, tone = 'info', cue) { this.outbox.push({ icon, text: this.words(text), tone, ...(cue ? { cue } : {}) }); }
   _coins(n) { this.coins = Math.max(0, this.coins + n); if (n > 0) this.stats.coins += n; }
   _parcel() { this.parcels++; this.say('parcel', 'A parcel to open at the next stop', 'good', 'parcel'); }
   apply(fx) {
@@ -348,7 +350,7 @@ export class Trip {
     if (fx.kit) { this.items.kit++; this.say('tools', 'A repair kit, for later', 'good', 'tools'); }
     if (fx.boost) { this.boost = { name: fx.boost, until: this.depth + 1 + (this.fx.add.boostLegs || 0) }; this.say('cup', `${fx.boost}: petrol lasts longer and knocks hurt less on the next road`, 'good'); }
     if (fx.photo) this.addPhoto(fx.photo);
-    if (fx.card) this.card(fx.card);
+    if (fx.card) this.card(this.words(fx.card));
     if (fx.later && !this.met.includes(fx.later.id) && !this.later.some(l => l.id === fx.later.id)) { this.later.push({ id: fx.later.id, depth: this.depth + fx.later.in, stop: !!fx.later.stop }); this.stats.helped++; }
     if (fx.job) { this.jobs.push(makeJob(fx.job, this)); this.say('parcel', `Job: ${makeJob(fx.job, this).text}`, 'info'); }
     if (fx.weather && this.weather !== fx.weather) { this.weather = fx.weather; this._refresh(); }
@@ -379,7 +381,7 @@ export class Trip {
       const n = this.photos.length, p = this.addPhoto(); this.photos.length = n + 1; p.url = url; p.sent = true; return p;
     }
     const part = B.partOfDay(this.time), light = part === 'night' ? 'night' : part === 'golden' || part === 'dusk' || part === 'dawn' ? 'golden' : 'day';
-    const p = { region: this.spec.region, light, part, weather: this.weather, km: Math.round(this.dist / 100) / 10, day: this.day, title: title || `${REGION[this.spec.region]}, ${DAYPART[part]}`, sent: false };
+    const p = { region: this.spec.region, light, part, weather: this.weather, km: Math.round(this.dist / 100) / 10, day: this.day, title: this.words(title) || `${REGION[this.spec.region]}, ${DAYPART[part]}`, sent: false };
     this.photos.push(p); this.stats.photos++;
     for (let i = 0; i < (this.fx.add.photoExtra || 0); i++) this.photos.push({ ...p, title: `${p.title}, again`, again: true });
     this.say('photo', p.title, 'good', 'photo');
@@ -391,7 +393,8 @@ export class Trip {
     this.cards.push(id);
     if (addCard(this.meta, id)) { this.newCards.push(id); this.say('postcard', `New postcard: ${POSTCARD[id].title}`, 'good', 'postcard'); }
   }
-  moment(w, text) { if (!this.moments.some(m => m.text === text)) this.moments.push({ w, text, km: Math.round(this.dist / 100) / 10 }); }
+  words(text) { return forBike(text, this.bike); }   // {bike} and {this|that}: see words.js
+  moment(w, text) { text = this.words(text); if (!this.moments.some(m => m.text === text)) this.moments.push({ w, text, km: Math.round(this.dist / 100) / 10 }); }
 
   // ---- hearsay about the fork ahead. Always true
   gossip(which) {
@@ -424,10 +427,10 @@ export class Trip {
   get canMul() { return this.fx.mul.can || 1; }
   get canSize() { return Math.round(B.SPARE_CAN * this.canMul); }
   get kitSize() { return Math.round(B.KIT * (this.fx.mul.tools || 1)); }
-  get topSpeed() { return Math.round((this.fx.mul.top || 1) * B.paceAt(this.spec.depth || 0)); }
+  get topSpeed() { return Math.round(bikeOf(this.bike).ride.top * (this.fx.mul.top || 1) * B.paceAt(this.spec.depth || 0)); }
   get limping() { return this.health < B.LIMP; }
   get gear() { return this.parts.map(id => PART[id].gear).filter(Boolean); }
-  get partList() { return this.parts.map(id => plain(PART[id])); }
+  get partList() { return this.parts.map(id => plain(PART[id], this.bike)); }
   get pairList() { return pairsOf(this.parts).map(p => ({ name: p.name, text: p.text })); }
   has(id) { return this.parts.includes(id); }
   price(v) { return Math.max(1, Math.round(v * B.priceAt(this.depth))); }
@@ -443,7 +446,7 @@ export class Trip {
   get mods() { const m = this._mods; m.limp = this.health < B.LIMP && this.health > 0; m.noFuel = this.fuel <= 0 || this.health <= 0; return m; }
   _refresh() {
     const f = (this.fx = gather(this.parts)), g = f.mul, m = this._mods, wet = this.weather === 'rain' ? g.gripWet || 1 : 1;
-    this.tank = 100 + (f.add.tank || 0); this.fuel = Math.min(this.fuel, this.tank);
+    this.tank = Math.round(100 * bikeOf(this.bike).ride.tank) + (f.add.tank || 0); this.fuel = Math.min(this.fuel, this.tank);
     const d = this.spec?.depth || 0; m.top = (g.top || 1) * B.paceAt(d) / B.TOP_AT_ONE; m.accel = (g.accel || 1) * B.pullAt(d); m.brake = g.brake || 1; m.bump = g.bump || 1; m.wind = g.wind || 1; m.weather = this.weather;
     m.grip = { tarmac: (g.gripTarmac || 1) * wet, gravel: (g.gripGravel || 1) * wet, dirt: (g.gripDirt || 1) * wet, sand: g.gripSand || 1, mud: (g.gripMud || 1) * wet, grass: (g.gripGrass || 1) * wet, puddle: g.gripWet || 1, ford: g.gripWet || 1, snow: g.gripSnow || 1, ice: g.gripIce || 1 };
   }
@@ -451,12 +454,12 @@ export class Trip {
   // ---- the end. Safe to call twice; the kilometres are only added to the scrapbook once
   summary() {
     if (this.over === 'home') this.card('home');
-    if (this.over) addTrip(this.meta, this);
+    if (this.over) { addTrip(this.meta, this); if (!this.meta.cards.bothbikes && BIKES.every(b => this.meta.rode[b.id])) this.card('bothbikes'); }
     const r = this.recorded || { longest: false, unlocks: [] }, best = this.moments.slice().sort((a, b) => b.w - a.w)[0];
     const people = this.met.map(id => ENCOUNTER[id]).filter(e => e.where === 'road' || e.chain).map(e => ({ id: e.id, name: e.who, art: e.art })), names = new Set(people.map(p => p.name));
     const n = this.log.length, here = this.log[n - 1];
     return {
-      over: this.over, km: Math.round(this.km * 10) / 10, dist: this.dist, days: this.day, time: this.time, stops: this.stats.stops, photos: this.photos, people: people.filter(p => names.delete(p.name)),
+      over: this.over, bike: this.bike, km: Math.round(this.km * 10) / 10, dist: this.dist, days: this.day, time: this.time, stops: this.stats.stops, photos: this.photos, people: people.filter(p => names.delete(p.name)),
       parts: this.partList, pairs: this.pairList, stats: this.stats, longest: r.longest, best: this.meta.stats.longestKm,
       title: this.atStop ? `As far as ${here.stopName}` : n > 1 && here.km < 0.5 ? `A little past ${this.log[n - 2].stopName}` : `On the way to ${here.stopName}`,
       why: { fuel: 'The tank ran dry, and it was a nice place to stop.', bike: 'The bike had done enough, and so had you.', home: 'You turned round, because you wanted to.' }[this.over] || '',

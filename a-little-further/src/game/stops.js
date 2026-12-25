@@ -5,11 +5,11 @@ import { ENCOUNTER, stopEvent } from './encounters.js';
 import { JOB, makeJob, offerJob, toKind } from './jobs.js';
 import { PART, rollParts } from './parts.js';
 import { Rng, mixSeed } from '../core/math.js';
-import { REGION, STOP, clock } from './words.js';
+import { REGION, STOP, clock, forBike } from './words.js';
 
 const HELLO = {
   fuel: ['Two pumps, one bell, and a smell you secretly like.', 'The pump hums a tune. It is always the same tune.', 'A dog, a pump and a rack of maps from other places.', 'Someone comes out wiping their hands. "Fill her up?"', 'The bell goes ding. Somebody inside says "Coming!" and is not.'],
-  garage: ['A radio, a cat, and a wall with the outline of every tool.', 'The mechanic looks at your bike first and at you second.', 'It smells of oil and toast in here.', '"Transalp," says somebody under a car, from the sound alone.', 'Every shelf is full, and she knows where everything is.'],
+  garage: ['A radio, a cat, and a wall with the outline of every tool.', 'The mechanic looks at your bike first and at you second.', 'It smells of oil and toast in here.', '"{Transalp|Honda. One cylinder, three hundred}," says somebody under a car, from the sound alone.', 'Every shelf is full, and she knows where everything is.'],
   cafe: ['Steamed-up windows and one free table.', 'The bell over the door is a bicycle bell.', 'There is pie. There is a sign that says THERE IS PIE.', 'Three people nod at you. That is the whole village.', 'Your gloves go on the radiator, next to four other pairs.'],
   market: ['Everything anyone ever put in a shed is for sale here.', 'Cheese, clocks, chairs, and a man asleep behind the clocks.', 'Somebody is selling a door. Somebody is trying it.', 'You came for nothing in particular, and they have that.', 'Awnings, elbows, and a very good smell from the left.'],
   camp: ['Flat grass, a tap, and someone already humming.', 'Four tents, one kettle, no hurry.', 'You park under a tree. The tree seems fine with it.', 'Someone is losing an argument with a tent.', 'A string of lights, a fire that is nearly a fire.'],
@@ -153,7 +153,7 @@ const canPrice = trip => Math.round(SPARE_CAN * petrolPrice(trip.depth) * 1.1);
 function shop(trip, title, text, factor) {
   const s = trip.stop, options = s.shelf.filter(id => !trip.has(id)).map(id => {
     const p = PART[id], cost = trip.price(p.price * factor), poor = trip.coins < cost;
-    return { id: `buy_${id}`, label: p.name, note: p.text, icon: p.icon, cost, disabled: poor, why: poor ? 'Not enough coins' : '', part: plain(p), act: () => {
+    return { id: `buy_${id}`, label: p.name, note: p.text, icon: p.icon, cost, disabled: poor, why: poor ? 'Not enough coins' : '', part: plain(p, trip.bike), act: () => {
       trip.apply({ coins: -cost }); trip.addPart(id); s.shelf = s.shelf.filter(x => x !== id); s.bought++;
       return hub(trip, `${p.name}: fitted, tested, admired from both sides.`);
     } };
@@ -166,4 +166,4 @@ function shop(trip, title, text, factor) {
   options.push({ id: 'back', label: 'Back', icon: 'back', leave: true, act: () => hub(trip, s.hello) });
   return new Scene(trip, { kind: 'shop', id: 'shop', title, sub: `You have ${trip.coins} coins`, art: s.kind, text, options });
 }
-export const plain = p => ({ id: p.id, name: p.name, text: p.text, icon: p.icon, rarity: p.rarity, seen: !!p.gear });
+export const plain = (p, bike) => ({ id: p.id, name: forBike(p.name, bike), text: forBike(p.text, bike), icon: p.icon, rarity: p.rarity, seen: !!p.gear });

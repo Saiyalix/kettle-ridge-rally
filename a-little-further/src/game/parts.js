@@ -1,4 +1,5 @@
 // Things you can add to the bike or carry. Effects are data; trip.js reads them.
+// Names and texts fit both bikes; {this|that} = the Transalp's words, the CRF's words (words.js, forBike). The effect is the same.
 // mul: multiplied together, add: added up, set: switched on. gear: what is seen on the bike.
 import { Rng } from '../core/math.js';
 
@@ -10,12 +11,12 @@ export const PARTS = [
   P('panniers', 'Panniers', 'Jobs pay half as much again.', 2, 42, 'sidebags', { mul: { jobPay: 1.5 }, add: { jobRoom: 1 } }, 'panniers'),
   P('tankbag', 'Tank bag', 'Full of biscuits. A warm drink lasts one stretch longer.', 1, 26, 'biscuit', { add: { boostLegs: 1 } }, 'tankbag'),
   P('sidebag', 'Side bag', 'Every parcel holds one more thing to choose from, and a few coins.', 1, 26, 'bag', { add: { parcelPick: 1, parcelCoins: 8 } }, 'sidebag'),
-  P('crashbars', 'Big crash bars', 'Knocks and falls hurt the bike a third less.', 2, 46, 'crashbars', { mul: { knock: 0.67, crash: 0.67 } }, 'crashbars_plus'),
-  P('handguards', 'Big hand guards', 'Knocks hurt the bike a third less. Branches tickle.', 1, 28, 'shield', { mul: { knock: 0.67 } }, 'handguards'),
+  P('crashbars', '{Big crash bars|Crash bars}', 'Knocks and falls hurt the bike a third less.', 2, 46, 'crashbars', { mul: { knock: 0.67, crash: 0.67 } }, 'crashbars_plus'),
+  P('handguards', '{Big hand guards|Wide wind shields}', '{Knocks|They click on to the Barkbusters. Knocks} hurt the bike a third less. Branches tickle.', 1, 28, 'shield', { mul: { knock: 0.67 } }, 'handguards'),
   P('foglights', 'Fog lights', 'You spot more: coins are worth 2 extra at night and in fog.', 1, 28, 'lamp', { add: { coinDark: 2 } }, 'foglights'),
-  P('knobblies', 'Knobbly tyres', 'Much better hold on gravel, dirt, sand and mud. A hum on tarmac.', 2, 44, 'tyre',
+  P('knobblies', '{Knobbly tyres|Fresh knobblies}', '{Much|Sharper blocks than the ones you wore down: much} better hold on gravel, dirt, sand and mud. A hum on tarmac.', 2, 44, 'tyre',
     { mul: { gripGravel: 1.15, gripDirt: 1.18, gripSand: 1.18, gripMud: 1.3, gripGrass: 1.15, gripTarmac: 0.97 } }, 'knobblies'),
-  P('windscreen', 'Touring screen', 'Petrol lasts a little longer, and side wind matters half as much.', 2, 42, 'windscreen', { mul: { fuel: 0.93, wind: 0.5 } }, 'windscreen'),
+  P('windscreen', '{Touring screen|Little rally screen}', 'Petrol lasts a little longer, and side wind matters half as much.', 2, 42, 'windscreen', { mul: { fuel: 0.93, wind: 0.5 } }, 'windscreen'),
   P('jerrycan', 'Jerrycan', 'One spare can now, and it is topped up free whenever you buy petrol.', 2, 48, 'can', { set: { jerrycan: 1 }, now: { can: 1 } }, 'jerrycan'),
   P('basketdog', 'Dog in a basket', 'Sniffs out 5 coins every kilometre. Expects no salary.', 3, 58, 'basket', { add: { coinKm: 5 } }, 'basketdog'),
   P('flag', 'Little flag', 'People are pleased to see you: 6 coins from everyone you stop for.', 1, 24, 'flag', { add: { meetCoins: 6 } }, 'flag'),
@@ -23,8 +24,8 @@ export const PARTS = [
   P('lantern', 'Camp lantern', 'Camps mend the bike twice as much. Coins are worth 1 extra at night.', 1, 26, 'lantern', { mul: { camp: 2 }, add: { coinDark: 1 } }, 'lantern'),
   P('teddy', 'Lucky teddy', 'The first fall after every stop costs nothing. Nobody knows how.', 2, 44, 'teddy', { set: { teddy: 1 } }, 'teddy'),
   // not seen
-  P('bigtank', 'Long-range tank', 'A quarter more petrol fits in.', 3, 60, 'tank', { add: { tank: 25 }, now: { fuel: 25 } }),
-  P('carb', 'Clean carburettors', 'The bike uses an eighth less petrol.', 2, 46, 'engine', { mul: { fuel: 0.875 } }),
+  P('bigtank', '{Long-range tank|The biggest Acerbis}', '{A|They make one size up from yours. A} quarter more petrol fits in.', 3, 60, 'tank', { add: { tank: 25 }, now: { fuel: 25 } }),
+  P('carb', 'Clean {carburettors|injector}', 'The bike uses an eighth less petrol.', 2, 46, 'engine', { mul: { fuel: 0.875 } }),
   P('oiler', 'Chain oiler', 'The bike wears half as fast.', 1, 30, 'oil', { mul: { wear: 0.5 } }),
   P('springs', 'Soft springs', 'Potholes and hard landings do no harm.', 2, 38, 'spring', { mul: { bump: 0.7, bumpHurt: 0 } }),
   P('pads', 'Fresh brake pads', 'Stops a good bit sooner.', 1, 24, 'brakes', { mul: { brake: 1.22, knock: 0.9 } }),

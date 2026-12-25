@@ -7,7 +7,7 @@
 //   lift     metres the thing floats above y (coins over a ramp), else 0
 //   solids   for solid things: the circles you can hit
 //   data     pothole, mud, puddle, ice, sand : { len, wide }  half length along and half width across the road (an oval)
-//            ford    : { len, level, stream }  half length along the road; goes right across; level = the water
+//            ford    : { len, level, deep, stream }  half length along the road; goes right across; level = the water, deep = metres in the middle (fords.js)
 //            branch  : { len }  metres, lies across; ridden over as a 7 cm hump      log : { len }  solid
 //            ramp    : { up, top, down, wide, high }  see rampHeight        photo : { side }
 //            sheep, cow : { state: 'graze' | 'walk' | 'flee' }       tractor, camper : { len }
@@ -15,6 +15,7 @@
 //   extra kind 'sand' = a drift of sand on the road (Coast, Red Canyon).
 
 import { clamp, lerp, smoothstep, Rng, mixSeed, approach, wrapAngle } from '../core/math.js';
+import { makeFord } from './fords.js';
 
 const TREATS = ['can', 'tools', 'parcel'];
 
@@ -119,8 +120,8 @@ export function placeThings(leg, seed) {
     let best = null, bv = -1e9;
     for (let s = S0 + 60; s < S1 - 60; s += 8) {
       if (bend(s - 45, s + 30) > 1 / 90) continue;
-      if (Math.max(Math.abs(y(s) - y(s - 20)), Math.abs(y(s) - y(s + 20))) > 20 * 0.055) continue;
-      const v = (y(s - 40) + y(s + 40)) / 2 - y(s) + rng.next() * 0.4 - Math.abs(y(s + 10) - y(s - 10)) * 1.5; if (v > bv) { bv = v; best = s; }
+      const slope = Math.max(Math.abs(y(s) - y(s - 20)), Math.abs(y(s) - y(s + 20))) / 20; if (slope > 0.05) continue;
+      const v = (y(s - 40) + y(s + 40)) / 2 - y(s) + rng.next() * 0.4 - Math.abs(y(s + 10) - y(s - 10)) * 1.5 - (seen(s - 6) ? 0 : 1.2) - (slope > 0.035 ? 0.4 : 0) - Math.max(0, Math.abs(y(s + 60) - y(s)) - 2.2, Math.abs(y(s - 60) - y(s)) - 2.2); if (v > bv) { bv = v; best = s; }
     }
     if (best !== null) makeFord(leg, best, rng, add, used);
   }
@@ -269,25 +270,6 @@ export function placeThings(leg, seed) {
   }
   leg.pads.forEach(p => { if (p.s === undefined) p.s = leg.stop.s; });
   sortThings(leg);
-}
-
-function makeFord(leg, s, rng, add, used) {
-  used.push([s - 34, s + 34]);
-  for (let i = 1; i < leg.n - 1; i++) { const q = Math.abs(i * leg.step - s); if (q < 20) { const c = Math.cos(q / 20 * Math.PI / 2); leg.y[i] -= 0.55 * c * c; } }
-  const a = leg.at(s, 0), level = a.y + 0.17, len = 6.2;
-  const t = add('ford', 'trouble', s, 0, { r: len, data: { len, wide: leg.at(s, 0).w + 3, level, reach: Math.hypot(len, 9) } });
-  leg.patches.push(t);
-  // the stream: from the left to the right or the other way, winding, 90 m or so on both sides. Water levels are set when the land is known.
-  const flow = rng.sign(), pts = []; let bend = rng.range(-0.3, 0.3);
-  const left = [], right = [];
-  for (const side of [-1, 1]) {
-    let p = leg.at(s, side * 0), h = a.heading - side * Math.PI / 2 + bend * side, x = p.x, z = p.z, turn = 0;
-    for (let i = 0; i < 9; i++) { (side < 0 ? left : right).push({ x, z, y: level, w: i < 2 ? 3.4 : lerp(3.2, 1.6, (i - 1) / 8), far: i * 11 }); if (i > 0) { turn = clamp(turn + rng.range(-0.25, 0.25), -0.35, 0.35); h += turn; } x += Math.sin(h) * 11; z += Math.cos(h) * 11; }
-  }
-  for (let i = left.length - 1; i > 0; i--) pts.push(left[i]);
-  pts.push(...right);
-  const w = { type: 'stream', leg, s, pts, ford: t, flow, level };
-  t.data.stream = w; leg.waters.push(w);
 }
 
 // ---------------------------------------------------------------- every step: collecting, animals, slow traffic

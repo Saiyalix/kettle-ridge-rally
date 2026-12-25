@@ -8,10 +8,10 @@ export class Scene {
   #acts; #trip; #next; #done = false;
   // options: [{ id, label, note, icon, cost, disabled, why, part, act: () => Scene | null }]
   constructor(trip, { kind, id, title, sub = '', art = '', text = '', speaker = '', options, last = false }) {
-    this.#trip = trip;
+    const w = t => trip.words(t); this.#trip = trip; text = w(text);
     this.#acts = new Map(options.map(o => [o.id, o.act]));
-    Object.assign(this, { kind, id, title, sub, art, text, speaker, toasts: trip.outbox.splice(0), last: last && text.length <= LAST_WORDS });
-    this.options = options.map(({ act, ...o }) => ({ note: '', icon: '', cost: 0, disabled: false, why: '', part: null, leave: false, ...o }));
+    Object.assign(this, { kind, id, title: w(title), sub: w(sub), art, text, speaker: w(speaker), toasts: trip.outbox.splice(0), last: last && text.length <= LAST_WORDS });
+    this.options = options.map(({ act, ...o }) => ({ icon: '', cost: 0, disabled: false, why: '', part: null, leave: false, ...o, label: w(o.label), note: w(o.note || '') }));
   }
   choose(id) {                                      // a double tap gives the same answer, not a second helping
     if (this.#done) return this.#next;
@@ -87,7 +87,7 @@ export function troubleScene(trip) {
       options: [{ ...GO(more ? 'Next' : 'Ride on'), act: () => troubleScene(trip) }] });
   };
   if (kind === 'fuel' && trip.items.can) options.push({ id: 'can', label: 'Pour in the spare can', icon: 'can', note: `+${trip.canSize}% petrol. You carry ${trip.items.can}.`,
-    act: () => { trip.useItem('can'); return next('Glug, glug, glug. The Transalp clears its throat and starts.'); } });
+    act: () => { trip.useItem('can'); return next('Glug, glug, glug. The {bike} {clears its throat|shakes itself like a dog} and starts.'); } });
   if (kind === 'bike' && trip.items.kit) options.push({ id: 'kit', label: 'Get the repair kit out', icon: 'tools', note: `Mends ${trip.kitSize}%. You carry ${trip.items.kit}.`,
     act: () => { trip.useItem('kit'); return next('Two cable ties, some tape and a word with the bike. It will do.'); } });
   if (kind === 'fuel' && trip.toStop > -45 && trip.toStop < 400 && !trip.atStop) options.push({ id: 'push', label: `Push it to ${trip.spec.stopName}`, icon: 'walk', note: 'It is close. Takes an hour, and a bit of puff.',

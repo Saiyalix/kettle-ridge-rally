@@ -1,11 +1,13 @@
 // Things on and beside the road: treats, trouble, animals, slow traffic, people in lay-bys. Refilled every frame from the live legs.
 import * as THREE from 'three';
-import { THINGS, LOOKS, EXTRAS, JOINTS, thing, hasFar, van, camper, motorbike, stall } from './actor-models.js';
+import { THINGS, LOOKS, PADDLERS, EXTRAS, JOINTS, thing, hasFar, van, camper, motorbike, stall } from './actor-models.js';
 import { Geo, lin, make } from './geo.js';
 import { Figure } from './figure.js';
 import { lit, FINISH, SOFT } from './materials.js';
 import { LV, N, pipe, rnd, setLevel, shadeOf } from './craft.js';
 import { REGIONS } from './palettes.js';
+import { plop } from './water.js';
+import { stone } from './props.js';
 import { hashString, hash2, clamp, damp, wrapAngle, TAU } from '../core/math.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _sph = new THREE.Sphere(), WHITE = [1, 1, 1];
@@ -30,7 +32,7 @@ const COWS = ['#a8623a', '#8a4a2e', '#c98a58', '#5a4038'].map(lin);
 
 export class Actors {
   constructor(root, M, fx) {
-    this.root = root; this.M = M; this.fx = fx; this.pools = {}; this.meets = new Map(); this.ramps = new Map(); this.route = null; this.t = 0; this.low = false;
+    this.root = root; this.M = M; this.fx = fx; this.pools = {}; this.meets = new Map(); this.ramps = new Map(); this.paddlers = new Map(); this.route = null; this.t = 0; this.low = false;
     this.walk = walker(); this.walkShade = walkShade(); this.fill();
     // soft round glow behind things worth picking up; it always faces you
     this.glowMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uO: { value: 1 } },
@@ -56,10 +58,10 @@ export class Actors {
     const near = THINGS[kind]?.near, P = (near && Math.hypot(x - this.cx, z - this.cz) > near && this.pools[kind + '_far']) || this.pools[kind]; if (!P || P.n >= P.cap) return; _e.set(rx, ry, rz); _q.setFromEuler(_e); _p.set(x - this.ox, y, z - this.oz); if (typeof s === 'number') _s.set(s, s, s); else _s.set(s[0], s[1], s[2]);
     _m.compose(_p, _q, _s); P.mesh.instanceMatrix.array.set(_m.elements, P.n * 16); P.mesh.instanceColor.array.set(col, P.n * 3); if (P.a && an) P.a.array.set(an, P.n * 4); P.n++;
   }
-  clear() { for (const m of this.meets.values()) this.drop(m); this.meets.clear(); for (const r of this.ramps.values()) { this.root.remove(r); r.geometry.dispose(); } this.ramps.clear(); }
+  clear() { for (const m of [...this.meets.values(), ...this.paddlers.values()]) if (m) this.drop(m); this.meets.clear(); this.paddlers.clear(); for (const r of this.ramps.values()) { this.root.remove(r); r.geometry.dispose(); } this.ramps.clear(); }
   setRoute(r) { this.clear(); this.route = r; }
   drop(m) { this.root.remove(m.group); m.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-  removeLeg(leg) { for (const [t, m] of this.meets) if (t.leg === leg) { this.drop(m); this.meets.delete(t); } for (const [t, m] of this.ramps) if (t.leg === leg) { this.root.remove(m); m.geometry.dispose(); this.ramps.delete(t); } }
+  removeLeg(leg) { for (const [t, m] of this.paddlers) if (t.leg === leg) { if (m) this.drop(m); this.paddlers.delete(t); } for (const [t, m] of this.meets) if (t.leg === leg) { this.drop(m); this.meets.delete(t); } for (const [t, m] of this.ramps) if (t.leg === leg) { this.root.remove(m); m.geometry.dispose(); this.ramps.delete(t); } }
 
   // Fills all pools. v: { bike, camX, camZ, frustum, originX, originZ, night, slope }
   update(dt, v) {
@@ -72,6 +74,7 @@ export class Actors {
       const h = (o._id % 1000) / 1000, k = o.kind;
       if (o.gone) { if (o._seen) { o._seen = false; if (o.group === 'treat') this.fx.sparkle(o.x, o.y + (o.lift || 0) + 0.8, o.z, k === 'photo' ? [1, 1, 1] : [1, 0.86, 0.35], k === 'coin' ? 9 : 16); } continue; }
       if (k === 'meet') { if (!this.meets.has(o) && d < 260 && !made) { this.meets.set(o, this.meet(o)); made = true; } continue; }
+      if (k === 'ford') { if (!this.paddlers.has(o) && d < 140 && !made) { const m = this.paddler(o, v); this.paddlers.set(o, m); made = !!m; } continue; }
       if (k === 'ramp') { if (!this.ramps.has(o) && d < 280 && !made) { this.ramps.set(o, this.ramp(o)); made = true; } continue; }
       _sph.center.set(o.x - v.originX, o.y + 1, o.z - v.originZ); _sph.radius = 4; if (!fr.intersectsSphere(_sph) && d > 25) continue; o._seen = true;
       if (k === 'coin') { const g = 1 + clamp((d - 25) / 95, 0, 1.3) * 1.5, y = o.y + (o.lift || 0) + 0.72 * (0.6 + 0.4 * g) + Math.sin(t * 2.4 + o.s * 0.35) * 0.07 * g; this.put('coin', o.x, y, o.z, t * 2.6 + o.s * 0.12, g); if (d > 14 && d < 210) this.glint(o, y, d, dt); if (this.low && d < 50) this.put('blob', o.x, o.y + 0.03, o.z, 0, 0.26); }
@@ -95,6 +98,7 @@ export class Actors {
       }
     }
     for (const [o, m] of this.meets) { if (!this.route.legs.includes(o.leg)) { this.drop(m); this.meets.delete(o); continue; } this.moveMeet(o, m, dt, v); }
+    for (const [o, m] of this.paddlers) if (m) this.movePaddler(o, m, dt, v);
     for (const k in T) { const P = T[k], m = P.mesh; m.count = P.n; m.visible = P.n > 0; if (!P.n) continue; m.position.set(this.ox, 0, this.oz); for (const [a, w] of [[m.instanceMatrix, 16], [m.instanceColor, 3], [P.a, 4]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, P.n * w); a.needsUpdate = true; } }
   }
   // Now and then a star of light runs along the treats, from one to the next, so a row of them leads your eye.
@@ -119,6 +123,26 @@ export class Actors {
     m.turn = damp(m.turn, near ? clamp(face, -1.35, 1.35) : 0, 2.2, dt); m.look = damp(m.look, near ? clamp(wrapAngle(face - m.turn), -0.95, 0.95) : 0, 7, dt); m.wave = damp(m.wave, near && d > 5 ? 1 : 0, 4, dt); const t = this.t + m.h;
     for (const w of [m.who, m.twin]) if (w) w.pose(t, { turn: m.turn, look: m.look, wave: m.wave, near, talk: near && d < 12, jump: w.h ? 1.6 : 1 });
     const b = m.L.body; if (b === 'sheep' || b === 'dog' || b === 'goat') { const low = Math.sin(t * 0.5) > 0.4, dog = b === 'dog'; m.nod = damp(m.nod || 0, !dog && !near && low ? 1 : 0, 2.2, dt); this.put(b, o.x, m.y + (b === 'goat' && m.L.extra ? 0.76 : 0) + (dog ? Math.abs(Math.sin(t * 7)) * 0.05 * m.wave : 0), o.z, o.heading + m.turn * (b === 'goat' ? 0.3 : 0.7), dog ? 1.25 : 1.05, WHITE, [0, 0, m.nod * (b === 'goat' ? 0.55 : 0.95) + 0.03 * Math.sin(t * 5) * m.nod, clamp(m.look + m.turn * (b === 'goat' ? 0.7 : 0.3), -1.1, 1.1)]); }
+  }
+  // ---- now and then somebody sits on a stone by a ford, feet in the water. Only to look at: no stop, no button. Not at night, in the rain, or where it freezes
+  paddler(o, v) {
+    const w = o.data?.stream, R = this.route, h = hashString(`${o.leg.spec.key} ford`); if (!w || h % 5 > 1 || v.night > 0.4 || ['rain', 'snow'].includes(o.leg.spec.weather) || o.leg.spec.region === 'snow') return null;
+    const P = w.pts, mid = w.mid ?? P.length >> 1, L = {};
+    for (let k = 0; k < 16; k++) {
+      const i = mid + (((h >>> 3) + k) % 2 ? 0 : -1), a = P[i], b = P[i + 1]; if (!a || !b) continue; const near = i === mid ? a : b, far = i === mid ? b : a, u = 0.55 + 0.4 * (((h >>> 5) + k * 3) % 8) / 8, cx = near.x + (far.x - near.x) * u, cz = near.z + (far.z - near.z) * u, l = near.y + (far.y - near.y) * u;
+      const len = Math.hypot(far.x - near.x, far.z - near.z), s = (k >> 1) % 2 ? 1 : -1, nx = -(far.z - near.z) / len * s, nz = (far.x - near.x) / len * s; let q = 0.6; while (q < 9 && R.height(cx + nx * q, cz + nz * q) < l) q += 0.1; if (q >= 9 || q < 0.9) continue;
+      const x = cx + nx * (q + 0.12), z = cz + nz * (q + 0.12), y = R.height(x, z), tx = x - nx * 0.52, tz = z - nz * 0.52; if (y > l + 0.22 || R.height(tx, tz) > l - 0.03) continue;                  // the bank must be low, and the feet must get wet
+      R.locate(x, z, L); if (L.dist - L.halfWidth < 4 || (R.solidsNear?.(x, z, []) || []).some(t => Math.hypot(t.x - x, t.z - z) < t.r + 0.9)) continue;
+      const G = new THREE.Group(), look = PADDLERS[(h >>> 7) % PADDLERS.length], m = { group: G, who: new Figure({ ...look, sit: 0.43 }, this.M.solid, { h: (h % 100) / 16 }), todo: [], x, z, l, feet: [tx, tz], nx, nz, wave: 0, look: 0, kick: 1 }, H = look.h || 1, g0 = y - l;
+      m.who.place(0, -0.06 - 0.37 * H, 0); G.add(m.who.group); m.todo.push(() => { const q = new THREE.Mesh(make(g => { const top = 0.43 * H - 0.02; g.surf('stone').col('#a9a294'); stone(g, 0, (g0 - 0.15 + top) / 2, -0.10, 0.36, (top - g0 + 0.15) / 2 + 0.03, 0.34, h % 9); for (const e of [0, 1]) g.in(0.62 + e * 0.17, g0 - 0.01, -0.22 + e * 0.05, 0.3 - e * 0.5, () => { g.surf('leather').col(look.boot || '#5a4636'); g.rbox(0, 0, 0.03, 0.10, 0.08, 0.26, 0.03); g.lathe(0, 0.05, -0.05, [[0.050, 0], [0.054, 0.10], [0.060, 0.17], [0.046, 0.17]], N(10, 8, 6)); }); }), this.M.solid); q.castShadow = q.receiveShadow = true; G.add(q); }, ...m.who.steps);
+      G.position.set(x, l, z); G.rotation.y = Math.atan2(-nx, -nz); this.root.add(G); return m;
+    }
+    return null;
+  }
+  movePaddler(o, m, dt, v) {
+    if (m.todo.length) m.todo.shift()(); const dx = v.bike.x - m.x, dz = v.bike.z - m.z, d = Math.hypot(dx, dz), near = d < 45, face = wrapAngle(Math.atan2(dx, dz) - m.group.rotation.y); m.group.visible = Math.hypot(m.x - v.camX, m.z - v.camZ) < 220;
+    m.look = damp(m.look, near ? clamp(face, -1.15, 1.15) : 0, 5, dt); m.wave = damp(m.wave, near && d > 5 ? 1 : 0, 4, dt); m.who.pose(this.t + m.who.h, { look: m.look, wave: m.wave, near, jump: 0 });
+    if (dt > 0 && d < 60 && (m.kick -= dt) < 0) { m.kick = 0.9 + Math.random() * 1.6; const e = Math.random() < 0.5 ? 0.12 : -0.12, x = m.feet[0] + m.nz * e, z = m.feet[1] - m.nx * e; if (!plop(x, z, 0.10)) this.fx.ring(x, m.l + 0.02, z, 0.8, 1.4, 0.35); }   // toes make rings: real waves near you, drawn ones further away
   }
   // ---- a ramp of planks on a bed of earth, exactly the shape you ride on
   ramp(o) {

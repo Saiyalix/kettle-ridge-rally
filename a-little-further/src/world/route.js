@@ -25,12 +25,14 @@
 // leg.features = [{ type:'esses'|'view'|'avenue'|'hairpins'|'causeway', s0, s1 }]: the special bits of a leg.
 //   route.wayBack(x, z, out) -> { x, z, dist, heading, s, d, leg }: the nearest point of the road you were on; heading = which way the road goes there.
 
-import { Rng, mixSeed, clamp } from '../core/math.js';
+import { Rng, mixSeed, clamp, smoothstep } from '../core/math.js';
 import { REGION_IDS } from './regions.js';
 import { Leg, makeLine, makeHeights, makeStop, makeSign } from './leg.js';
 import { placeThings, updateThings, inPatch, sortThings, closeRoad } from './things.js';
 import { placeDetour } from './detours.js';
 import { Ground, chunkKey, weightsAt, lakeRim, CHUNK, CELL, SHOULDER } from './terrain.js';
+import { RELIEF, reliefOf } from './relief.js';
+import { TRACK } from './fords.js';
 import { scatterChunk, placeRoadside, placeLake, settleStreams } from './scatter.js';
 
 const RUN_UP = 120, MAKE_AHEAD = 850, LOSE_OTHER = 330, KEEP_BEHIND = 1000, GHOST_KEEP = 760, FORGET = 1700, LINES = { fence: 1, hedge: 1, wall: 1 };
@@ -192,7 +194,7 @@ export class Route {
     if (cell) {
       G.over(x, z, 0); const h = G.hit, on = h.leg && Math.abs(h.d) <= h.w + 0.3;
       if (cell.patches) for (const t of cell.patches) if ((on || t.kind === 'ford') && inPatch(t, x, z)) { if (t.kind !== 'ford' || on) return t.kind; }
-      if (on) return h.leg.surfaceAt((h.i + h.t) * h.leg.step);
+      if (on) { const s = (h.i + h.t) * h.leg.step; if (h.leg.rills) for (const q of h.leg.rills) if (s > q.s0 && s < q.s1 && Math.abs(h.d - q.side * TRACK) < q.w) return 'puddle'; return h.leg.surfaceAt(s); }
     }
     const c = G.chunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK));
     for (const p of c.pads) { const dx = x - p.x, dz = z - p.z; if (Math.abs(dx * p.sin + dz * p.cos) < p.hl + 0.5 && Math.abs(dz * p.sin - dx * p.cos) < p.hw + 0.5) return p.ground; }
@@ -201,6 +203,32 @@ export class Route {
     if (k === 4) return c.weights[o * 6 + 5] > 0.5 ? 'snow' : 'scree';
     let b = 0; for (let r = 1; r < 6; r++) if (c.weights[o * 6 + r] > c.weights[o * 6 + b]) b = r;
     return OFF[b];
+  }
+  // The small shape of the ground here (relief.js), metres above or below height(): what a wheel feels. Soft from one kind of ground into the next.
+  // For two wheels 120 times a second: no garbage, about a millionth of a second. The camera, the robot and everything that stands keeps to height().
+  relief(x, z) {
+    const G = this.ground, h = G.hit, k = chunkKey(Math.floor(x / 16), Math.floor(z / 16)), cell = G.cells.get(k); G.over(x, z, 0);
+    const L = h.leg; let w = h.w; if (L && L.side && L.prev && L.prev.next && h.i * L.step < L.mouth + 12 && (h.d > 0) === (L.side === 'left')) for (const o of L.prev.next) if (o.w[h.i] > w) w += (o.w[h.i] - w) * smoothstep(L.mouth + 12, L.mouth, h.i * L.step + h.t * L.step);      // where two roads part, the wider one says where the road ends
+    const e = L ? Math.abs(h.d) - w : 9, off = e <= 0 ? 0 : e >= 0.6 ? 1 : smoothstep(0, 0.6, e); let along = 0, across = 99; Q[0] = Q[1] = Q[2] = Q[3] = 0;
+    if (off < 1) {
+      const s = (h.i + h.t) * L.step; along = L.startDist + s; across = h.d;
+      const m = L.prev || L.fromRoad !== L.spec.road ? smoothstep(L.mouth - 2, L.mouth + 2, s) : 1; blend(RELIEF[L.spec.road], 1); if (m < 1) blend(RELIEF[L.fromRoad], 1 - m);
+      Q[2] *= smoothstep(L.length, L.length - 14, s) * (L.side ? smoothstep(L.mouth, L.mouth + 14, s) : 1);                    // no washboard where two roads part
+      if (cell && cell.patches) for (const t of cell.patches) if (t.kind !== 'ford') { const w = within(t, x, z); if (w > 0) blend(RELIEF[t.kind], w); }
+    }
+    if (off > 0) {
+      const c = G.chunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK)), n = c.n, fx = clamp((x - c.x0) / CELL, 0, n - 1e-6), fz = clamp((z - c.z0) / CELL, 0, n - 1e-6), ix = fx | 0, iz = fz | 0, u = fx - ix, v = fz - iz;
+      let grass = 0, sand = 0, snow = 0, scree = 0;
+      for (let q = 0; q < 4; q++) {
+        const o = (iz + (q >> 1)) * (n + 1) + ix + (q & 1), w = (q & 1 ? u : 1 - u) * (q >> 1 ? v : 1 - v), K = c.kind[o], W = c.weights, white = W[o * 6 + 5], dry = W[o * 6 + 4];
+        if (K === 4) { snow += w * white; scree += w * (1 - white); } else if (K === 1 || K === 2) { snow += w * white; sand += w * (1 - white); } else { snow += w * white; sand += w * dry; grass += w * (1 - white - dry); }
+      }
+      const g = RELIEF.grass, a = RELIEF.sand, b = RELIEF.snow, r = RELIEF.scree; let l = grass * g[0] + sand * a[0] + snow * b[0] + scree * r[0], i = grass * g[1] + sand * a[1] + snow * b[1] + scree * r[1];
+      for (const p of c.pads) { const dx = x - p.x, dz = z - p.z, o = Math.max(Math.abs(dx * p.sin + dz * p.cos) - p.hl, Math.abs(dz * p.sin - dx * p.cos) - p.hw); if (o < 0.8) { const w = 1 - smoothstep(0.2, 0.8, o), R = RELIEF[p.ground] || g; l += (R[0] - l) * w; i += (R[1] - i) * w; } }
+      Q[0] += (l - Q[0]) * off; Q[1] += (i - Q[1]) * off; Q[2] *= 1 - off; Q[3] *= 1 - off;
+    }
+    if (cell && cell.patches) for (const t of cell.patches) if (t.kind === 'ford') { const w = within(t, x, z); if (w > 0) blend(RELIEF.ford, w); }
+    return reliefOf(Q[0], Q[1], Q[2], Q[3], x, z, along, across);
   }
   regionWeights(x, z, out = new Float32Array(6)) { return weightsAt(this.ground.chunk(Math.floor(x / CHUNK), Math.floor(z / CHUNK)), x, z, out); }
   regionMix(x, z, out = {}) {
@@ -297,6 +325,15 @@ export class Route {
 }
 
 const NONE = Object.freeze([]), W = new Float32Array(6), OFF = REGION_IDS.map(id => ({ canyon: 'sand', snow: 'snow' })[id] || 'grass');
+
+// relief(): the four numbers of the ground here, and how far something counts, 0 at the rim to 1 from 0.6 m inside.
+const Q = new Float64Array(4);
+const blend = (r, w) => { for (let j = 0; j < 4; j++) Q[j] += (r[j] - Q[j]) * w; };
+function within(t, x, z) {
+  const D = t.data, dx = x - t.x, dz = z - t.z, al = dx * D.sin + dz * D.cos, ac = dz * D.sin - dx * D.cos; let e;
+  if (t.kind === 'ford') e = Math.min(D.len - Math.abs(al), D.wide - Math.abs(ac)); else { const a = al / D.len, b = ac / D.wide; e = (1 - Math.sqrt(a * a + b * b)) * Math.min(D.len, D.wide); }
+  return e <= 0 ? 0 : e >= 0.6 ? 1 : smoothstep(0, 0.6, e);
+}
 
 // Distance from a point to a leg near s.
 function distTo(leg, x, z, s) {

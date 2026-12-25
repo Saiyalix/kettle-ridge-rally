@@ -35,7 +35,7 @@
 // WATER. The sea is always at y = 0, and everything that is not sea is above 0: one flat sheet at y = 0 near the bike is right.
 //   leg.sea : 0, or the side the sea is on (-1 left, 1 right).
 //   route.waters -> [{ type:'lake', leg, x, z, r, level }                a flat disc of radius r*1.35 at height `level` is right
-//                    { type:'stream', leg, pts:[{x, y, z, w}], ford }]    a ribbon through pts (y = water level, w = half width)
+//                    { type:'stream', leg, pts:[{x, y, z, w}], ford, ... }]   see fords.js
 //   route.water(x, z) -> the level when this spot is under water, else null.
 //
 // COLOURS / REGIONS
@@ -327,7 +327,7 @@ export class Ground {
           for (const w of lakes) h = lakeShape(w, px, pz, h);
           if (t < 1) { const r = NY[o] - DROP; h = r + (h - r) * t; if (t < 0.5 && kind === 1) kind = 0; }
         } else h = NY[o] - DROP;
-        for (const w of streams) h = streamShape(w, px, pz, h, edge);
+        BANK.v = 0; for (const w of streams) h = streamShape(w, px, pz, h, edge); if (BANK.v && kind !== 3) kind = BANK.v;
         if (trails.length && edge > BENCH) { const m = smoothstep(BENCH, BENCH + 7, edge); for (const q of trails) h += (trailShape(q, px, pz, h) - h) * m; }
         for (const p of pads) {
           const dx = px - p.x, dz = pz - p.z, al = dx * p.sin + dz * p.cos, ac = dz * p.sin - dx * p.cos;
@@ -352,7 +352,7 @@ export class Ground {
 
 // Which roads can matter to a chunk whose centre is `d` from the nearest one (half a chunk's diagonal of slack on both sides).
 const reach = d => (d + 46) * (1 + SPREAD) + KERNEL + 46 + 24;
-const WV = new Float32Array(6), KIND = { v: 0 };
+const WV = new Float32Array(6), KIND = { v: 0 }, BANK = { v: 0 };
 const boxDist = (b, x, z) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1));
 const fade = d2 => { const t = 1 - d2 / 2900; return t > 0 ? t * t : 0; };      // the road's say in the ground runs out before 54 m
 
@@ -424,15 +424,16 @@ function trailShape(q, x, z, h) {
   return best < 17 ? h + (y - h) * (1 - smoothstep(2.5, 17, best)) : h;
 }
 function streamShape(w, x, z, h, edge) {
-  let best = 1e9, y = 0, hw = 0, far = 0;
+  let best = 1e9, y = 0, hw = 0, far = 0, deep = 0.55;
   const P = w.pts;
   for (let i = 0; i < P.length - 1; i++) {
     const a = P[i], b = P[i + 1], ex = b.x - a.x, ez = b.z - a.z;
     const t = clamp(((x - a.x) * ex + (z - a.z) * ez) / (ex * ex + ez * ez), 0, 1), d = Math.hypot(x - a.x - ex * t, z - a.z - ez * t);
-    if (d < best) { best = d; y = lerp(a.y, b.y, t); hw = lerp(a.w, b.w, t); far = lerp(a.far, b.far, t); }
+    if (d < best) { best = d; y = lerp(a.y, b.y, t); hw = lerp(a.w, b.w, t); far = lerp(a.far, b.far, t); deep = lerp(a.depth, b.depth, t); }
   }
-  if (best > hw + 14) return h;
-  const bed = y - 0.55, c = 1 - smoothstep(hw + 0.5, hw + 14, best), k = smoothstep(1, 6, edge) * (1 - smoothstep(50, 86, far));   // it peters out
+  if (best > hw + 17) return h;
+  const bed = y - deep, c = 1 - smoothstep(hw + 5, hw + 17, best), k = smoothstep(0, 3, edge) * (1 - smoothstep(50, 86, far));   // it peters out
+  if (c * k > 0.35 && best < hw + 5.5) BANK.v = best < hw ? 2 : BANK.v || 1;                 // wet bed, bare gravel bank
   // inside: the bed. On the banks: pulled towards just above the water.
   const want = best < hw + 1 ? bed : lerp(bed, y + 0.5, smoothstep(hw + 1, hw + 5, best));
   return h + (want - h) * c * k;

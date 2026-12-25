@@ -33,9 +33,9 @@ export function newRoute(seed, real = true) {
 
 const ROLL = { steer: 0, gas: 0, brake: 0.3 };
 // One whole trip the way main.js runs it, with a rider: ride(trip, bike, route, t) -> input, or the robot. hooks: step, event, scene, end.
-export function rideTrip(seed, { seconds = 600, rider = null, hooks = {}, keepGoing = false, side = 'random' } = {}) {
-  const trip = new Trip({ seed, meta: newMeta() }), route = new Route({ seed: trip.seed, firstSpec: trip.firstSpec(), makeFork: l => trip.makeFork(l) });
-  const bike = new Bike(), robot = new Robot({ seed, side }), loc = {}; bike.reset(route.start, route);
+export function rideTrip(seed, { kind = 'transalp', seconds = 600, rider = null, hooks = {}, keepGoing = false, side = 'random' } = {}) {
+  const trip = new Trip({ seed, bike: kind, meta: newMeta() }), route = new Route({ seed: trip.seed, firstSpec: trip.firstSpec(), makeFork: l => trip.makeFork(l) });
+  const bike = new Bike({ kind }), robot = new Robot({ seed, side }), loc = {}; bike.reset(route.start, route);
   const o = { trip, route, bike, robot, t: 0, metres: 0, longest: 0, where: '', legs: 0, events: {} }; let ax = bike.x, az = bike.z, at = 0, px = bike.x, pz = bike.z;
   while (o.t < seconds && !trip.over) {
     const input = trip.mods.noFuel ? ROLL : rider ? rider(o) : robot.read(bike, route, DT);        // dry tank or tired bike: let it roll out

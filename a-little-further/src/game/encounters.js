@@ -5,11 +5,13 @@
 // after: what happens next, one to three short sentences, 160 characters at most: it is read while already riding.
 // bye: the last words when somebody has no goodbye among the options.
 import { REGION } from './words.js';
+// {bike} and {a|b} in any text: the version for the bike you ride (words.js, forBike).
 
 const E = (id, who, title, art, body, when, text, options, more = {}) => ({ id, who, title, art, body, where: 'road', when, text, options, ...more });
 const S = (id, who, title, art, door, stops, text, options, more = {}) => ({ id, who, title, art, body: null, where: 'stop', door, when: { stops, ...(more.when || {}) }, text, options, ...more, when: { stops, ...(more.when || {}) } });
 const opt = (id, label, icon, fx, after, more = {}) => ({ id, label, icon, fx, after, ...more });
 const bye = (after, label = 'Wave and ride on') => ({ id: 'bye', label, icon: 'wave', note: 'Costs nothing', after });
+const on = id => t => t.bike === id;                // when: { if: on('crf') } = only when you ride that one
 
 export const ENCOUNTERS = [
   // ---- Mika: a kind act that comes back
@@ -19,7 +21,7 @@ export const ENCOUNTERS = [
       opt('coins', 'Give money for a can', 'coin', { coins: -8, later: { id: 'mika_back', in: 3 }, card: 'mika' }, '"I will pay you back," says Mika. People say that. Mika takes your name down, though.'),
       bye('You wave. Mika waves back with the petrol cap, which rolls into the ditch.')]),
   E('mika_back', 'Mika', 'The blue helmet again', 'rider', 'person_bike', {},
-    'You know that blue helmet. Mika has a full tank, a new petrol gauge, and has been looking out for a sand-coloured Transalp for two days.',
+    'You know that blue helmet. Mika has a full tank, a new petrol gauge, and has been looking out for a {sand-coloured|grey and orange} {bike} for two days.',
     [opt('friend', 'Swap phone numbers', 'friend', { friend: 'Mika', moment: [7, 'Mika kept a promise written on a glove.'] }, '"Any hour," says Mika. "I am always a bit lost anyway, so I am never far."'),
       opt('fill', 'Accept a full can', 'can', { can: 1, coins: 15, moment: [7, 'Mika kept a promise written on a glove.'] }, 'Mika straps the can on, adds the money, and crosses your name off the glove.')], { chain: true, bye: 'Mika rides beside you for a bit, waving with both hands. That explains the ditches.' }),
 
@@ -40,21 +42,21 @@ export const ENCOUNTERS = [
       opt('sell', 'Say you have warm hands already', 'coin', { coins: 34 }, '"Then she will want you to have the money," says Tom. "She is very firm about it."'),
       opt('chat', 'Ask how Doris is', 'talk', { coins: 10, health: 8 }, '"Gone again," Tom says happily, and tightens a loose bolt on your bike while he looks at the horizon.')], { chain: true, bye: 'Tom puts them on his own hands and waves. They suit him.' }),
 
-  // ---- Walter and the other Transalp
-  E('walter', 'Walter', 'The same bike', 'oldman', 'person_bike', { minDepth: 1 },
-    'An old man stands up from a motorbike in forty pieces. He looks at yours for a long while. "Two thousand and six," he says. "Mine too. Well. Mine will be again."',
+  // ---- Walter and his own Transalp. On the CRF it is the big sister of yours
+  E('walter', 'Walter', '{The same bike|The big sister}', 'oldman', 'person_bike', { minDepth: 1 },
+    'An old man stands up from a motorbike in forty pieces. He looks at yours for a long while. {"Two thousand and six," he says. "Mine too. Well. Mine will be again."|"A little one," he says. "Mine is the big sister. A Transalp, two thousand and six. Well. It will be again."}',
     [opt('help', 'Hold the torch for a while', 'tools', { time: 1, health: 6, later: { id: 'walter_engine', in: 2 }, card: 'walter' }, 'You hold the torch. He talks to the carburettors by name. When you leave he has thirty-eight pieces, and a bolt of yours is tighter.'),
       opt('coins', 'Chip in for the next part', 'coin', { coins: -12, later: { id: 'walter_engine', in: 2 }, card: 'walter' }, '"That is a clutch cable," says Walter, folding the money very small. "I will let you know how it feels."'),
-      opt('look', 'Let him look yours over', 'bike', { time: 0.3, later: { id: 'walter_engine', in: 2 } }, 'He walks round it twice. "Ah," he says. "So that is where that goes."')], { bye: 'He nods at your bike, not at you, and goes back to his forty pieces.' }),
+      opt('look', 'Let him look yours over', 'bike', { time: 0.3, later: { id: 'walter_engine', in: 2 } }, 'He walks round it twice. "Ah," he says. "{So that is where that goes.|One cylinder. I could be finished by now.}"')], { bye: 'He nods at your bike, not at you, and goes back to his forty pieces.' }),
   E('walter_engine', 'Walter', 'Listen to this', 'oldman', 'person_bike', {},
     'Walter again, and the bike has an engine in it now. No seat, no lights, but an engine. "Listen," he says, and presses the button. It runs. It runs like a sewing machine.',
     [opt('quiet', 'Listen all the way through', 'music', { time: 0.4, health: 10, later: { id: 'walter_ride', in: 3 } }, 'He switches it off and you both keep listening for a bit. Then he does your valves, as he has the spanner out anyway.'),
       opt('seat', 'Give him money for the seat', 'coin', { coins: -15, kit: 1, later: { id: 'walter_ride', in: 3 } }, '"I have been sitting on a bucket," Walter admits. He gives you his spare repair kit, wrapped in a clean cloth.'),
       bye('He lifts one hand without looking round. He is still listening.')], { chain: true }),
-  E('walter_ride', 'Walter', 'Two Transalps', 'oldman', 'person_bike', {},
+  E('walter_ride', 'Walter', '{Two Transalps|A big one and a small one}', 'oldman', 'person_bike', {},
     'Two headlights in a lay-by: no, one headlight and a very proud man. Walter\'s Transalp has a seat, a plate and mud on it. "Four years," he says. "First time out. I thought I might find you."',
-    [opt('ride', 'Ride together for a bit', 'friend', { friend: 'Walter', photo: 'Two Transalps, one road', card: 'transalps', moment: [10, 'Walter finished his Transalp, and the first ride was with you.'] }, 'For ten minutes there are two of them on the road. Neither of you says anything about it. At the junction he taps the tank twice: call me.'),
-      opt('part', 'See what he has left over', 'gift', { part: 'pick', card: 'transalps', moment: [10, 'Walter finished his Transalp, and gave you what was left over.'] }, '"There are always parts left over," Walter says. "I have decided not to worry about it."')], { chain: true, bye: 'Two short beeps, one from each of you. In the mirror his headlight stays very straight.' }),
+    [opt('ride', 'Ride together for a bit', 'friend', { friend: 'Walter', photo: '{Two Transalps, one road|One big Honda, one small, one road}', card: '{transalps|bigsmall}', moment: [10, 'Walter finished his Transalp, and the first ride was with you.'] }, '{For ten minutes there are two of them on the road. Neither of you says anything about it.|He is faster on the straights. You are faster everywhere else, and wait for him.} At the junction he taps the tank twice: call me.'),
+      opt('part', 'See what he has left over', 'gift', { part: 'pick', card: '{transalps|bigsmall}', moment: [10, 'Walter finished his Transalp, and gave you what was left over.'] }, '"There are always parts left over," Walter says. "{I have decided not to worry about it.|It will fit. Hondas are polite about that.}"')], { chain: true, bye: 'Two short beeps, one from each of you. In the mirror his headlight stays very straight.' }),
 
   // ---- The travelling dog
   E('dog', 'A dog', 'Not lost', 'dog', 'dog', {},
@@ -111,10 +113,10 @@ export const ENCOUNTERS = [
       opt('plaster', 'Give her your plasters', 'heart', { coins: 5, tip: 1 }, 'She puts on nine. Then she tells you what she walked past yesterday, which took all day, so she saw it well.'),
       bye('She lifts one bare foot and waves with that.')]),
   E('painter', 'Odile, a painter', 'Something is missing', 'painter', 'person', { time: [7, 20] },
-    'Odile has painted the hills, the sky and the road. She squints at it, then at you. "It needs something in the middle," she says. "Something sand-coloured."',
+    'Odile has painted the hills, the sky and the road. She squints at it, then at you. "It needs something in the middle," she says. "Something {sand-coloured|orange}."',
     [opt('pose', 'Park in the middle', 'photo', { time: 0.5, coins: 16, photo: 'You, in oils', card: 'painter' }, 'Half an hour of standing still. She gets the lettering exactly right and gives you no face at all. "You were wearing a helmet," she says.'),
       opt('buy', 'Buy a small one', 'coin', { coins: -9, photo: 'A very small landscape', boost: 'A good mood' }, 'It is the size of a beer mat and has the whole valley in it.'),
-      bye('In the finished painting there is a brown smudge, leaving.')]),
+      bye('In the finished painting there is {a brown|an orange} smudge, leaving.')]),
   E('photographer', 'Kofi, a photographer', 'The good light', 'photographer', 'person', { time: [16.3, 19.8] },
     '"Eleven minutes," says Kofi, looking at the sun. "Then it is over until tomorrow. Would you ride past? Slowly. As if you did not know I was here."',
     [opt('ride', 'Ride past, unaware', 'photo', { time: 0.2, coins: 16, photo: 'Eleven minutes of good light', card: 'kofi' }, 'You ride past four times, less and less naturally. The third is perfect, Kofi says. The fourth has your thumb up.'),
@@ -199,7 +201,7 @@ export const ENCOUNTERS = [
     'Maren is painting the lighthouse, and has run out. "White, red, white, red," she says. "And then a bit of me. Do you have ten minutes?"',
     [opt('paint', 'Do the low part', 'clock', { time: 0.6, coins: 24 }, 'You do the low part. It is a tall lighthouse, so there is a lot of low part.'),
       opt('up', 'Ask to see the top', 'view', { time: 0.4, tip: 1, photo: 'From the top of the lighthouse', card: 'lighthouse' }, '194 steps. From up there you can see your road, and the next one, and what is on it.'),
-      bye('She waves the brush. It is not your fault you wear sand colour, and now a little red.')]),
+      bye('She waves the brush. It is not your fault you wear {sand colour|orange}, and now a little {red|white}.')]),
 
   // ---- Woods and mountains
   E('mushrooms', 'Hedda', 'Do not eat the red ones', 'oldwoman', 'person', { regions: ['pines', 'autumn'] },
@@ -211,7 +213,7 @@ export const ENCOUNTERS = [
     'A ranger with no torch puts one finger to her lips and points at the trees. "Owl," Sanne whispers. "Or a very calm pigeon. Switch off and listen?"',
     [opt('listen', 'Switch off and listen', 'moon', { time: 0.4, photo: 'An owl, probably', card: 'owl', moment: [7, 'You switched off the engine and heard an owl.'] }, 'Dark, resin, a ticking engine. Then: hoo. Sanne writes "1" in her book and shakes your hand without a sound.'),
       opt('road', 'Whisper: what is ahead?', 'map', { tip: 1 }, 'She draws it on your palm with one finger, bends and all.'),
-      bye('You roll away as quietly as a Transalp can. The pigeon stays calm.')]),
+      bye('You roll away as quietly as a {bike} can. The pigeon stays calm.')]),
   E('ranger', 'Ruben, a ranger', 'A branch across', 'ranger', 'person', { regions: ['pines', 'autumn', 'snow'] },
     'Ruben is looking at a tree that has decided to lie down. "It was the wind," he says. "Or its age. You reach a point." He holds out the other end of the saw.',
     [opt('saw', 'Take the other end', 'tools', { time: 0.5, coins: 14, health: 6 }, 'To me, to you, to me. Ruben puts a drop of saw oil on your chain, and it stops squeaking for the first time since you left.'),
@@ -239,9 +241,9 @@ export const ENCOUNTERS = [
       opt('more', 'Pay far too much', 'coin', { coins: -10, boost: 'Good apples', later: { id: 'apple_note', in: 2 } }, 'Ten coins go in. Somewhere behind a wall, somebody says "Oh!"'),
       bye('You put your hands up so everyone can see. "No apples," you tell the hedge.')]),
   E('apple_note', 'Somebody\'s sister', 'You overpaid', 'oldwoman', 'person_van', {},
-    '"Sand-coloured motorbike," says a woman, checking a note. "My brother watched you put ten in the tin. He has not stopped talking about it. He never talks."',
+    '"{Sand-coloured|Grey and orange} motorbike," says a woman, checking a note. "My brother watched you put ten in the tin. He has not stopped talking about it. He never talks."',
     [opt('can', 'Accept a can of petrol', 'can', { can: 1, moment: [5, 'You overpaid for apples, and it came back.'] }, 'She also gives you apples. You have so many apples now.'),
-      opt('fix', 'Let her look at the bike', 'tools', { health: 22, moment: [5, 'You overpaid for apples, and it came back.'] }, 'She used to fix tractors. For twenty minutes she treats the Transalp as a small, polite tractor.')], { chain: true, bye: 'A small apple lands in your jacket pocket. She has a good arm, and she is not finished.' }),
+      opt('fix', 'Let her look at the bike', 'tools', { health: 22, moment: [5, 'You overpaid for apples, and it came back.'] }, 'She used to fix tractors. For twenty minutes she treats the {bike} as a small, polite tractor.')], { chain: true, bye: 'A small apple lands in your jacket pocket. She has a good arm, and she is not finished.' }),
 
   // ---- Canyon
   E('stones', 'Ravi', 'Eleven stones', 'hiker', 'person', { regions: ['canyon', 'coast', 'snow'] },
@@ -318,7 +320,7 @@ export const ENCOUNTERS = [
     [opt('drink', 'Drink it', 'cup', { boost: 'A stranger\'s coffee' }, 'It tastes like any other coffee, and also not.'),
       opt('on', 'Drink it, and pay for the next', 'heart', { coins: -4, boost: 'A stranger\'s coffee', card: 'paidfor', later: { id: 'nextbike', in: 3 } }, 'They put a coin on the shelf next to a small drawing of a motorbike. The line of drawings goes all the way round the room.')]),
   E('nextbike', 'Sunny, a rider', 'The next motorbike', 'rider', 'person_bike', {},
-    '"Sand-coloured. Green stripes," says a rider you have never met. "They described you at the café. I was the next motorbike."',
+    '"{Sand-coloured. Green stripes|Grey. Orange on the sides. Very tall}," says a rider you have never met. "They described you at the café. I was the next motorbike."',
     [opt('thanks', 'Say it was nothing', 'gift', { kit: 1, coins: 12, moment: [6, 'You were thanked by the next motorbike.'] }, '"It was a coffee on a wet Tuesday," says Sunny. "That is not nothing." There is a repair kit in it for you, and pie money.'),
       opt('ride', 'Ask what is ahead', 'map', { tip: 1, coins: 12 }, 'Sunny came that way an hour ago, and has a rider\'s memory: every pothole, no village names.')], { chain: true, bye: 'Sunny taps two fingers on the helmet. You do it back. That was it, and it was enough.' }),
   S('radio', 'Two mechanics', 'What is this song called?', 'mechanic', 'Two mechanics are arguing about a song', ['garage', 'fuel'],
@@ -345,6 +347,43 @@ export const ENCOUNTERS = [
     'She sits behind an upturned bucket with a potato stamp and a serious face. "Reason for travel?" she asks.',
     [opt('far', '"To get a little further"', 'stamp', { card: 'passport', coins: 5 }, t => `She thinks about it, then stamps your hand. It is a fish. "Welcome to ${REGION[t.spec.region]}," she says. "Change is two coins. No, five."`),
       opt('pie', '"Pie"', 'biscuit', { boost: 'Official pie' }, '"Correct," she says, and points. There is, in fact, pie.')]),
+  // ---- Only for the bike you are on: on('crf') or on('transalp')
+  E('crf_path', 'Imke, a forester', 'The short way', 'ranger', 'person', { regions: ['pines', 'autumn', 'meadow', 'snow'], time: [7, 20.5], if: on('crf') },
+    'Behind Imke is a path made mostly of roots. "Not with that," she has just told somebody with a very large motorbike. Then she sees yours. "You, yes. Would you take the key to the hut?"',
+    [opt('path', 'Take the key up the path', 'branch', { fuel: -2, coins: 20, moment: [7, 'You rode a path that was mostly roots, with a key in your pocket.'] }, 'Roots, a stream, a step, more roots. The CRF hops up it like a goat that has been told there is cake. There is cake.'),
+      opt('ask', 'Ask about the wide road', 'map', { tip: 1 }, '"The wide one? People do use it," Imke says, a little sadly, and tells you about it.'),
+      bye('"It will still be there!" Imke calls. She means the path. It has been there for four hundred years.')]),
+  E('crf_school', 'Fenna, a postwoman', 'Number seven', 'shopkeeper', 'person', { regions: ['meadow', 'autumn', 'coast'], time: [8, 18], if: on('crf') },
+    'Fenna puts her post bag down to look. "I learned on one of these," she says. "Number seven. It had a dent from everyone who ever took the test. One of them is mine."',
+    [opt('sit', 'Let her sit on it', 'bike', { time: 0.2, coins: 14, photo: 'Fenna, number seven' }, 'She looks over her shoulder, both ways, and indicates. Then she remembers she is not moving. "Passed," you say.'),
+      opt('cone', 'Ask what the hard part was', 'talk', { tip: 1, boost: 'Good memories' }, '"The slow figure of eight. And the instructor," says Fenna. Then she tells you which road to take, in his voice.'),
+      bye('She checks your mirrors for you, nods, and lets you go. You feel as if you have passed something.')]),
+  E('ta_two', 'Rosa and Emil', 'Room for two', 'oldwoman', 'person', { time: [8, 20], if: on('transalp') },
+    'Rosa and Emil have stopped walking. "We had that one," says Rosa. "We went to the sea on it. Two of us, a tent, and a cake on my lap." Emil says: "Lemon."',
+    [opt('sit', 'Offer them the seat', 'bike', { time: 0.3, coins: 12, photo: 'Two people going nowhere', moment: [8, 'Two people sat on your bike and went to the sea without moving.'] }, 'They get on, Emil in front. She puts her arms round him. Nobody starts anything. After a while Rosa says: "There. The sea."'),
+      opt('cake', 'Ask if the cake made it', 'biscuit', { boost: 'Lemon cake', health: 4 }, '"Most of it," says Emil. It turns out she still makes it, and that there is some in the bag.'),
+      bye('They wave with one arm each. The other arms are busy.')]),
+  E('ta_clock', 'Magda, a courier', 'How many on the clock?', 'rider', 'person_bike', { minDepth: 1, if: on('transalp') },
+    'Magda leans over to read your kilometres, the way other people look into a pram. "Is that all?" she says kindly. "Mine went round the clock and started again. It thinks it is new."',
+    [opt('trick', 'Ask how she did it', 'oil', { health: 12 }, '"Oil," says Magda. "And saying good morning." She does the first for you, and you do the second.'),
+      opt('swap', 'Compare the best roads', 'map', { tip: 1, coins: 8 }, 'It takes a while. You have both been to the same bench. She owes you for a bet about its colour.'),
+      bye('"See you at a hundred thousand!" she calls. It sounds like the name of a café.')]),
+  S('crf_parts', 'The mechanic', 'A menu', 'mechanic', 'The mechanic is reading your bike out loud', ['garage'],
+    '"Renthal bars. Barkbusters. Acerbis tank," she reads, slowly, like a menu. "Either somebody loves this bike very much, or somebody falls off it a lot."',
+    [opt('love', 'Say it is the first', 'heart', { health: 10 }, '"Good," she says, and straightens something that did not look bent. "Then it can have the nice grease."'),
+      opt('fall', 'Say it is the second', 'tools', { kit: 1 }, '"Then those were the right parts to buy," she says, and puts a repair kit in your pocket. "And that is the next one."')], { when: { if: on('crf') } }),
+  S('crf_rest', 'A small boy', 'Where is the rest?', 'boy', 'A small boy is looking for the rest of your bike', ['cafe', 'market', 'fuel', 'view'],
+    'He has walked round it three times. There is a lot of wheel, a lot of air, and not much in between. "Did it come in two boxes?" he asks.',
+    [opt('all', 'Say this is all of it', 'bike', { coins: 6, boost: 'Being looked at' }, 'He thinks about that. "So it is all the good bits," he says. His father buys you a lemonade for the answer.'),
+      opt('box', 'Say the other box is late', 'parcel', { health: 5 }, '"I will keep it for you," he promises. While he waits he finds a loose bolt, and holds it up like treasure. It was yours.')], { when: { if: on('crf') } }),
+  S('ta_paint', 'The mechanic', 'Not a Honda colour', 'mechanic', 'The mechanic has a question about your paint', ['garage'],
+    '"That is not a Honda colour," she says, walking round the Transalp with a torch. "Sand, with green stripes. They never made that." She walks round again. "They should have."',
+    [opt('thanks', 'Say thank you', 'heart', { health: 10 }, 'She rubs a mark off the tank with her sleeve, and then, while she is down there, tightens everything she can reach.'),
+      opt('tin', 'Give her the name of the paint', 'drop', { coins: 14 }, 'She writes it on the wall, under a lot of telephone numbers, and pays you for the rest of your little tin. It is for her own.')], { when: { if: on('transalp') } }),
+  S('ta_choir', 'A choir', 'In three-four time', 'musician', 'A choir has gone quiet around your bike', ['cafe', 'market', 'camp', 'view'],
+    '"Could you start it again?" asks the conductor. "Two cylinders, a little uneven. The basses have been looking for that note since Easter."',
+    [opt('start', 'Start the engine for them', 'music', { fuel: -2, coins: 18, moment: [6, 'Your bike sang bass in a choir.'] }, 'Nineteen people and a V-twin. It comes in late, stays low and holds the note. "Bravo," says the conductor, to the bike.'),
+      opt('hum', 'Hum it instead', 'talk', { coins: 7, boost: 'A song in your head' }, 'You do your best Transalp. The basses nod slowly. One of them writes it down.')], { when: { if: on('transalp') } }),
 ];
 export const ENCOUNTER = Object.fromEntries(ENCOUNTERS.map(e => [e.id, e]));
 export const bodyOf = id => ENCOUNTER[id]?.body || 'person';

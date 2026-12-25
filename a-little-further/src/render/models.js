@@ -36,6 +36,7 @@ export const KINDS = {
   grass: patch(two(P.grass)), flower: patch(two(P.flower, 0)), flower2: patch(two(P.flower, 1)), fireweed: patch(two(P.fireweed)), fern: patch(two(P.fern)), reed: patch(two(P.reed)),
   rock: solid(three(S.stone, null)), rockMoss: solid(three(S.stone, 'moss')), rockSnow: solid(three(S.stone, 'snow')),
   boulder: solid(three(S.boulder, null)), boulderMoss: solid(three(S.boulder, 'moss')), boulderSnow: solid(three(S.boulder, 'snow')),
+  wetstone: solid(two(S.wetstone, 4), { small: true }), wetboulder: solid(two(S.wetstone, 12)), stepstone: solid(two(S.stepstone), { small: true }), shingle: solid(two(S.shingle), { small: true }),
   mesa: solid({ near: g => S.mesa(g, 0), mid: null, far: g => S.mesa(g, 1) }, { big: true }), arch: solid({ near: g => S.arch(g, 0), mid: null, far: g => S.arch(g, 1) }, { big: true }),
   wall: turned(solid(two(S.wall))), fence: turned(solid(three(B.fence))),
   pole: solid(three(B.pole)), wires: solid({ near: B.wires, mid: null, far: null }, { cast: false, big: true }), snowpole: { ...two(B.snowpole), mat: 'sign' }, post: { ...two(B.post), mat: 'sign', small: true },
@@ -46,9 +47,10 @@ export const KINDS = {
   arrow: { near: B.bendSign, mid: null, far: null, mat: 'sign', sign: true },
 };
 // The cover of the ground: many small patches beside the road (scenery.js places them, world/cover.js says where).
-export const COVER = { ...P.cover, pebbles: S.pebbles };
+const edge = i => Object.fromEntries(Object.entries(S.EDGE).map(([k, f]) => [k, f[i]]));
+export const COVER = { ...P.cover, pebbles: S.pebbles, ...edge(0) };
 // The same from about 15 metres on.
-export const COVER2 = { ...COVER, turf: P.sparse(P.cover.turf, 3), lush: P.sparse(P.cover.lush, 3), tall: P.sparse(P.cover.tall, 3), dry: P.sparse(P.cover.dry, 2) };
+export const COVER2 = { ...COVER, turf: P.sparse(P.cover.turf, 3), lush: P.sparse(P.cover.lush, 3), tall: P.sparse(P.cover.tall, 3), dry: P.sparse(P.cover.dry, 2), ...edge(1) };
 
 // Which version of a kind stands here: h = a number 0..1 that belongs to this spot.
 const TOPS = { meadow: 'Moss', pines: 'Moss', autumn: 'Moss', snow: 'Snow' };

@@ -116,6 +116,30 @@ const BIKE = (() => {
     l('M106 28L112 17L104 15', '#23282a', 3) + e(103, 13, 4, 3.200, '#23282a') + p('M110 21L119 22L116 30L109 28Z', '#23282a') +
     p('M121 66C130 58 148 58 160 68L156 71C146 64 134 65 126 71Z', SAND) + l('M147 63.500L144.500 67M152 65.500L149.500 69', PAPER, 2);
 })();
+// The other bike: a CRF300L with its high front mudguard, gold fork, orange flank, tall rally screen and white tail. Same size as the drawing above.
+const CRF = (() => {
+  const G1 = '#8d9192', G2 = '#a4a8a8', K = '#23282a', OR = '#e8641b', W = '#f1f0ea';
+  const wheel = (x, y, q) => c(x, y, q, '#23282a') + `<circle cx="${x}" cy="${y}" r="${q}" fill="none" stroke="#23282a" stroke-width="3" stroke-dasharray="3.400 2.200"/>` + c(x, y, q - 4.500, '#3a4043') + c(x, y, q - 6, '#59625d') + l([0, 36, 72, 108, 144].map(a => { const t = a * Math.PI / 180, u = Math.cos(t) * (q - 6), v = Math.sin(t) * (q - 6); return `M${(x - u).toFixed(1)} ${(y - v).toFixed(1)}L${(x + u).toFixed(1)} ${(y + v).toFixed(1)}`; }).join(''), '#c3c8c3', 1) + c(x, y, 3.200, '#c9ccc6');
+  return wheel(37, 87.500, 20) + wheel(145, 87, 21.500) +
+    l('M37 88L75 77', '#3a4043', 6.500) + l('M145 87L139 68', K, 6.500) + l('M139 69L122 31', '#b98d3f', 5) +                                                          // swingarm, fork: gold above, black below
+    p('M84 58L108 52L116 60L113 82L100 90L82 88L76 76Z', '#4a5150') + p('M99 54L111 50L117 63L104 68Z', '#6d7472') + c(95, 77, 8.500, K) + c(95, 77, 5, '#59625d') +
+    p('M78 86L112 84L118 76L121 79L113 93L84 95Z', K) + l('M88 65L104 69L112 73', '#c3c8c3', 5) + l('M112 73L115 80L108 88', '#b99a76', 3.500) +                        // belly pan, silencer pipe with its shield
+    l('M93 52L83 64L79 80', K, 6) +
+    p('M22 36L44 37L82 49L79 69L66 58L46 44Z', W) + p('M66 58L79 69L80 60L70 55Z', '#59625d') +
+    l('M24 46L48 58', '#3a4043', 11) + l('M21 44.500L24 46', '#a4a8a8', 9) + p('M36 53L46 46L75 67L68 71L46 63Z', K) + l('M43 53L41 58M50 56L47 62M57 61L54 66M64 65L61 69', '#737b76', 1.800) +
+    l('M16 31L44 34', K, 2) + r(14, 34, 9, 5.500, 2, RED) +
+    p('M36 33C50 33 62 38 72 38C82 38 89 33 95 30L97 38C92 46 88 50 83 51C70 47 54 40 36 38Z', K) +
+    p('M94 32L101 25L112 27L118 36L98 37Z', K) +
+    p('M82 51C90 46 92 38 97 34L117 34L135 45L119 67L113 66L116 54L100 50L88 53Z', G1) + p('M97 34L117 34L124 38L100 39Z', G2) +
+    p('M84 50C91 46 94 40 98 39L131 43L112 46C102 45 95 49 90 52Z', OR) + l('M101 42.500H107M110 43H115M118 43.500L122 43.800', K, 2) +
+    p('M101 50L124 46L117 64L112 60Z', K) +
+    p('M124 41C136 37 150 42 162 57L157 56C149 50 140 48 130 50Z', G1) + p('M124 41C136 37 148 41 157 50C147 44 136 43 126 45Z', G2) +
+    p('M126 24L135 21L140 42L129 40Z', K) + c(135, 30, 2.600, '#eef1ec') + c(136, 37, 2.600, '#eef1ec') + p('M128 20L141 12L146 41L139 43L133 26Z', '#b9c6c6', 'opacity=".75"') + l('M141 12L146 41', '#59625d', 1.200) +
+    l('M124 28L117 19L107 20', K, 3) + p('M106 15L120 13L122 20L108 22Z', K) + l('M112 15L107 8', K, 2) + p('M99 5L108 4L109 9L101 11Z', K) + c(131, 47, 2, '#e3a03a');
+})();
+const BIKE_ART = { transalp: BIKE, crf: CRF };
+let mine = 'transalp';                              // pictures of "the bike" show the one you ride
+export const drawBike = id => { mine = BIKE_ART[id] ? id : 'transalp'; };
 
 // Everybody you meet has their own face. Key: encounter id (or the start of it: walter covers walter_engine). [backdrop, hill, person]
 const FACES = {
@@ -202,7 +226,7 @@ const THINGS = {
   letter: () => back('#ead7b0', '#c69a63') + g(r(20, 34, 80, 54, 3, PAPER) + l('M22 38L60 66L98 38M22 86L48 62M98 86L72 62', '#cdbf9f', 3) + c(60, 65, 9, RED) + p('M60 70L55 65C52 61 58 59 60 63C62 59 68 61 65 65Z', PAPER), 'rotate(-5 60 60)'),
   van: () => back(SKY, MOSS, sun(100, 24)) + p('M12 44C12 38 16 36 20 36H74V92H12ZM74 48H92C98 50 106 64 108 70V92H74Z', TEAL) + p('M12 64H108V72H12Z', PAPER) + p('M80 54H91L99 68H80Z', '#dbe9e6') + r(20, 44, 18, 14, 2, '#dbe9e6') + r(44, 44, 22, 14, 2, '#dbe9e6') + r(8, 88, 102, 6, 3, INK) + [32, 88].map(x => c(x, 93, 12, INK) + c(x, 93, 5, '#c9ccc6')).join('') + c(105, 78, 3, '#f6e3b0'),
   parcel: () => back('#d3dcc4', '#8ba36a') + p('M24 50L60 62V106L24 92Z', '#b98a55') + p('M96 50L60 62V106L96 92Z', '#cfa26a') + p('M24 50L60 38L96 50L60 62Z', '#e0bb84') + p('M42 44L78 56V72L70 75V58.500L34 46.700Z', RED) + r(78, 74, 12, 9, 1, PAPER, 'transform="skewY(-18) translate(0 26)"') + l('M60 38C50 24 38 28 44 36C50 40 58 38 60 38C62 38 70 40 76 36C82 28 70 24 60 38', GREEN, 3.500),
-  bike: () => back('#c3d6d4', MOSS, sun(98, 22)) + e(60, 104, 52, 5, INK, 'opacity=".25"') + g(BIKE, 'translate(1 34) scale(.655)'),
+  bike: () => back('#c3d6d4', MOSS, sun(98, 22)) + e(60, 104, 52, 5, INK, 'opacity=".25"') + g(BIKE_ART[mine], 'translate(1 34) scale(.655)'),
   campfire: () => back('#2f4a55', '#233a35', [[18, 20], [40, 12], [66, 22], [98, 14], [104, 40], [22, 46]].map(q => c(q[0], q[1], 1.700, PAPER)).join('')) + c(60, 74, 36, '#e2762f', 'opacity=".25"') + p('M60 24C64 46 86 52 86 76C86 92 74 100 60 100S34 92 34 76C34 62 44 58 46 44C54 50 60 40 60 24Z', '#e2762f') + p('M60 58C62 70 74 74 74 86C74 94 68 99 60 99S46 94 46 86C46 76 58 72 60 58Z', '#f3c04f') + l('M34 104L86 92M34 92L86 104', '#6b452c', 9),
   cup: () => back('#ecd9c0', '#c18f64') + e(58, 99, 40, 7, PAPER) + p('M32 54H82V78C82 102 32 102 32 78Z', RED) + e(57, 54, 25, 6, '#6b452c') + l('M82 62C100 58 100 86 80 84', RED, 7) + l('M48 40C42 32 54 28 48 18M64 40C58 32 70 28 64 18', PAPER, 4),
   rain: () => back('#8fa5a8', '#58775b') + g(p('M18 58A16 16 0 0 1 24 28A23 23 0 0 1 68 24A19 19 0 0 1 78 60Z', '#e6ebe6'), 'translate(14 -4)') + l('M36 66L30 82M54 66L48 82M72 66L66 82M90 64L84 80M44 88L39 101M62 88L57 101M80 86L75 99', '#d2e6ee', 4),
@@ -285,7 +309,7 @@ export function scene({ region = 'meadow', stop = null, art = null, face = '', l
   return wrap(s, 180, 120, 'scene');
 }
 export const REGION_COLOUR = { meadow: '#5f8a49', pines: '#1f5a40', coast: '#3f86a0', autumn: '#d2712c', canyon: '#b8452f', snow: '#86aec4' };
-export const bikeArt = () => `<svg class="bikeart" viewBox="8 0 158 112" aria-hidden="true">${BIKE}</svg>`;
+export const bikeArt = (id = mine) => `<svg class="bikeart" viewBox="${id === 'crf' ? '14 0 156 112' : '8 0 158 112'}" aria-hidden="true">${BIKE_ART[id] || BIKE}</svg>`;
 
 // ---------- the route, drawn by hand ----------
 // legs: [{ region, km, stop, name, visited }], oldest first. The line wanders like a real road; its length per leg follows the distance.

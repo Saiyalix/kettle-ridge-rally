@@ -24,10 +24,10 @@ export class ChaseCam {
     W.roll = 0; W.shift = 0; W.sy = 0; const hw = o.panel !== false && aspect > 1.2 ? 1 : 0; this.half = this.snap ? hw : damp(this.half ?? hw, hw, 2.6, dt);
     // Phones: held sideways the story lies on a note over the bottom of the left half, upright the panel fills the bottom. Lift the picture above it.
     const up = o.panel === false ? 0 : hw ? (o.low ? 1 : 0) : 1.15; this.up = this.snap ? up : damp(this.up ?? up, up, 2.6, dt);
-    if (mode === 'title') this.title(b, route, aspect); else if (mode === 'pack') this.pack(b, route, o, aspect); else if (mode === 'stop' && o.focus) this.stop(b, route, o, aspect); else if (mode === 'meet' && o.focus) this.meet(b, route, o, aspect); else if (mode === 'photo') this.photo(b, route, o); else if (mode === 'crash') this.crash(dt, b, route); else this.ride(b, route, aspect);
+    if (mode === 'title') this.title(b, route, aspect); else if (mode === 'pack') this.pack(b, route, o, aspect); else if (mode === 'look') this.look(b, route, o); else if (mode === 'stop' && o.focus) this.stop(b, route, o, aspect); else if (mode === 'meet' && o.focus) this.meet(b, route, o, aspect); else if (mode === 'photo') this.photo(b, route, o); else if (mode === 'crash') this.crash(dt, b, route); else this.ride(b, route, aspect);
     const park = this.k < 1 || this.roll0 > 0 ? (mode === 'meet' && focus ? focus.data && focus.data.park : mode === 'stop' && focus ? focus.park : null) : null; if (this.enter) this.roll0 = park ? Math.max(4, Math.hypot(b.x - park.x, b.z - park.z)) : 0;
     this.enter = false;
-    this.k = Math.min(1, this.k + dt / (mode === 'ride' ? (this.slow ? 2.4 : 1.6) : mode === 'crash' || mode === 'photo' ? 0.8 : 2.3)); let e = this.k < 1 ? this.k * this.k * this.k * (this.k * (this.k * 6 - 15) + 10) : 1; const O = this.out;
+    this.k = Math.min(1, this.k + dt / (mode === 'ride' ? (this.slow ? 2.4 : 1.6) : mode === 'look' ? 0.6 : mode === 'crash' || mode === 'photo' ? 0.8 : 2.3)); let e = this.k < 1 ? this.k * this.k * this.k * (this.k * (this.k * 6 - 15) + 10) : 1; const O = this.out;
     if (park) e *= 1 - smoothstep(1, this.roll0, Math.hypot(b.x - park.x, b.z - park.z));               // still rolling in: stay with the bike, arrive when it does
     if (e < 1) {
       // Swing round the bike, never through it. When it is a long way round, go by the side of the road: that is where the open space is.
@@ -83,6 +83,11 @@ export class ChaseCam {
     if (this.sunSide === undefined || this.t0 === this.t) { const L = this.light; this.sunSide = L && L.x * -Math.cos(b.heading) + L.z * Math.sin(b.heading) > 0 ? 1 : -1; }
     const W = this.want, wide = aspect > 1.2, a = b.heading + this.sunSide * (1.42 + 0.62 * Math.sin((this.t - (this.t0 || 0)) * 0.13 - 0.4)), D = wide ? 4.5 : 5.6; W.p.set(b.x - Math.sin(a) * D, this.y + 1.18, b.z - Math.cos(a) * D); const f = this.floor(route, W.p.x, W.p.z) + 0.6; if (W.p.y < f) W.p.y = f;
     W.l.set(b.x, this.y + 0.82, b.z); W.fov = 42; W.shift = wide ? -0.40 : 0; W.sy = wide ? (o.low ? -0.20 : -0.12) : -0.35;
+  }
+  // Turning round the bike by hand: every number comes from the player (ui smooths them), only the ground is in the way.
+  look(b, route, o) {
+    const q = o.orbit || {}, W = this.want, a = b.heading + (q.yaw || 0), p = q.pitch ?? 0.2, D = q.dist ?? 3.6, y = b.y + (q.y ?? 0.75), c = Math.cos(p) * D; W.p.set(b.x - Math.sin(a) * c, y + Math.sin(p) * D, b.z - Math.cos(a) * c); const f = this.floor(route, W.p.x, W.p.z) + 0.25; if (W.p.y < f) W.p.y = f;
+    W.l.set(b.x, y, b.z); W.fov = 40; W.shift = q.side || 0;
   }
   stop(b, route, o, aspect) {
     const f = o.focus, W = this.want, s = Math.sin(f.heading), c = Math.cos(f.heading), at = (x, y, z, out) => out.set(f.x + x * c + z * s, f.y + y, f.z - x * s + z * c);

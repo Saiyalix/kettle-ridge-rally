@@ -1,4 +1,9 @@
 // Plain names for ids, and the names of places. No rules here.
+import { BIKES, bikeOf } from '../core/bikes.js';
+
+// Words about the bike you ride. {bike} is its name; {a sand-coloured one|a grey one} has a version for each bike, in the order of BIKES.
+// Every text a trip shows goes through this (Scene, toasts, moments, photos, parts), so a story only has to write the braces.
+export const forBike = (text, id) => (typeof text !== 'string' || !text.includes('{') ? text : text.replace(/\{([^{}]*)\}/g, (all, t) => (t === 'bike' ? bikeOf(id).name : t.includes('|') ? t.split('|')[Math.max(0, BIKES.findIndex(b => b.id === id))] : all)));
 
 export const REGION = { meadow: 'Green Hills', pines: 'Pine Woods', coast: 'The Coast', autumn: 'Amber Valley', canyon: 'Red Canyon', snow: 'High Pass' };
 export const ROAD = { tarmac: 'Tarmac', gravel: 'Gravel', dirt: 'Dirt track', sand: 'Sand', snow: 'Snow' };

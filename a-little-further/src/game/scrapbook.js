@@ -1,5 +1,6 @@
 // What stays after a trip: postcards, kilometres, packs and jackets. Unlocks are for variety, not power.
 import { PACKS } from './parts.js';
+import { BIKE, BIKES, bikeOf } from '../core/bikes.js';
 
 const C = (id, title, line, group) => ({ id, title, line, group });
 export const POSTCARDS = [
@@ -33,13 +34,14 @@ export const POSTCARDS = [
   C('km20', '20 kilometres', 'The bread is called something else now.', 'distance'),
   C('km30', '30 kilometres', 'We have stopped saying "nearly there". We do not know where there is.', 'distance'),
   C('km40', '40 kilometres', 'Someone asked where we are from. We had to think.', 'distance'),
-  C('km50', '50 kilometres', 'Half a hundred. The Transalp got a wash and a kind word.', 'distance'),
+  C('km50', '50 kilometres', 'Half a hundred. The bike got a wash and a kind word.', 'distance'),
   C('km75', '75 kilometres', 'We are the people that other people meet on the road.', 'distance'),
   C('km100', '100 kilometres', 'A little further. And then a little further.', 'distance'),
   C('mika', 'The blue helmet', 'It says half full. It has said half full since March.', 'people'),
   C('doris', 'Doris', 'Not lost. Early.', 'people'),
   C('walter', 'Forty pieces', 'Thirty-eight, when we left.', 'people'),
   C('transalps', 'Two Transalps', 'Parked side by side, like horses.', 'people'),
+  C('bigsmall', 'A big one and a small one', 'His has more of everything. Mine was first up the hill.', 'people'),
   C('dog', 'Not lost. Travelling.', 'Eleven throws. The dog was counting too.', 'people'),
   C('lotte', 'Lotte, 81', 'Pistachio.', 'people'),
   C('painter', 'In oils', 'I am the one with the helmet.', 'people'),
@@ -65,6 +67,7 @@ export const POSTCARDS = [
   C('paidfor', 'The next motorbike', 'The coffee was already paid for.', 'odd'),
   C('umbrella', 'Number twenty', 'Nineteen people were dry before us.', 'odd'),
   C('passport', 'A fish', 'Reason for travel: a little further.', 'odd'),
+  C('bothbikes', 'Two keys on the hook', 'A trip with each. We are not saying which one we like better.', 'odd'),
   C('allregions', 'All six', 'Hills, woods, sea, leaves, rock and snow. One set of tyres.', 'odd'),
   C('rain5', 'Wet through', 'Five kilometres of rain. The bike is clean, at least.', 'odd'),
   C('falls5', 'Oof', 'Five falls, five times up. The gloves have seen things.', 'odd'),
@@ -79,7 +82,7 @@ export const POSTCARD = Object.fromEntries(POSTCARDS.map(c => [c.id, c]));
 export const JACKETS = [
   { id: 'charcoal', name: 'Charcoal', hex: '#3b4146', needKm: 0 },
   { id: 'moss', name: 'Moss', hex: '#5f7a4c', needKm: 0 },
-  { id: 'sand', name: 'Sand, to match', hex: '#c9b285', needKm: 10 },
+  { id: 'sand', name: 'Sand', hex: '#c9b285', needKm: 10 },
   { id: 'brick', name: 'Brick', hex: '#a9503a', needKm: 25 },
   { id: 'mustard', name: 'Mustard', hex: '#d29a34', needKm: 50 },
   { id: 'sea', name: 'Sea', hex: '#3f7f94', needKm: 90 },
@@ -89,7 +92,7 @@ export const JACKETS = [
   { id: 'snow', name: 'Snow, briefly clean', hex: '#eceae2', needKm: 400 },
 ];
 
-export const newMeta = () => ({ v: 1, cards: {}, jacket: 'charcoal', pack: 'wallet', best: 0, tips: {},       // best: longest trip in metres. tips: small explanations already given
+export const newMeta = () => ({ v: 1, cards: {}, jacket: 'charcoal', pack: 'wallet', bike: BIKES[0].id, rode: {}, best: 0, tips: {},       // bike: chosen last. rode: finished trips per bike. best: longest trip in metres. tips: small explanations already given
   stats: { trips: 0, km: 0, longestKm: 0, longestDays: 0, people: 0, photos: 0, jobs: 0, parts: 0, rescues: 0 } });
 export function cleanMeta(m) {                      // old or broken saves become a good one
   const out = newMeta();
@@ -97,6 +100,8 @@ export function cleanMeta(m) {                      // old or broken saves becom
   for (const id in m.cards || {}) if (POSTCARD[id]) out.cards[id] = Math.max(1, +m.cards[id] || 1);
   for (const id in m.tips || {}) if (m.tips[id]) out.tips[id] = 1;
   for (const k in out.stats) if (Number.isFinite(+m.stats?.[k])) out.stats[k] = Math.max(0, +m.stats[k]);
+  out.bike = bikeOf(m.bike).id; for (const id in m.rode || {}) if (BIKE[id] && +m.rode[id] > 0) out.rode[id] = +m.rode[id];
+  if (!m.rode && out.stats.trips) out.rode[BIKES[0].id] = out.stats.trips;        // from before there was a choice
   out.best = out.stats.longestKm * 1000;
   if (PACKS.some(p => p.id === m.pack)) out.pack = m.pack;
   if (JACKETS.some(j => j.id === m.jacket && j.needKm <= out.stats.km)) out.jacket = m.jacket;
@@ -120,7 +125,7 @@ export function addTrip(meta, trip) {
   if (trip.recorded) return trip.recorded;
   const before = meta.stats.km, s = meta.stats, longest = trip.km > s.longestKm && s.trips > 0;
   s.trips++; s.km = Math.round((s.km + trip.km) * 100) / 100;
-  s.longestKm = Math.max(s.longestKm, Math.round(trip.km * 100) / 100); meta.best = s.longestKm * 1000; meta.pack = trip.pack; s.longestDays = Math.max(s.longestDays, trip.day);
+  s.longestKm = Math.max(s.longestKm, Math.round(trip.km * 100) / 100); meta.best = s.longestKm * 1000; meta.pack = trip.pack; meta.bike = trip.bike; (meta.rode ||= {})[trip.bike] = (meta.rode[trip.bike] || 0) + 1; s.longestDays = Math.max(s.longestDays, trip.day);
   s.people += trip.met.length; s.photos += trip.photos.length; s.jobs += trip.stats.jobs; s.parts += trip.parts.length; s.rescues += trip.stats.rescues;
   const got = (list, kind) => list.filter(x => x.needKm > before && x.needKm <= s.km).map(x => ({ kind, id: x.id, name: x.name, icon: x.icon || 'jacket', hex: x.hex }));
   return (trip.recorded = { longest, unlocks: [...got(PACKS, 'pack'), ...got(JACKETS, 'jacket')] });
