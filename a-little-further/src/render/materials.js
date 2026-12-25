@@ -30,7 +30,7 @@ const float SS[${NS}] = float[${NS}](${T.map(t => f3(t.soft)).join(', ')});`;
 export const LAYER = {}; for (const k of SURF_NAMES) LAYER[k] = SURF[k].layer.toFixed(1);
 
 const DECL_V = /* glsl */`
-varying vec3 vRay; varying float vTag; uniform float uTime; uniform float uWind;
+varying vec3 vRay; varying float vTag; uniform float uTime; uniform float uWind; uniform float uFar;
 #ifndef OWN_SURF
 attribute vec2 aSurf; varying vec3 vMp; varying float vAO; flat varying vec4 vSA; flat varying vec3 vSB;
 ${TABLE}
@@ -81,7 +81,7 @@ vec3 lightUp(vec3 alb, vec3 emi, out float ambShare) {
     vec3 tint = alb / max(max(alb.r, max(alb.g, alb.b)), 0.04); dir += uSunCol * (alb * 0.45 + tint * tint * 0.30) * uThrough * (t * through * sSoft * 2.8 * cloudShade(W));
   }
   float ao = sAO; vec3 aoc = mix(vec3(ao), vec3(1.0), alb * ao * 0.35), amb = dif * softIn(N) * aoc;
-  dir += dif * lampsIn(W, N, 0.2 + sSoft) * mix(1.0, ao, 0.5);
+  dir += mix(dif, vec3(dot(dif, vec3(0.3, 0.55, 0.15))), 0.4) * lampsIn(W, N, 0.2 + sSoft) * mix(1.0, ao, 0.5);      // by lamplight colours are paler: khaki ground stays warm instead of turning yellow-green
   #if LEVEL > 0
     vec3 F0 = mix(vec3(0.04), alb, sMetal); float shiny = 1.0 - smoothstep(0.72, 0.9, sRough) * (1.0 - sMetal);
     if (shiny > 0.01) {
@@ -124,8 +124,17 @@ export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd 
         #endif
         if (vTag > 0.5) { float sw = sin(uTime * 1.7 + swp.x * 0.11 + swp.y * 0.07 + position.y * 0.35) + 0.45 * sin(uTime * 4.1 + swp.y * 0.7 + position.x);
           transformed.xz += vec2(0.8, 0.6) * sw * uWind * ${sway.toFixed(4)} * position.y; }` : ''}
+        ${name === 'ground' || name === 'road' ? `
+        // The last stretch of land sinks to the horizon, or a far ridge would stand as a pale block of haze in front of the hills and the sky.
+        { vec3 fw = (modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition; transformed.y -= max(fw.y, 0.0) * smoothstep(uFar * 0.68, uFar * 0.92, length(fw.xz)); }` : ''}
         ${vMove}`)
-      .replace('#include <fog_vertex>', `vRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n${vEnd}`);
+      .replace('#include <fog_vertex>', `${see ? `
+        { vec4 fo = vec4(0.0, 0.0, 0.0, 1.0);        // what stands on that last stretch of land sinks with it, measured at its foot
+          #ifdef USE_INSTANCING
+            fo = instanceMatrix * fo;
+          #endif
+          vec3 fw = (modelMatrix * fo).xyz - cameraPosition; float dn = max(fw.y, 0.0) * smoothstep(uFar * 0.68, uFar * 0.92, length(fw.xz)); if (dn > 0.0) { mvPosition.xyz -= (viewMatrix * vec4(0.0, dn, 0.0, 0.0)).xyz; gl_Position = projectionMatrix * mvPosition; } }
+        ` : ''}vRay = (vec4(mvPosition.xyz, 0.0) * viewMatrix).xyz;\n${vEnd}`);
     s.fragmentShader = head + /* glsl */`
       uniform vec3 diffuse; uniform vec3 emissive; uniform float opacity;
       #include <common>
@@ -140,7 +149,9 @@ export function lit(name, { sway = 0, vPars = '', vColor = '', vMove = '', vEnd 
       ${HAZE}${NOISE}${SUNLIGHT}${SUNSOFT}${ENV}${DETAIL}${see ? SEE : ''}${fPars}${LIGHT}
       void main() {
         vec4 diffuseColor = vec4(diffuse * vColor.rgb, opacity); vec3 totalEmissiveRadiance = emissive;
-        ${see ? 'if (seeThrough(vRay)) discard;' : ''}
+        ${see ? `if (seeThrough(vRay)) discard;
+        // What stands up above the horizon would end as a pale block of haze in front of blue sky and far hills: it dissolves before that.
+        { float d = length(vRay), k = smoothstep(uFar * 0.64, uFar * 0.90, d) * smoothstep(0.012, 0.04, vRay.y / d); if (k > 0.0 && k > fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) * 0.98 + 0.01) discard; }` : ''}
         #include <normal_fragment_begin>
         ${fNormal}
         N = normalize((vec4(normal, 0.0) * viewMatrix).xyz); gN = N; vec3 rdx = dFdx(vRay), rdy = dFdy(vRay);

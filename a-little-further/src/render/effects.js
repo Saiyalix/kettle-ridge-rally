@@ -92,6 +92,7 @@ const FRAG = /* glsl */`
       a = f * vC.a; col = mix(vec3(1.0, 0.13, 0.015), vec3(1.0, 0.62, 0.16), smoothstep(0.25, 0.95, f)) * 2.4; add = 0.85;
     } else if (kind < 5.5) { float q = length(vQ); a = pow(max(1.0 - q, 0.0), 2.2) * vC.a * clamp(gap / 0.5, 0.0, 1.0); col = vC.rgb; add = 1.0; }
     else { float q = length(vQ), t = vK.w; a = smoothstep(0.16, 0.0, abs(q - 0.35 - 0.55 * t)) * vC.a; col = hazeAt(reflect(dir, vec3(0.0, 1.0, 0.0))) * 0.9 + uSunL * 0.1; }
+    if (kind < 0.5) { float m = max(col.r, max(col.g, col.b)); if (m > 0.7) col *= (0.7 + 0.8 * (1.0 - exp((0.7 - m) / 0.8))) / m; }                     // very bright dust keeps its own colour instead of burning out to yellow
     float hz = hazeAmount(d); col = mix(col, hazeAt(vR), hz * (1.0 - add)); a *= 1.0 - hz * add;
     gl_FragColor = vec4(finish(col) * a, a * (1.0 - add));
   }`;

@@ -22,7 +22,7 @@ export const U = {
   uSh0: { value: null }, uSh1: { value: null }, uSh2: { value: null }, uShM: { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] }, uShK: v4(0, 1, 0, 0),  // uShK: number of shadow maps, strength
   uShS: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uSd0: { value: null }, uSd1: { value: null },   // see shadows.js
   uSkyTop: v3(0.03, 0.25, 0.65), uMist: v4(0, 12, 0, 0),                   // uMist: height where the mist lies, how fast it thins out going up (m), how thick
-  uHeadP: v4(0, 0, 0, 0), uHeadD: v3(0, 0, 1), uHeadC: v3(1, 0.86, 0.6),   // the headlamp: place and strength, direction, colour
+  uHeadP: v4(0, 0, 0, 0), uHeadD: v3(0, 0, 1), uHeadC: v3(1, 0.82, 0.66),   // the headlamp: place and strength, direction, colour
   uLampP: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uLampC: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) },   // up to four lamps and lit windows near by: place and reach, colour
   uThrough: v3(1, 1, 1),                                                  // colour of the light that comes through leaves and the like
   uDet: { value: null }, uDetOn: { value: 0 },                            // the relief of all surfaces (textures.js)

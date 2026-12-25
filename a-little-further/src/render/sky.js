@@ -149,7 +149,8 @@ export class Sky {
     const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.cm); q.frustumCulled = false; this.cs = new THREE.Scene(); this.cs.matrixWorldAutoUpdate = false; this.cs.add(q); this.cc = new THREE.Camera(); this.maps = null;
   }
   // Once per frame, before the picture is drawn: the next slice. The first time (and after a change of quality) bigger ones, so the sky is there at once.
-  prepare(R) {
+  prepare(R) { this.slice_(R); if (this.made === 0) this.slice_(R); }
+  slice_(R) {
     const M = MAP[this.quality] || MAP.high; if (this.fresh || !this.maps) { this.fresh = false; if (this.size !== M) { this.size = M; this.maps?.forEach(m => m.dispose()); this.maps = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(M[0], M[1], { depthBuffer: false, wrapS: THREE.RepeatWrapping, generateMipmaps: false })); this.cm.defines.STEPS = M[3]; this.u.uTexel.value.set(0.5 / M[0], 0.5 / M[1]); this.cm.needsUpdate = true; this.slice = 0; this.made = 0; } }
     const m = this.maps[2], big = this.made === 0, w = M[0] / M[2] * (big ? 8 : 1); if (this.slice === 0) { this.stamp[2].copy(this.at); this.cu.uAt.value.copy(this.at); this.cu.uCover.value = this.cover; this.cu.uWisp.value = this.wisp; this.cu.uBelly.value = this.belly; this.cu.uSun.value.copy(this.sunAt); }
     m.scissor.set(this.slice * w, 0, w, M[1]); m.scissorTest = true; const was = R.getRenderTarget(), auto = R.autoClear, sh = R.shadowMap.autoUpdate, info = R.info.autoReset; R.autoClear = false; R.shadowMap.autoUpdate = false; R.info.autoReset = false; R.setRenderTarget(m); R.render(this.cs, this.cc); R.setRenderTarget(was); R.autoClear = auto; R.shadowMap.autoUpdate = sh; R.info.autoReset = info;
@@ -174,6 +175,9 @@ export class Sky {
     this.t += dt; this.group.position.copy(camPos);
     // the clouds: how many, how clear, and how far they went (their wind, and you riding under them)
     this.cover = clamp(air.cloud, 0, 1); this.wisp = clamp(1.1 - air.grey * 1.3, 0, 1) * (this.quality === 'low' ? 0.45 : 1); this.belly = lerp(0.55, 0.34, clamp(air.grey * 1.4, 0, 1)); this.clear = 1 - 0.72 * smoothstep(0.3, 1, air.veil); this.sunAt = (this.sunAt || new THREE.Vector3()).copy(air.isMoon ? air.moonDir : air.sunDir); this.sunAt.y = Math.max(this.sunAt.y, 0.10); this.sunAt.normalize();
+    // another trip, or put in another place: weather or hour jump in one step (riding, they glide). Then the old picture is worth nothing: hide it and start again with big slices.
+    const W = this.was || (this.was = { c: this.cover, v: air.veil, g: air.grey, n: air.night, s: air.sunDir.clone() }); if (Math.abs(W.c - this.cover) > 0.1 || Math.abs(W.v - air.veil) > 0.15 || Math.abs(W.g - air.grey) > 0.12 || Math.abs(W.n - air.night) > 0.12 || W.s.dot(air.sunDir) < 0.99) { this.made = this.slice = this.show = 0; }
+    W.c = this.cover; W.v = air.veil; W.g = air.grey; W.n = air.night; W.s.copy(air.sunDir);
     const L = this.last || (this.last = camPos.clone()), dx = camPos.x - L.x, dz = camPos.z - L.z, wx = 0.012 * (0.5 + air.wind), wz = 0.007 * (0.5 + air.wind); L.copy(camPos); this.at.x += wx * dt; this.at.y += wz * dt; if (Math.abs(dx) < 60 && Math.abs(dz) < 60) { this.at.x -= dx / 1000; this.at.y -= dz / 1000; }
     // their shadows on the land
     const C = CU.uCloudAt.value; this.sx = ((this.sx || 0) - wx * 0.62 * dt / 1.024) % 1; this.sz = ((this.sz || 0) - wz * 0.62 * dt / 1.024) % 1; C.set(this.sx, this.sz, (this.t * 0.0012) % 1, 0); CU.uCloudK.value.set(0.66 - 0.20 * clamp(air.cloud, 0, 1), 0.50 * (1 - 0.8 * air.grey) * (1 - air.veil) * (1 - 0.4 * air.night));
