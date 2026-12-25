@@ -201,7 +201,7 @@ int tag = int(vMat.w + 0.5); int layer = int(vMat.z + 0.5); diffuseColor.rgb = v
   vec3 grey = tag == 1 ? vec3(0.108, 0.090, 0.078) : diffuseColor.rgb * (layer == 0 && vMat.y < 0.05 ? 0.006 : 0.2);          // the number plate is printed in real black
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.001, 0.088, 0.041), k.r); kGreen = k.r * (1.0 - k.g); diffuseColor.rgb = mix(diffuseColor.rgb, grey, k.g); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.83, 0.74), k.b * (layer == 2 ? 0.32 : tag == 1 ? 0.5 : 1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.008), hole); }
 #endif
-#ifdef RELIEF
+#if defined(RELIEF) || defined(GLASS)                    // the smoothest level looks at the dust once
 #define NEAR_DUST textureGrad(uRelief, vec3(kU * 7.0, 0.0), kUx * 7.0, kUy * 7.0).b
 #else
 #define NEAR_DUST n
