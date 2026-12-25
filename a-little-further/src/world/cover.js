@@ -25,9 +25,9 @@ const TREES = { oak: 1, birch: 1, maple: 1, pine: 1, pineSnow: 1, scots: 1, dead
 // What lies along the road and between its wheel tracks, per surface: [kind, chance, from, to (metres from the road's edge, + = outside), size]. Low things only: never higher than 7 cm, and 3 cm where you ride.
 // Bits lie in heaps, and stay visible a shorter way than the plants do (`close`).
 const ALONG = {
-  tarmac: [['chips', 0.34, -0.10, 0.16, 1], ['grit', 0.42, 0.12, 0.75, 0.9], ['turf', 0.42, -0.10, 0.22, 0.42]],
-  gravel: [['grit', 0.88, -0.45, 0.25, 1.1], ['grit', 0.55, 0.2, 0.9, 1], ['turf', 0.22, 0.05, 0.4, 0.45]],
-  dirt: [['clods', 0.72, -0.40, 0.25, 1.1], ['grit', 0.40, -0.1, 0.8, 0.9], ['turf', 0.30, -0.05, 0.35, 0.5]],
+  tarmac: [['chips', 0.75, -0.08, 0.14, 1.05], ['grit', 0.70, 0.08, 0.50, 0.9], ['turf', 1, -0.10, 0.25, 0.60]],
+  gravel: [['grit', 1, -0.55, 0.05, 1.05], ['grit', 0.75, 0, 0.5, 1.1], ['turf', 0.40, 0, 0.4, 0.5]],
+  dirt: [['clods', 0.95, -0.45, 0.15, 1.1], ['grit', 0.50, -0.1, 0.5, 0.9], ['turf', 0.45, -0.05, 0.35, 0.55]],
   sand: [['grit', 0.30, -0.3, 0.8, 0.8], ['dry', 0.14, 0.1, 0.6, 0.5]],
   snow: [['crumbs', 0.80, -0.35, 0.35, 1.15], ['crumbs', 0.30, 0.3, 0.9, 0.9]],
 }, MIDDLE = { gravel: ['grit', 0.42, 0.55], dirt: ['clods', 0.30, 0.45], snow: ['crumbs', 0.25, 0.4], sand: null, tarmac: null }, GRASSY = { meadow: 1, pines: 1, autumn: 1 };

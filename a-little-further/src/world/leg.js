@@ -29,6 +29,7 @@ export class Leg {
     this.from = parent ? parent.spec.region : spec.region;            // region it comes out of
     this.fromRoad = parent ? parent.spec.road : spec.road;
     this.mouth = parent ? 90 : 0;                                     // set properly once both roads of the fork are there
+    this.cant = null; this.dips = [];                                 // crossfall and dips, see dips.js
     this.n = 0; this.step = STEP; this.length = 0;
     this.things = []; this.patches = []; this.bumps = []; this.pads = []; this.furniture = []; this.waters = [];
     this.features = []; this.bends = []; this.pace = null; this.trails = []; this.detour = null; this.clear = []; this.used = []; this.closed = false;
@@ -44,8 +45,8 @@ export class Leg {
     const over = s < 0 ? s : s > this.length ? s - this.length : 0;   // straight on beyond the ends
     out.x = x - Math.cos(h) * d + Math.sin(h) * over;
     out.z = z + Math.sin(h) * d + Math.cos(h) * over;
-    out.y = lerp(this.y[i], this.y[i + 1], t);
     out.heading = h; out.k = lerp(this.k[i], this.k[i + 1], t); out.w = lerp(this.w[i], this.w[i + 1], t);
+    out.y = lerp(this.y[i], this.y[i + 1], t) - (this.cant ? lerp(this.cant[i], this.cant[i + 1], t) * clamp(d, -out.w, out.w) : 0);
     return out;
   }
 }

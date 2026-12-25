@@ -211,14 +211,14 @@ export class Scenery {
     for (; J.at < end; J.at++) {
       const o = out[J.at]; let k = J.by.get(o.kind); if (!k) { J.by.set(o.kind, k = { kind: o.kind, n: 0, m: [], c: [], e: [] }); this.ask(this.part(COVER[o.kind], 'cover')); }
       const s = o.scale, c = Math.cos(o.rot) * s, d = Math.sin(o.rot) * s, l = 1 / Math.hypot(o.nx, 1, o.nz);
-      k.m.push(c, c * o.nx - d * o.nz, -d, 0, -o.nx * l * s, l * s, -o.nz * l * s, 0, d, d * o.nx + c * o.nz, c, 0, o.x - this.ox, o.y - (o.e < 2 ? 0.02 : 0.01), o.z - this.oz, 1);
+      k.m.push(c, c * o.nx - d * o.nz, -d, 0, -o.nx * l * s, l * s, -o.nz * l * s, 0, d, d * o.nx + c * o.nz, c, 0, o.x - this.ox, o.y - (EDGE[o.kind] ? 0.003 : o.e < 2 ? 0.02 : 0.01), o.z - this.oz, 1);
       this.coverTint(o, l, g, b); k.c.push(b[0], b[1], b[2]); k.e.push(endOf(o.x, o.z)); k.n++;
     }
     if (J.at >= out.length) { J.c.cover = [...J.by.values()].map(k => ({ kind: k.kind, n: k.n, m: new Float32Array(k.m), c: new Float32Array(k.c), e: new Float32Array(k.e) })); J.c.old = null; this.job = null; this.version++; }
     return true;
   }
   coverTint(o, ny, g, out) {
-    const R = REGIONS[o.region], v = 0.96 + 0.08 * o.tint; let c, k = 0; if (EDGE[o.kind]) { c = o.kind === 'grit' ? mixc(lin(R.rock), lin(R.road[o.road] || R.road.gravel), 0.45) : o.kind === 'clods' ? lin(R.road.dirt) : o.kind === 'chips' ? lin(R.road.tarmac) : lin('#f4f9fd'); for (let j = 0; j < 3; j++) out[j] = c[j] * v * (o.kind === 'clods' ? 0.82 : o.kind === 'chips' ? 0.80 : 1); return; }                       // k = how much of its own colour, the rest is the ground it stands on
+    const R = REGIONS[o.region], v = 0.96 + 0.08 * o.tint; let c, k = 0; if (EDGE[o.kind]) { c = o.kind === 'grit' ? mixc(lin(R.rock), lin(o.road === 'gravel' || o.road === 'sand' ? R.road[o.road] : R.road.gravel), 0.45 + 0.4 * o.tint) : o.kind === 'clods' ? lin(R.road.dirt) : o.kind === 'chips' ? lin(R.road.tarmac) : lin(R.road.snow); for (let j = 0; j < 3; j++) out[j] = c[j] * v * (o.kind === 'clods' ? 0.82 : o.kind === 'chips' ? 0.80 : 1); return; }                       // k = how much of its own colour, the rest is the ground it stands on
     groundColor(o.w, 0, o.x, o.y, o.z, ny, 0, g);
     if (o.kind === 'turf') { c = lin(R.leaf.grass); k = 0.10; } else if (o.kind === 'lush') { c = lin(R.leaf.grass); k = 0.18; } else if (o.kind === 'tall') { c = lin(R.leaf.grass); k = 0.32; } else if (o.kind === 'clover') { c = lin(R.leaf.fern); k = 0.45; } else if (o.kind === 'dry') { c = lin(o.region === 'snow' ? '#b9ab84' : o.region === 'canyon' ? '#d2ae6a' : R.leaf.grass); k = 0.85; }
     else if (o.kind === 'leaves') { c = lin([R.leaf.oak, R.leaf.birch, R.leaf.maple][Math.floor(o.tint * 2.99)]); k = 1; } else if (o.kind === 'pebbles') { c = mixc(lin(R.rock), lin(R.verge), 0.35); k = 0.9; } else { out[0] = out[1] = out[2] = 1; return; }

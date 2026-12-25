@@ -55,7 +55,7 @@ export const CHUNK = 64, CELL = 4, SHOULDER = 1.6;
 export const GROUND = { region: 0, beach: 1, water: 2, pad: 3, cliff: 4 };
 const N = CHUNK / CELL, NV = N + 1;
 const LAT = 16, NL = CHUNK / LAT + 1;       // coarse lattice for everything that changes slowly
-const KERNEL = 90, SPREAD = 0.35;           // roads up to KERNEL + SPREAD * distance further away than the nearest one still count (smooth borders)
+export const KERNEL = 90, SPREAD = 0.35;           // roads up to KERNEL + SPREAD * distance further away than the nearest one still count (smooth borders)
 const NEAR = 60;                            // pieces of road up to here from a chunk shape its ground
 const BENCH = 5.8;                          // level ground beside the road's edge: one grid triangle's diagonal
 const DROP = 0.22;                          // how far the grid lies under the road
@@ -199,7 +199,7 @@ export class Ground {
       const w = L.w[i] + (L.w[j] - L.w[i]) * t, ad = d < 0 ? -d : d;
       if (ad >= w + SHOULDER) continue;
       const cv = ad <= w ? 1 : 1 - (ad - w) / SHOULDER, ww = cv * cv;
-      sw += ww; sy += ww * (L.y[i] + (L.y[j] - L.y[i]) * t);
+      sw += ww; sy += ww * (L.y[i] + (L.y[j] - L.y[i]) * t - (L.cant[i] + (L.cant[j] - L.cant[i]) * t) * (d > w ? w : d < -w ? -w : d));
       if (cv > cover) cover = cv;
       if (ad < best) { best = ad; hit.leg = L; hit.i = i; hit.t = t; hit.d = d; hit.w = w; }
     }
@@ -287,7 +287,7 @@ export class Ground {
           const d0 = dx0 * dx0 + dz0 * dz0; if (d0 > 2900) continue;
           const ex = L.x[i + 1] - ax, ez = L.z[i + 1] - az;
           let t = (dx0 * ex + dz0 * ez) / (ex * ex + ez * ez); t = t < 0 ? 0 : t > 1 ? 1 : t;
-          const dx = dx0 - ex * t, dz = dz0 - ez * t, d2 = dx * dx + dz * dz, y = L.y[i] + (L.y[i + 1] - L.y[i]) * t;
+          const dx = dx0 - ex * t, dz = dz0 - ez * t, d2 = dx * dx + dz * dz, wi = L.w[i], ac = dz * L.sin[i] - dx * L.cos[i], y = L.y[i] + (L.y[i + 1] - L.y[i]) * t - (L.cant[i] + (L.cant[i + 1] - L.cant[i]) * t) * (ac > wi ? wi : ac < -wi ? -wi : ac);
           const g = 1 / (d2 + 1), w = g * g * g * fade(d2); sw += w; sy += w * y;
           const d = Math.sqrt(d2) - L.w[i]; if (d < dm) { dm = d; lo = y; }
         }

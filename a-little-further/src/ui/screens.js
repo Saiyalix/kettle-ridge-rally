@@ -330,7 +330,7 @@ export class Screens {
 }
 
 // The picture on a postcard, from its id.
-const PEOPLE_ART = { mika: 'rider', doris: 'sheep', walter: 'oldman', transalps: 'transalps', dog: 'dog', lotte: 'oldwoman', painter: 'painter', kofi: 'cyclist', letter: 'letter', wedding: 'camper', gig: 'musician', bear: 'mechanic', lighthouse: null,
+const PEOPLE_ART = { mika: 'rider', doris: 'sheep', walter: 'oldman', transalps: 'transalps', bigsmall: 'bigsmall', bothbikes: 'bothbikes', dog: 'dog', lotte: 'oldwoman', painter: 'painter', kofi: 'cyclist', letter: 'letter', wedding: 'camper', gig: 'musician', bear: 'mechanic', lighthouse: null,
   goat: 'goat', sign: 'sign', owl: 'stars', saturn: 'stars', stars: 'stars', cat: 'cat', hat: 'hatcow', rescue: 'van', boots: 'hiker', paidfor: 'cup', umbrella: 'rain', rain5: 'rain', falls5: 'rider', air: 'bike', passport: 'fisherman', home: 'bike', glove: 'rider', guestbook: 'letter' };
 const PLACE_ART = { lighthouse: 'coast', snowman: 'snow', leaves: 'autumn', stones: 'coast', allregions: 'canyon', km5: 'meadow', km10: 'pines', km15: 'coast', km20: 'autumn', km30: 'canyon', km40: 'snow', km50: 'meadow', km75: 'canyon', km100: 'pines' };
 export function cardArt(c) {

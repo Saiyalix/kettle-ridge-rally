@@ -55,3 +55,8 @@
 - **What you see is what the wheels feel:** ruts and washboard are one function (`src/world/relief.js`) used by springs and shaders. The camera ignores it, for comfort.
 - **Budgets raised** (high 320 / 1.5 million, mid 190 / 560k; low unchanged) for real depth, a second look at the world in the water, and stones; mid may take at most a
   quarter more drawing time, because the owner's phone runs smoothly now and must keep doing so.
+- **The CRF's tank is 92% of the Transalp's and it uses 4% less petrol**, so both reach every petrol station and end up equally far (robot, same 16 roads: 35.0 and 35.6 km).
+  Tested: `trips.bikesApart` 0.2, the two may differ by at most a fifth.
+- **Fords on about a quarter of the roads** in the four regions with streams (was 1 in 8), so most trips ride one early. They have their own random numbers: old saves keep their roads.
+- **Springs:** wheels follow the small shape of the ground; the camera follows the land without it (`chatter`, `nod`). A physics step costs about 2.8 microseconds instead of 1.5: nothing
+  next to drawing a picture.

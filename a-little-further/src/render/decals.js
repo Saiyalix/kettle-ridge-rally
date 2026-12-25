@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { U, share } from './materials.js';
 
-export const PAINT = { sand: '#dcc69f', sandDark: '#c9b189', green: '#1c5a40', wing: '#5d5550', light: '#efece2' };
+export const PAINT = { sand: '#dcc8a7', sandDark: '#cbb592', green: '#1c5a40', wing: '#5d5550', light: '#efece2' };
 // The part of the photo (2000 x 1500, right side of the bike, nose to the right) that the side pictures cover
 export const SIDE = { x0: 655, x1: 1400, y0: 700, y1: 1060 };
 const GREEN = '#ff0000', GREY = '#00ff00', LIGHT = '#0000ff', HOLE = '#ffff00', BARE = '#000000';
@@ -38,73 +38,56 @@ const GLYPH = {
     g.beginPath(); R(g, 0, 0.81, 0.52, 0.19); R(g, 0.86, 0.81, 0.64, 0.19); R(g, 0.36, 0.52, 0.66, 0.16); g.fill();
   }],
 };
-// Plain technical letters for XL 650V (stroked)
-const STROKE = {
-  X: [0.8, [[0, 0, 0.8, 1], [0.8, 0, 0, 1]]], L: [0.7, [[0, 0, 0, 1, 0.7, 1]]], 6: [0.72, [[0.7, 0, 0.12, 0, 0, 0.12, 0, 0.88, 0.12, 1, 0.6, 1, 0.72, 0.88, 0.72, 0.56, 0.6, 0.45, 0, 0.45]]],
-  5: [0.72, [[0.7, 0, 0.04, 0, 0, 0.44, 0.6, 0.44, 0.72, 0.56, 0.72, 0.88, 0.6, 1, 0, 1]]], 0: [0.72, [[0.12, 0, 0.6, 0, 0.72, 0.12, 0.72, 0.88, 0.6, 1, 0.12, 1, 0, 0.88, 0, 0.12, 0.12, 0]]], V: [0.8, [[0, 0, 0.4, 1, 0.8, 0]]],
-  ' ': [0.4, []],
-};
 export function hondaText(g, x, y, h, color, gap = 0.12) {       // straight lettering, top-left at x, y; returns its width
   g.save(); g.fillStyle = color; g.translate(x, y); g.scale(h, h);
   let w = 0; for (const c of 'HONDA') { GLYPH[c][1](g); const a = GLYPH[c][0] + gap; g.translate(a, 0); w += a; }
   g.restore(); return (w - gap) * h;
 }
 export const HONDA_ASPECT = 'HONDA'.split('').reduce((s, c) => s + GLYPH[c][0] + 0.12, -0.12);
-function techText(g, str, x, y, h, color, lw) {
-  g.save(); g.strokeStyle = color; g.lineWidth = lw; g.lineJoin = 'round'; g.translate(x, y);
-  for (const c of str) { for (const l of STROKE[c][1]) { g.beginPath(); for (let i = 0; i < l.length; i += 2) g[i ? 'lineTo' : 'moveTo'](l[i] * h, l[i + 1] * h); g.stroke(); } g.translate((STROKE[c][0] + 0.26) * h, 0); }
-  g.restore();
+// Lettering and stripes, traced edge by edge from the photo (points of the 2000 x 1500 picture; the second list of a letter is the hole in it).
+const HONDA = [
+  [[1138.4, 813, 1155.8, 816.8, 1155.6, 818.9, 1152, 818.6, 1150.4, 820.2, 1150.2, 823.7, 1163.7, 827.2, 1165.1, 826.3, 1165.7, 822.4, 1162.1, 820.4, 1162.2, 818.2, 1180.2, 822.5, 1180, 824.6, 1175.4, 825.1, 1172, 838.2, 1173.2, 840.1, 1175.9, 841.3, 1175.6, 843.6, 1157.6, 839, 1157.9, 836.8, 1161.7, 837, 1162.7, 836.2, 1164, 832.1, 1162.2, 831, 1150.8, 828.3, 1148.7, 828.7, 1147.8, 832.4, 1148.8, 834.2, 1151.6, 835.4, 1151.2, 837.4, 1133.1, 833.3, 1133.6, 831.1, 1137.1, 831.4, 1138.4, 830.1, 1141.5, 818.3, 1140.8, 816.3, 1137.9, 815.2]],
+  [[1180, 834, 1179.6, 838, 1181.4, 841.8, 1186.2, 846.2, 1194.2, 849.8, 1203.4, 851.9, 1210.1, 851.9, 1214.7, 850, 1217.8, 845.9, 1218.4, 840.4, 1216.9, 836.4, 1213.6, 832.8, 1207.7, 829.2, 1199.6, 826.7, 1189.9, 825.6, 1183.7, 827.6], [1190.2, 835.6, 1192.4, 831.7, 1197.6, 830.1, 1203.5, 831.8, 1206.9, 834.6, 1208, 838.6, 1206.8, 843.6, 1203.5, 847, 1199.2, 847, 1193.8, 845.2, 1190.6, 842.2, 1189.7, 839]],
+  [[1222.1, 833.9, 1238.8, 838.9, 1249, 858.9, 1251.7, 847.4, 1250.8, 845.8, 1247.8, 844.1, 1248.2, 842, 1262.2, 846.8, 1261.6, 848.9, 1258.2, 848.5, 1256.9, 849.6, 1252.8, 866.6, 1242, 863.3, 1240.3, 861.7, 1231.2, 843.1, 1230, 844.9, 1228.5, 854.8, 1229.6, 856, 1231.9, 857.2, 1231.5, 859.6, 1217.7, 855.6, 1218, 853.3, 1222, 853.5, 1223.3, 851.5, 1225.5, 840.2, 1225, 838.1, 1221.5, 836.1]],
+  [[1264.6, 847.2, 1285.9, 854.4, 1294.3, 859.1, 1297.3, 862.4, 1298.7, 867, 1298.2, 871.9, 1296.2, 875.6, 1292.4, 877.8, 1286.3, 877.6, 1260, 868.6, 1260.6, 866.5, 1264.2, 866.6, 1265.6, 864.8, 1267.9, 852.4, 1266.8, 850.7, 1264, 849.5], [1276.8, 855.5, 1285, 858.4, 1288.3, 860.9, 1289.1, 863.9, 1287.3, 870.9, 1285.6, 872.4, 1282.6, 872.3, 1274, 869.1]],
+  [[1306.6, 862.2, 1322.6, 868.4, 1326.5, 877.7, 1330.4, 890.6, 1331.8, 892.3, 1334.1, 893.8, 1333.4, 897, 1317, 890, 1317.3, 887.5, 1320.6, 887.2, 1320.7, 884.9, 1319.4, 883.5, 1308.7, 879.1, 1306.9, 879.2, 1305.6, 881.3, 1306.4, 882.3, 1308.5, 883.8, 1307.9, 886.3, 1295, 881.3, 1295.5, 879.1, 1299.4, 878.9, 1301, 877.8, 1310.1, 868.2, 1308.8, 866, 1306, 864.5], [1315.6, 870.4, 1318.2, 878.8, 1310.8, 875.6]],
+], XL = [
+  [[753.2, 899.4, 755.6, 900.4, 757, 905.4, 762.6, 902.7, 765, 903.6, 757.4, 908.2, 758.9, 918.3, 756.2, 917.4, 754.9, 911, 748.8, 914.7, 746, 913.4, 754.2, 907]], [[769.1, 905.4, 772, 906.5, 767.2, 918.2, 777.2, 922.2, 776.5, 924.7, 762.8, 919.6]],
+], V650 = [
+  [[742.4, 921.9, 745.7, 922.4, 748, 924, 747.2, 925.5, 744.2, 923.6, 743, 923.6, 742.1, 925, 742.6, 926.2, 744.8, 926.8, 746.1, 928.8, 745.7, 930.6, 743.7, 932.5, 740.5, 931.7, 739, 929.4, 740.2, 925], [740.8, 929, 741.4, 927.7, 743.1, 927.7, 744.4, 929.6, 743, 930.9, 741.1, 930.5]],
+  [[750.6, 924.3, 757.1, 926.9, 756.5, 928.2, 751.9, 926.5, 750.9, 928.5, 753.6, 930.2, 754.4, 931.6, 754.1, 933.8, 752, 935.5, 749.1, 934.7, 747.3, 933.3, 747.9, 931.9, 750.8, 933.9, 752.1, 933.8, 752.8, 932.7, 752.5, 931.6, 749.1, 929.6]], [[760.1, 927.9, 763.8, 928.9, 764.3, 932.6, 762.2, 937.4, 760.2, 938.5, 757.1, 937.6, 755.8, 935.6, 757.8, 929.3], [760, 929.6, 761.8, 930, 762.7, 931.6, 761.1, 936.2, 758.6, 936.6, 757.5, 935.5, 758.5, 931.6]],
+  [[766.9, 930.6, 768.6, 930.9, 768.3, 936.7, 772.5, 931.7, 773.6, 932.4, 767.3, 941.4, 765.8, 940.8]],
+], EMBLEM = [[[792, 914.2, 794.4, 915.5, 819.8, 925.8, 820.2, 927.2, 811.9, 931.4, 797.2, 941.2, 796.3, 930], [795.6, 918, 814.8, 925.9, 800.4, 935]]];
+// The Honda wing: five feathers
+const WING = [[1080.8, 794.6, 1086.7, 795.7, 1106.5, 806.4, 1120.5, 815.5, 1122.3, 818, 1121.6, 820.2, 1111.3, 826.4, 1107.2, 826.2, 1119.6, 819.6, 1105.1, 808.5, 1083, 797.2], [1081.3, 799, 1084.9, 800.7, 1102.8, 809.1, 1118.4, 818.7, 1115.6, 819.6, 1106.2, 813.5, 1083.9, 803.4], [1083.4, 805.8, 1097.9, 811.4, 1114.8, 819.8, 1115, 821.2, 1111.7, 820.9, 1100.4, 815, 1085.7, 809.4], [1085.7, 811.4, 1111, 821.2, 1112.5, 822.6, 1110, 823.3, 1105.1, 822, 1095.3, 817.4, 1088.7, 815.5], [1088.6, 821.4, 1094.7, 819.8, 1108.1, 824.2, 1106, 825.5, 1090.3, 822.4]];
+// One outline: corners stay sharp, gentle bends (under 40 degrees) become curves.
+function outline(g, f, map) {
+  const n = f.length / 2, p = Array.from({ length: n }, (_, i) => map(f[i * 2], f[i * 2 + 1])), at = i => p[(i + n) % n], half = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let open = false;
+  for (let i = 0; i <= n; i++) { const a = at(i - 1), b = at(i), c = at(i + 1), t = Math.abs(Math.atan2((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]), (b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]))), s = half(a, b), e = half(b, c); if (!open) { g.moveTo(...s); open = true; } if (t < 0.7) g.quadraticCurveTo(...b, ...e); else { g.lineTo(...b); g.lineTo(...e); } }
+  g.closePath();
 }
-// The Honda wing, root at the right (x = 1), tips at the left; about 1 wide, 0.72 high.
-export function wing(g, x, y, w, color, flip) {
-  g.save(); g.translate(x, y); g.scale(flip ? -w : w, w); g.fillStyle = color;
-  // five feathers: tip x, tip y, where it joins the root (x, y), thickness
-  for (const [ax, ay, bx, by, t] of [[0, 0, 1, 0.56, 0.1], [0.07, 0.17, 0.985, 0.6, 0.085], [0.15, 0.33, 0.96, 0.64, 0.075], [0.25, 0.475, 0.92, 0.68, 0.065], [0.37, 0.6, 0.86, 0.72, 0.055]]) {
-    const mx = ax + (bx - ax) * 0.55, my = ay + (by - ay) * 0.42; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo(mx, my, bx, by);
-    g.quadraticCurveTo(mx - 0.02, my + t * 1.5, ax + 0.05, ay + t); g.closePath(); g.fill();
-  }
-  g.restore();
-}
-// A point on the lettering's base line. t: 0 = H (towards the tank), 1 = end of A (towards the nose)
-const BASE = [[1126, 834], [1186, 845], [1240, 860], [1290, 881], [1336, 904]];
-function basePoint(t) {
-  const f = Math.max(0, Math.min(0.9999, t)) * (BASE.length - 1), i = Math.floor(f), u = f - i;
-  const p = k => BASE[Math.max(0, Math.min(BASE.length - 1, k))], a = p(i - 1), b = p(i), c = p(i + 1), d = p(i + 2);
-  const cr = k => 0.5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u * u * u);
-  return [cr(0), cr(1)];
-}
+const letters = (g, list, map = (x, y) => [x, y], fat = 0) => { for (const one of list) { g.beginPath(); for (const o of one) outline(g, o, map); g.fill('evenodd'); if (fat) { g.lineWidth = fat; g.lineJoin = 'round'; g.stroke(); } } };
+// On the left side words run the other way: turn them round their own middle, along their own line.
+const turned = (cx, cy, a) => { const c = Math.cos(a), s = Math.sin(a); return (x, y) => { const u = (x - cx) * c + (y - cy) * s, v = (y - cy) * c - (x - cx) * s; return [cx - u * c - v * s, cy - u * s + v * c]; }; };
 
 // Outline of the big air vent in the fairing and the leaf in the side panel (photo points), also used for their rims.
 export const VENT = [[1190, 876], [1199, 873], [1212, 873], [1225, 879], [1233, 889], [1234, 903], [1230, 921], [1223, 937], [1213, 952], [1201, 968], [1190, 984], [1195, 962], [1197, 938], [1196, 912], [1193, 892]];
-export const LEAF = [[870, 942], [881, 946], [892, 957], [900, 970], [904, 982], [893, 974], [882, 963], [874, 952]];
+export const LEAF = [[870.5, 941], [876, 942], [882, 945.5], [890, 953], [897, 963], [904, 980], [899, 976], [890, 967], [880, 954.5]];
 const area = (g, pts) => { g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath(); g.fill(); };
 
 // Right side as in the photo, or (left) the mirror image with the lettering the right way round.
 function sidePicture(g, left) {
   g.save(); g.beginPath(); g.rect(0, left ? SH : 0, INK_W, SH); g.clip(); g.translate(0, left ? SH : 0); g.scale(S, S); g.translate(-SIDE.x0, -SIDE.y0); if (left) g.transform(-1, 0, 0, 1, SIDE.x0 + SIDE.x1, 0);
-  // tank stripe
-  g.fillStyle = GREEN; g.beginPath(); g.moveTo(1066, 700); g.lineTo(1064, 768);
-  g.bezierCurveTo(1050, 795, 1042, 806, 1040, 830); g.lineTo(1033, 905); g.lineTo(1044, 945); g.lineTo(1062, 945); g.lineTo(1059, 905); g.lineTo(1066, 830); g.bezierCurveTo(1068, 806, 1080, 790, 1097, 764); g.lineTo(1100, 700); g.closePath(); g.fill();
-  // side panel stripe, in line with the tank stripe
-  g.beginPath(); g.moveTo(803, 880); g.lineTo(828, 880); g.lineTo(823, 905); g.lineTo(789, 1012); g.lineTo(752, 1012); g.lineTo(764, 979); g.closePath(); g.fill();
+  // tank stripe, and the one on the side panel in line with it
+  g.fillStyle = GREEN; for (const p of [[1078, 700, 1072, 760, 1062, 779, 1051, 793, 1041, 811, 1038.5, 824, 1036.5, 858, 1032, 893, 1033, 910, 1040, 925, 1050, 938, 1050, 950, 1056, 950, 1056, 925, 1060, 880, 1061.5, 850, 1060.5, 826, 1064, 811, 1071, 795, 1083, 784, 1097, 762, 1104, 700], [801.6, 888, 799.6, 896, 794.7, 911, 807.6, 916.6, 818.3, 921.9, 825, 907, 832, 890], [789.1, 925.4, 767, 976.1, 757, 996, 779, 1015, 785.8, 999.5, 814.2, 936.6, 792.8, 951.6, 791.9, 951, 790.5, 932.3]]) { g.beginPath(); outline(g, p, (x, y) => [x, y]); g.fill(); }
   // holes: the big vent, the leaf, the little slot
-  g.fillStyle = HOLE; area(g, VENT); area(g, LEAF); g.save(); g.translate(824, 942); g.rotate(0.12); g.beginPath(); g.ellipse(0, 0, 2.6, 5.4, 0, 0, 7); g.fill(); g.restore();
-  // triangle emblem on the stripe
-  g.lineJoin = 'miter'; g.beginPath(); g.moveTo(790, 914); g.lineTo(821, 922); g.lineTo(800, 950); g.closePath(); g.fillStyle = BARE; g.fill(); g.lineWidth = 8; g.strokeStyle = BARE; g.stroke(); g.lineWidth = 2.8; g.strokeStyle = GREY; g.stroke();
-  // lettering. Never mirrored: on the left side it runs from the nose back.
+  g.fillStyle = HOLE; area(g, VENT); area(g, LEAF); g.save(); g.translate(824.3, 933.7); g.rotate(0.38); g.beginPath(); g.roundRect(-2.9, -5.7, 5.8, 11.4, 2.7); g.fill(); g.restore();
+  g.fillStyle = GREY; letters(g, EMBLEM); letters(g, WING.map(f => [f]));
+  // lettering: a thin light edge round HONDA keeps it clear from afar
+  const word = (list, cx, cy, a, fat, edge) => { const map = left ? turned(cx, cy, a) : undefined; if (edge) { g.fillStyle = g.strokeStyle = LIGHT; letters(g, list, map, edge); } g.fillStyle = g.strokeStyle = GREEN; letters(g, list, map, fat); };
+  word(HONDA, 1234, 855.5, 0.305, 0.7, 3.4); word(XL, 761.5, 912, 0.33, 0.3); word(V650, 756.4, 931.4, 0.33, 0.25);
   const put = (x, y, fn) => { g.save(); g.translate(x, y); if (left) g.scale(-1, 1); fn(); g.restore(); };
-  const size = 30, word = 'HONDA', total = HONDA_ASPECT * size; let run = 0;
-  for (const c of word) {
-    const w = GLYPH[c][0] * size, mid = (run + w / 2) / total, t = left ? 1 - mid : mid;
-    const p = basePoint(t), q = basePoint(t + 0.02), r = basePoint(t - 0.02), a = Math.atan2(q[1] - r[1], q[0] - r[0]);
-    put(p[0], p[1], () => { g.rotate(left ? -a : a); g.scale(size, size); g.translate(-GLYPH[c][0] / 2, -1);
-      for (const [ink, r] of [[LIGHT, 0.075], [GREEN, 0.02]]) for (let i = 0; i < 12; i++) { g.save(); g.translate(Math.cos(i * 0.5236) * r, Math.sin(i * 0.5236) * r); g.fillStyle = ink; GLYPH[c][1](g); g.restore(); } });   // a hair bolder than the drawing, with a thin light edge
-    run += w + 0.12 * size;
-  }
-  wing(g, 1078, 796, 45, GREY, false);
-  put(left ? 777 : 741, 899, () => { g.transform(1, left ? -0.12 : 0.12, 0, 1, 0, left ? 4 : 0); techText(g, 'XL', 0, 0, 20, GREEN, 4.6); });
-  put(left ? 774 : 734, 927, () => { g.transform(1, left ? -0.12 : 0.12, 0, 1, 0, left ? 4 : 0); techText(g, '650V', 0, 0, 10.6, GREEN, 2.5); });
-  put(left ? 838 : 811, 988, () => { g.fillStyle = GREY; g.font = '4px Arial, sans-serif'; g.rotate(left ? -0.2 : 0.2); g.fillText('EXTERNAL', 0, 0); g.fillText('POWER', 4, 4.4); });
+  put(left ? 838 : 809, 985, () => { g.fillStyle = GREY; g.font = '4px Arial, sans-serif'; g.rotate(left ? -0.36 : 0.36); g.fillText('EXTERNAL', 0, 0); g.fillText('POWER', 4, 4.4); });
   g.restore();
 }
 function dial(g, name, top, step, red, n) {
@@ -155,9 +138,9 @@ const m = (col, rough, metal, layer = 0, tag = 0) => ({ col, rough, metal, layer
 export const MAT = {
   paint: m(PAINT.sand, 0.5, 0, 0, T.COAT), paintDark: m(PAINT.sandDark, 0.5, 0, 0, T.COAT), stripe: m('#f4f2ea', 0.5, 0, 0, T.COAT), inner: m('#1b1c1e', 0.85, 0, 1),
   plastic: m('#27282c', 0.55, 0, 1), plasticGrey: m('#62656c', 0.6, 0, 1), plasticSoft: m('#3d3f45', 0.6, 0, 1), gloss: m('#131416', 0.22, 0),
-  blackMetal: m('#292a2f', 0.34, 0.15, 4), frame: m('#33353b', 0.4, 0.2, 4), rim: m('#262c36', 0.28, 0.4), alu: m('#cdd0d5', 0.36, 0.55, 5), cast: m('#a8a9ab', 0.48, 0.45, 4), castDark: m('#66686b', 0.55, 0.65, 4), cover: m('#c0bdb5', 0.4, 0.4, 4),
-  steel: m('#c4c5c6', 0.3, 0.7, 5), can: m('#c2c1be', 0.32, 0.65, 5), chrome: m('#e4e8ea', 0.08, 1), mirror: m('#f2f5f6', 0.02, 1), bolt: m('#a5a7aa', 0.35, 0.9), boltDark: m('#3a3c40', 0.4, 0.7), disc: m('#cfd1d4', 0.3, 0.55, 5), bronze: m('#6f5d49', 0.5, 0.7, 4), caliper: m('#978a70', 0.48, 0.6, 4), rust: m('#6b4f3f', 0.75, 0.35, 4), chain: m('#4c4740', 0.45, 0.8), spoke: m('#3d4046', 0.32, 0.8), gold: m('#b58f3e', 0.35, 0.85),
-  tyre: m('#3a3a3d', 0.8, 0, 3), tread: m('#333336', 0.85, 0, 3), rubber: m('#232428', 0.78, 0, 3), hose: m('#1c1d21', 0.42, 0), seat: m('#706f78', 0.58, 0, 2), seatRear: m('#4b4c53', 0.6, 0, 2), seam: m('#7b7c82', 0.7, 0), shield: m('#595c64', 0.5, 0.1, 4),
+  blackMetal: m('#292a2f', 0.34, 0.15, 4), frame: m('#33353b', 0.4, 0.2, 4), rim: m('#262c36', 0.28, 0.4), alu: m('#dcdee1', 0.38, 0.35, 5), cast: m('#c3c4c7', 0.48, 0.35, 4), leg: m('#c6c7ca', 0.44, 0.22), castDark: m('#66686b', 0.55, 0.65, 4), cover: m('#c8c6c2', 0.42, 0.35, 4),
+  steel: m('#c4c5c6', 0.3, 0.7, 5), can: m('#d8d7d5', 0.32, 0.5, 5), chrome: m('#e4e8ea', 0.08, 1), mirror: m('#f2f5f6', 0.02, 1), bolt: m('#a5a7aa', 0.35, 0.9), boltDark: m('#3a3c40', 0.4, 0.7), disc: m('#e0e2e5', 0.32, 0.4, 5), bronze: m('#6e6054', 0.5, 0.7, 4), caliper: m('#c4b89f', 0.5, 0.35, 4), rust: m('#6b4f3f', 0.75, 0.35, 4), chain: m('#4c4740', 0.45, 0.8), spoke: m('#3d4046', 0.32, 0.8), gold: m('#b58f3e', 0.35, 0.85),
+  tyre: m('#2d2d30', 0.8, 0, 3), tread: m('#29292b', 0.85, 0, 3), rubber: m('#232428', 0.78, 0, 3), hose: m('#1c1d21', 0.42, 0), seat: m('#5b5a62', 0.58, 0, 2), seatRear: m('#43444a', 0.6, 0, 2), seam: m('#7b7c82', 0.7, 0), shield: m('#595c64', 0.5, 0.1, 4),
   tail: m('#a01410', 0.12, 0, 0, T.TAIL), reflectorGlass: m('#d8dee0', 0.06, 0.35), head: m('#dfe6e8', 0.05, 0.75, 0, T.HEAD), amber: m('#d9822b', 0.15, 0), fog: m('#ffeeb8', 0.1, 0.2, 0, T.FOG), glow: m('#ffd98a', 0.4, 0, 0, T.GLOW), white: m('#e9e7df', 0.45, 0), dial: m('#0e0f11', 0.35, 0), needle: m('#e0452b', 0.5, 0), red: m('#b3211c', 0.4, 0), green: m('#2f8f4e', 0.4, 0),
   screen: m('#aebcc2', 0.06, 0, 4), smoke: m('#66757a', 0.08, 0, 8), lens: m('#e6ecee', 0.04, 0, 1), dialGlass: m('#aebcc2', 0.05, 0, 1),   // glass: the layer says how milky
   // rider and finds
@@ -186,7 +169,7 @@ varying vec4 vCol; varying vec4 vMat; varying vec3 vObj; varying vec3 vObjN; uni
 #ifdef INKS
 varying vec2 vInk;
 #endif
-float kDust; float kInk = 0.0; float kGreen = 0.0;
+float kDust; float kWear = 0.0; float kInk = 0.0; float kGreen = 0.0;
 `;
 // colour, inks, dust
 const FRAG_COLOR = /* glsl */`
@@ -208,12 +191,22 @@ int tag = int(vMat.w + 0.5); int layer = int(vMat.z + 0.5); diffuseColor.rgb = v
 #endif
 vec3 kA = abs(vObjN), kX = dFdx(vObj), kY = dFdy(vObj); vec2 kU, kUx, kUy;
 if (kA.x > kA.y && kA.x > kA.z) { kU = vObj.zy; kUx = kX.zy; kUy = kY.zy; } else if (kA.y > kA.z) { kU = vObj.zx; kUx = kX.zx; kUy = kY.zx; } else { kU = vObj.xy; kUx = kX.xy; kUy = kY.xy; }
+#ifdef RELIEF
+if (tag == 1 && kInk < 0.5) {                 // paint that has seen gravel and hedges: fine scratches in patches, small chips low down
+  vec2 a = mat2(0.94, 0.34, -0.34, 0.94) * kU, ax = mat2(0.94, 0.34, -0.34, 0.94) * kUx, ay = mat2(0.94, 0.34, -0.34, 0.94) * kUy; vec2 S = vec2(1.5, 5.0);
+  float where = textureGrad(uRelief, vec3(kU * 0.9 + 0.3, 0.0), kUx * 0.9, kUy * 0.9).b, line = textureGrad(uRelief, vec3(a * S, 5.0), ax * S, ay * S).b;
+  kWear = smoothstep(0.4, 0.45, line) * smoothstep(0.5, 0.68, where) * 0.6; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.03, kWear); }
+#endif
 { float n = textureGrad(uRelief, vec3(kU * 1.6, 0.0), kUx * 1.6, kUy * 1.6).b, n2 = NEAR_DUST, low = 1.0 - smoothstep(uDust.z, uDust.w, vObj.y + (n - 0.5) * 0.45);
   kDust = clamp(uDust.x * (low * 1.15 + 0.22 * max(vObjN.y, 0.0) + 0.16 * (1.0 - vCol.a)) * smoothstep(0.12, 0.75, n * 0.5 + n2 * 0.5 + uDust.x * 0.32 * low), 0.0, 0.92); if (tag > 1 && tag < 6) kDust *= 0.35;
   diffuseColor.rgb = mix(diffuseColor.rgb, uDustCol * (0.7 + 0.5 * n2), kDust); diffuseColor.rgb *= 1.0 - 0.28 * uWet * step(vMat.y, 0.5); }
 `;
 const FRAG_ROUGH = /* glsl */`
-float roughnessFactor = vMat.x; roughnessFactor = mix(roughnessFactor, 0.95, kDust); roughnessFactor *= 1.0 - 0.45 * uWet * smoothstep(0.1, 0.5, roughnessFactor);
+float roughnessFactor = vMat.x; roughnessFactor = mix(roughnessFactor, 0.95, kDust);
+#ifdef RELIEF
+roughnessFactor = mix(roughnessFactor, 0.8, kWear);
+#endif
+ roughnessFactor *= 1.0 - 0.45 * uWet * smoothstep(0.1, 0.5, roughnessFactor);
 `;
 const FRAG_METAL = /* glsl */`
 float metalnessFactor = vMat.y * (1.0 - kDust);

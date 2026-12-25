@@ -29,8 +29,9 @@ import { Rng, mixSeed, clamp, smoothstep } from '../core/math.js';
 import { REGION_IDS } from './regions.js';
 import { Leg, makeLine, makeHeights, makeStop, makeSign } from './leg.js';
 import { placeThings, updateThings, inPatch, sortThings, closeRoad } from './things.js';
+import { makeDips } from './dips.js';
 import { placeDetour } from './detours.js';
-import { Ground, chunkKey, weightsAt, lakeRim, CHUNK, CELL, SHOULDER } from './terrain.js';
+import { Ground, chunkKey, weightsAt, lakeRim, CHUNK, CELL, SHOULDER, KERNEL, SPREAD } from './terrain.js';
 import { RELIEF, reliefOf } from './relief.js';
 import { TRACK } from './fords.js';
 import { scatterChunk, placeRoadside, placeLake, settleStreams } from './scatter.js';
@@ -75,7 +76,7 @@ export class Route {
   moreLeg(j) {
     const { leg, seed, others } = j; if (j.step++ === 0) {
     makeStop(leg, seed);
-    placeThings(leg, seed);
+    placeThings(leg, seed); makeDips(leg, seed);
     leg.stop.y = leg.pads.find(p => p.kind === 'stop').y;
     placeLake(leg, seed, others.concat(leg));
     this.ground.addLeg(leg);
@@ -120,10 +121,11 @@ export class Route {
     }
     if (entered) { this.current = entered; this.queue.push({ type: 'legEntered', leg: entered, side: entered.side }); }
     const leg = this.current, s = near.leg === leg ? near.s : 0;
-    if (!this.pending && !leg.next && leg.length - s < MAKE_AHEAD && near.leg === leg) this.fork(leg);
+    // Far off the road the land follows roads far away as well (terrain.js: KERNEL, SPREAD), so the next ones are made before they count here: the ground under you never changes.
+    if (!this.pending && !leg.next && near.leg === leg && (leg.length - s < MAKE_AHEAD || Math.hypot(leg.x[leg.n - 1] - x, leg.z[leg.n - 1] - z) < near.dist * (1 + SPREAD) + KERNEL + 300)) this.fork(leg);
     else if (this.pending && this.ticks % 12 === 0) this.work();
     // the road not taken, once we are well down the other
-    if (near.leg === leg && !this.pending) {
+    if (near.leg === leg && !this.pending && near.dist < 150) {
       if (s > LOSE_OTHER && leg.prev && leg.prev.next) { const o = leg.prev.next.find(l => l !== leg); if (o && this.legs.includes(o)) this.remove(o, GHOST_KEEP); }
       for (let old = leg.prev, back = s; old; back += old.length, old = old.prev) if (back > KEEP_BEHIND && this.legs.includes(old)) { this.remove(old, Infinity); break; }
     }
@@ -314,9 +316,8 @@ export class Route {
       const i = i0 + r, w = leg.w[i], cols = [-w - SHOULDER, -w - SHOULDER / 2, -w, 0, w, w + SHOULDER / 2, w + SHOULDER];
       for (let c = 0; c < 7; c++) {
         const d = cols[c], x = leg.x[i] - leg.cos[i] * d, z = leg.z[i] + leg.sin[i] * d, o = (r * 7 + c) * 3;
-        let y;
-        if (c > 1 && c < 5) y = leg.y[i];
-        else { const g = G.grid(x, z); y = c === 0 || c === 6 ? g - 0.06 : Math.max(g, (g + leg.y[i]) / 2); }
+        const on = leg.y[i] - leg.cant[i] * clamp(d, -w, w); let y = on;
+        if (c < 2 || c > 4) { const g = G.grid(x, z); y = c === 0 || c === 6 ? g - 0.06 : Math.max(g, (g + on) / 2); }
         pos[o] = x; pos[o + 1] = y; pos[o + 2] = z; ds[r * 7 + c] = d;
       }
     }

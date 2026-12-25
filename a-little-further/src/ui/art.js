@@ -183,6 +183,10 @@ const FACES = {
   paidfor: ['#e4d6b4', TEAL, { skin: 'brown', hair: '#2b2320', style: 'bun', top: GREEN, wear: 'apron' }],
   nextbike: ['#cfdcc6', MOSS, { skin: 'pale', hair: '#a34a2c', style: 'long', hat: 'helmet', hatCol: '#e2a233', top: INK, wear: 'jacket', mouth: 'grin', freckles: 1 }],
   radio: ['#b9c2bd', '#6f7a75', { skin: 'rosy', w: 26, hair: '#b06a35', style: 'bald', beard: 'full', top: NAVY, wear: 'dungarees', eyes: 'shut', mouth: 'soft' }],
+  crf_path: ['#b9d0c4', '#3f6f55', { skin: 'rosy', hair: '#c9723c', style: 'pigtails', top: '#4f6f5a', wear: 'straps', prop: 'map', mouth: 'grin', freckles: 1 }],
+  crf_school: ['#cfe0d0', MOSS, { skin: 'brown', hair: '#1f1a1a', style: 'bob', hat: 'cap', hatCol: '#33425c', top: '#d9483b', wear: 'collar', mouth: 'smile' }],
+  ta_two: ['#ecd9c0', '#c18f64', { skin: 'pale', hair: '#efeae2', style: 'curly', top: '#7f9fae', wear: 'scarf', wear2: '#c9862f', age: 1, nose: 'button', mouth: 'grin' }],
+  ta_clock: ['#d8e3c3', TEAL, { skin: 'dark', hair: '#8a8078', style: 'short', top: '#3f6f5f', wear: 'scarf', wear2: '#e2733f', prop: 'mug', mouth: 'side' }],
   seller: ['#c9c2ae', '#7a6a52', { skin: 'pale', hair: '#2b2320', style: 'side', beard: 'tache', top: '#6a5a44', wear: 'jacket', brow: 'up', mouth: 'side' }],
 };
 const faceOf = id => { if (!id) return null; let f = FACES[id] || FACES[id.split('_')[0]]; if (typeof f === 'string') f = FACES[f]; return f ? back(f[0], f[1]) + person(f[2]) : null; };
@@ -230,7 +234,9 @@ const THINGS = {
   campfire: () => back('#2f4a55', '#233a35', [[18, 20], [40, 12], [66, 22], [98, 14], [104, 40], [22, 46]].map(q => c(q[0], q[1], 1.700, PAPER)).join('')) + c(60, 74, 36, '#e2762f', 'opacity=".25"') + p('M60 24C64 46 86 52 86 76C86 92 74 100 60 100S34 92 34 76C34 62 44 58 46 44C54 50 60 40 60 24Z', '#e2762f') + p('M60 58C62 70 74 74 74 86C74 94 68 99 60 99S46 94 46 86C46 76 58 72 60 58Z', '#f3c04f') + l('M34 104L86 92M34 92L86 104', '#6b452c', 9),
   cup: () => back('#ecd9c0', '#c18f64') + e(58, 99, 40, 7, PAPER) + p('M32 54H82V78C82 102 32 102 32 78Z', RED) + e(57, 54, 25, 6, '#6b452c') + l('M82 62C100 58 100 86 80 84', RED, 7) + l('M48 40C42 32 54 28 48 18M64 40C58 32 70 28 64 18', PAPER, 4),
   rain: () => back('#8fa5a8', '#58775b') + g(p('M18 58A16 16 0 0 1 24 28A23 23 0 0 1 68 24A19 19 0 0 1 78 60Z', '#e6ebe6'), 'translate(14 -4)') + l('M36 66L30 82M54 66L48 82M72 66L66 82M90 64L84 80M44 88L39 101M62 88L57 101M80 86L75 99', '#d2e6ee', 4),
-  transalps: () => back('#c3d6d4', MOSS, sun(98, 22)) + e(60, 105, 56, 5, INK, 'opacity=".25"') + g(BIKE, 'translate(24 38) scale(.480)') + g(BIKE, 'translate(-4 49) scale(.560)'),
+  transalps: () => back('#c3d6d4', MOSS, sun(98, 22)) + e(60, 100, 56, 5, INK, 'opacity=".25"') + g(BIKE, 'translate(24 33) scale(.480)') + g(BIKE, 'translate(-4 42) scale(.560)'),
+  bigsmall: () => back('#c3d6d4', MOSS, sun(98, 22)) + e(60, 100, 56, 5, INK, 'opacity=".25"') + g(BIKE, 'translate(24 30) scale(.520)') + g(CRF, 'translate(-4 44) scale(.500)'),
+  bothbikes: () => back('#f1dcae', '#a9925a', sun(60, 30, 14, '#f8ecc4')) + e(60, 100, 56, 5, INK, 'opacity=".25"') + g(CRF, 'translate(28 31) scale(.480)') + g(BIKE, 'translate(-4 42) scale(.560)'),
   hatcow: () => animal.cow() + g(HATS.straw('#e4c069'), 'translate(0 -4)'),
   sign: () => back(SKY, MOSS) + r(56, 18, 8, 104, 2, '#7a573a') + p('M22 28H86L98 39L86 50H22Z', GREEN) + p('M98 58H36L24 69L36 80H98Z', PAPER) + l('M32 39H74', PAPER, 4) + l('M46 69H88', INK, 4),
   stars: () => back('#26404f', '#1c332e') + c(90, 28, 12, '#f3dfa6') + c(85, 24, 11, '#26404f') + [[16, 18, 2.500], [34, 40, 1.800], [48, 14, 2], [62, 34, 3], [26, 62, 2], [74, 56, 1.800], [104, 58, 2.500], [54, 60, 1.600], [12, 44, 1.500]].map(q => c(q[0], q[1], q[2], PAPER)).join('') + l('M16 18L48 14L62 34L34 40Z', PAPER, 1),

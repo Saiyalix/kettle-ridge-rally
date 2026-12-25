@@ -5,7 +5,7 @@ import { RELIEF, RELIEF_GLSL, relief } from '../src/world/relief.js';
 const TAG = { rock: 'rocks', branch: 'branches', log: 'branches', pothole: 'potholes', mud: 'mud', puddle: 'puddles', ice: 'ice', ford: 'ford', sheep: 'sheep', cow: 'cows', cone: 'works', barrier: 'works', tractor: 'tractor', camper: 'tractor' };
 
 export default async function ({ expected: E, part, parts }) {
-  const c = new Checks(), X = E.route, bad = {}, note = (k, m) => (bad[k] ||= []).push(m), st = { grade: 0, minR: 1e9, onStep: 0, offStep: 0, slow: [], ground: [], bump: 0, quick: 0, gap: 99, legs: 0, forkGap: 1e9, sightOk: 0, sightAll: 0 }, made = {};
+  const c = new Checks(), X = E.route, bad = {}, note = (k, m) => (bad[k] ||= []).push(m), st = { grade: 0, minR: 1e9, onStep: 0, offStep: 0, slow: [], ground: [], bump: 0, quick: 0, dips: 0, push: 0, gap: 99, legs: 0, forkGap: 1e9, sightOk: 0, sightAll: 0 }, made = {};
   const now = () => performance.now();
   for (let q = 0; q < X.seeds; q++) {
     if (parts && q % parts !== part) continue;
@@ -64,6 +64,8 @@ export default async function ({ expected: E, part, parts }) {
   { const [off, high] = twoSides(); c.add('Eye and wheel get the same small shape of the ground', off < 1e-6, `shader and springs differ at most ${(off * 1000).toFixed(4)} mm, for ${high.length} kinds of ground`);
     const odd = high.filter(([k, h]) => h < X.relief.low || h > X.relief.high || (k === 'tarmac' && h > X.relief.tarmac)); c.none('The small bumps have the right size', odd.map(([k, h]) => `${k} ${(h * 1000).toFixed(0)} mm`), high.map(([k, h]) => `${k} ${(h * 1000).toFixed(0)}`).join(', ') + ' mm'); }
   c.none('The small bumps never make a step, also where one ground meets another', B('bump'), `biggest ${(st.bump * 1000).toFixed(1)} mm per 2 cm, on the road ${(st.quick * 1000).toFixed(0)} mm in one step of the springs at 100 km/h`);
+  c.none('Dips and rollers are soft, and nothing stands in them', B('dip'), `${st.dips} on ${st.legs} roads, hardest push ${st.push.toFixed(1)} m/s² at the speed of the road (a jump needs 9.8)`);
+  { const jumps = strays(X.strays, part || 0, parts || 1); c.none('The land never changes under you, also far from any road', jumps, `${X.strays} rides of a minute straight across country`); }
   c.none('Same seed, same trip', B('same')); c.add('Another seed, another trip', new Set(st.prints).size === st.prints.length, `${st.prints.length} seeds, all different`);
   return { checks: c.list, data: { legs: st.legs, made } };
 }
@@ -82,12 +84,25 @@ function bumps(r, leg, s, a, st, X, note, tag) {
   run(leg.w[0] + 7, cs, -sn, 700); const y = run((s % 5) - 2.5, sn, cs, 300); for (let i = 12; i < y.length; i++) { const q = Math.abs(y[i] - y[i - 12]); if (q > st.quick) st.quick = q; if (!(q < X.relief.quick)) note('bump', `${tag(leg)} at ${s | 0} m: ${(q * 1000).toFixed(0)} mm in one step of the springs`); }
 }
 
+// Straight across country at 30 m/s: does making or forgetting a road move the ground here?
+function strays(n, part, parts) {
+  const out = []; for (let q = part; q < n; q += parts) {
+    const r = newRoute(1 + q % 8, false), a = q * 1.05 + 0.2; let x = r.start.x, z = r.start.z;
+    for (let i = 0; i < 7200; i++) { const h = r.height(x, z); r.update(x, z); const d = r.height(x, z) - h; if (Math.abs(d) > 0.05) { out.push(`wild ${1 + q % 8}: ${d.toFixed(1)} m after ${(i / 120).toFixed(0)} s, ${r.near.dist | 0} m from the road`); break; } x += Math.sin(a) * 0.25; z += Math.cos(a) * 0.25; }
+  }
+  return out;
+}
+
 function checkLine(l, tag, st, note, made) {
   const lim = REGIONS[l.spec.region].grade;
   for (let i = 1; i < l.n; i++) {
     const k = Math.abs(l.k[i]), g = Math.abs(l.y[i] - l.y[i - 1]) / l.step; st.minR = Math.min(st.minR, 1 / Math.max(k, 1e-6)); st.grade = Math.max(st.grade, g);
     if (k > 1 / 12.5) note('radius', `${tag}: ${(1 / k).toFixed(0)} m`); if (Math.abs(l.k[i] - l.k[i - 1]) > 0.03) note('kjump', `${tag}: sudden bend at ${(i * l.step) | 0} m`); if (g > lim + 0.012) note('grade', `${tag}: ${(g * 100).toFixed(0)}%`);
     if (i > 1 && Math.abs(l.y[i] - 2 * l.y[i - 1] + l.y[i - 2]) / l.step ** 2 > 0.022) note('crest', `${tag} at ${(i * l.step) | 0} m`);
+  }
+  for (const d of l.dips) {
+    const push = 2 * Math.PI ** 2 * d.deep / d.len ** 2 * l.pace.v ** 2, a = d.s - d.len / 2, b = a + d.len * d.n; st.dips++; st.push = Math.max(st.push, push); if (push > 7) note('dip', `${tag} at ${d.s | 0} m: ${push.toFixed(1)} m/s²`);
+    for (const t of l.things) if (t.group !== 'mover' && t.s > a && t.s < b) note('dip', `${tag}: ${t.kind} in the dip at ${d.s | 0} m`);
   }
   const m = made[l.spec.region] ||= { n: 0, len: 0, things: 0 }; m.n++; m.len += l.length; m.things += l.things.length;
 }

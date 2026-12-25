@@ -41,7 +41,7 @@ export function placeDetour(leg, ground, seed, legs) {
     const ahead = rng.range(30, 70), aside = rng.range(38, 100);
     if (leg.used.some(u => s + 14 > u[0] && s - 14 < u[1]) || leg.features.some(f => (f.type === 'causeway' || f.type === 'avenue' || f.type === 'hairpins') && s > f.s0 - 40 && s < f.s1 + 25)) continue;
     if (leg.pads.some(p => p.side === side && Math.abs(p.s - s) < 45) || leg.waters.some(w => w.type === 'stream' && Math.abs(w.s - s) < 130)) continue;
-    leg.at(s, 0, P); const w = P.w, sn = Math.sin(P.heading), cs = Math.cos(P.heading), rx = -cs * side, rz = sn * side, x0 = P.x + rx * (w + 0.4), z0 = P.z + rz * (w + 0.4), y0 = P.y - 0.2;
+    leg.at(s, 0, P); const w = P.w, sn = Math.sin(P.heading), cs = Math.cos(P.heading), rx = -cs * side, rz = sn * side, x0 = P.x + rx * (w + 0.4), z0 = P.z + rz * (w + 0.4), y0 = leg.at(s, side * w, Q).y - 0.2; leg.at(s, 0, P);
     const x1 = x0 + sn * ahead + rx * aside, z1 = z0 + cs * ahead + rz * aside, away = cut(x1, z1, leg);
     if (away < 42 || away > 136) continue;
     if (Math.hypot(x1 - end.x, z1 - end.z) < 110 || (leg.prev && Math.hypot(x1 - start.x, z1 - start.z) < 110) || Math.hypot(x1 - leg.stop.x, z1 - leg.stop.z) < 95) continue;

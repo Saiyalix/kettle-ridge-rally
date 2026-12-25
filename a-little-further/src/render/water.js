@@ -51,6 +51,7 @@ function stir(b, dt, R) {
 export function plop(x, z, big = 0.05) { if (!(ripples.depthAt(x, z) > 0.015)) return false; ripples.drop(x, z, 0.10 + 0.35 * big, 0.006 + 0.07 * big, big > 0.3 ? 0.4 : 0); return true; }
 // view.js calls this once per picture, just before the world is drawn.
 export function before(R, scene, camera, b, dt) {
+  if (lv !== 'low') { if (!ripples.R) ripples.warm(R); if (!mirror.m) mirror.warm(R, scene); }        // the first call comes while the game still loads: everything is compiled here, nothing on the road
   const V = view, route = V && V.route; if (!route || lv === 'low') { ripples.on = 0; U_RIPPLE.uRipA.value.w = U_MIRROR.uMirA.value.y = 0; return; }
   // waves: the water within reach of the bike
   const far = Math.max(-4, Math.min(4, 3 + (b.speed || 0) * 0.08)), x = b.x + Math.sin(b.heading) * far, z = b.z + Math.cos(b.heading) * far; let d = nearest(route, b.x, b.z, 13, near); if (d > 12 && route.water && route.legs.some(l => l.sea) && (sea(route, b.x, b.z))) { d = 0; near.level = 0; near.flow[0] = near.flow[1] = 0; } if (wade.in) near.level = wade.level;
@@ -158,12 +159,12 @@ function water(patch) {
           float f2 = mix(0.10 + 0.90 * fr, 0.06 + 0.60 * fr, ice); vec3 body = mix(base * lit * 0.20, base * lit * (0.85 + 0.25 * crack), ice);
           vec3 col = body * (1.0 - f2) + mirror * f2 + spec * mix(1.0, 0.35, ice); float al = a * mix(0.55 + 0.45 * f2, 0.90, ice); col = mix(col, body, rim * 0.55) * al;
         ` : `
-          float s = clamp(vC.r, 0.0, 1.0), dep = mix((1.0 - s) * 4.2 * (0.9 + 0.35 * w1.r), max(bed, 0.0), ro);      // metres of water
+          float s = clamp(vC.r, 0.0, 1.0), known = step(0.5, vC.g), real = max(mix(vC.g - 2.0, bed, ro), 0.0), dep = mix((1.0 - s) * 4.2 * (0.9 + 0.35 * w1.r), real * (1.0 + 1.8 * smoothstep(0.24, 0.6, real)), max(known, ro));      // metres of water
           float path = dep / max(-v.y, 0.22), murk = 1.0 - exp(-path * 0.55);
           lit = mix(lit, dot(lit, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.86, 1.04, 1.12), 0.70);             // a low yellow sun must not turn it to sand
           vec3 body = mix(toLin(uShallow), toLin(uDeep), smoothstep(0.10, 1.5, dep)) * lit;
           // a lake: dark wet rim all round, and the trees behind the far shore as a soft dark band
-          float inland = vIn.z, rim = mix(smoothstep(0.66, 0.86, s), 0.55 - 0.55 * smoothstep(0.0, 0.10, bed), ro) * inland, far = smoothstep(0.0, 0.7, dot(vIn.xy, normalize(vRay.xz)) / (length(vIn.xy) + 4.0)) * smoothstep(0.02, 0.62, s + (w1.r - 0.5) * 0.5) * inland;
+          float inland = vIn.z, rim = mix(smoothstep(0.66, 0.86, s), 0.55 - 0.55 * smoothstep(0.0, 0.10, real), max(known, ro)) * inland, far = (1.0 - known) * smoothstep(0.0, 0.7, dot(vIn.xy, normalize(vRay.xz)) / (length(vIn.xy) + 4.0)) * smoothstep(0.02, 0.62, s + (w1.r - 0.5) * 0.5) * inland;
           vec3 trees = toLin(vec3(0.19, 0.30, 0.27)) * lit;
           #if LEVEL > 0
             vec4 wm = mirrorAt(vW, n * 1.4, 0.6 + 1.2 * smoothstep(8.0, 50.0, d)); far *= 1.0 - uMirA.y * step(abs(vW.y - uMirA.x), 0.3);
@@ -177,7 +178,7 @@ function water(patch) {
           float road = pow(max(normalize(vec3(H.x, H.y * 2.6, H.z)).y, 0.0), 40.0);
           #if LEVEL > 0
             float gl = texture(uNoise3, vec3(mat2(0.87, 0.43, -0.52, 0.77) * q + t * vec2(0.05, 0.08), t * 0.55)).a * texture(uNoise3, vec3(mat2(0.57, -1.16, 1.29, 0.50) * q - t * 0.06, t * 0.4)).b + (w2.b - 0.5) * 0.30 + (w1.b - 0.5) * 0.15;   // turned differently, so no pattern repeats
-            gl = mix(gl, 0.31, smoothstep(50.0, 160.0, d) * 0.7); spec *= 0.12 + 0.88 * smoothstep(0.24, 0.40, gl); spec += uSunL * sh * road * smoothstep(0.24, 0.38, gl) * 7.0 * (1.0 - 0.75 * smoothstep(0.55, 0.9, uSunDir.y)) * mix(1.0, 0.45, ro);
+            gl = mix(gl, 0.31, smoothstep(50.0, 160.0, d) * 0.7); float cl = inland * smoothstep(34.0, 7.0, d), th = 0.24 + 0.17 * cl; spec *= (0.12 + 0.88 * smoothstep(th, th + 0.16, gl)) * (1.0 - 0.7 * cl); spec += uSunL * sh * road * smoothstep(th, th + 0.14, gl) * 7.0 * (1.0 - 0.75 * smoothstep(0.55, 0.9, uSunDir.y)) * (1.0 - 0.6 * cl);      // close by, small sparks only: the worked-out waves do the rest
           #else
             spec *= 0.2 + 0.8 * smoothstep(0.42, 0.62, w1.a); spec += uSunL * sh * road * smoothstep(0.56, 0.72, w1.a) * 1.6;
           #endif
@@ -185,16 +186,16 @@ function water(patch) {
           float wave = 0.5 + 0.5 * sin(t * 0.7 + w1.g * 9.0), torn = w1.b * 0.55 + w2.r * 0.55, line = smoothstep(0.82 + 0.05 * wave, 0.88 + 0.05 * wave, s + (torn - 0.5) * 0.12), lace = smoothstep(0.70, 0.84, s) * smoothstep(0.58, 0.66, torn + 0.06 * wave), foam = clamp(line * (0.50 + 0.50 * smoothstep(0.38, 0.55, torn)) + lace * 0.45, 0.0, 1.0) * (1.0 - 0.96 * inland);
           foam += (1.0 - s) * smoothstep(0.86, 0.95, w2.b * 0.6 + w1.b * 0.55) * smoothstep(0.5, 1.4, uWind) * 0.7;      // white caps in the wind
           #if LEVEL > 0
-            foam = clamp(foam + rp.a * (0.30 + 0.70 * smoothstep(0.34, 0.56, torn)) * 0.9, 0.0, 1.0);
+            foam = clamp(foam + smoothstep(0.10, 0.9, rp.a * (0.15 + 1.5 * smoothstep(0.38, 0.60, texture(uNoise3, vec3(q * 0.9 + n * 0.1, t * 0.08)).g * 0.6 + torn * 0.4))) * 0.8, 0.0, 1.0);
           #endif
-          float al = max(mix(1.0 - (1.0 - murk) * (1.0 - fr), 1.0, foam), smoothstep(90.0, 260.0, d)); vec3 col = mix(body * murk * (1.0 - fr) + mirror * fr + spec, vec3(0.90, 0.93, 0.93) * (uSkyL * 0.9 + uSunL * sh * 0.8), foam);
+          float al = max(mix(1.0 - (1.0 - murk) * (1.0 - fr), 1.0, foam), smoothstep(90.0, 260.0, d)); vec3 col = mix(body * murk * (1.0 - fr) + mirror * fr + spec, mix(vec3(0.90, 0.93, 0.93), vec3(0.78, 0.92, 1.02), inland) * (uSkyL * 0.9 + uSunL * sh * 0.8), foam);
           #if LEVEL > 0
             if (dep < 1.6) {                                              // light that the waves gather on the bottom
               float net = caustic(q * 0.62 + w1.rb * 0.22 + n * 0.10, t * 0.55);
-              col += uSunL * sh * toLin(uShallow + 0.12) * (1.0 - murk) * (1.0 - fr) * (net * 0.8 + clamp(rp.z * 9.0, -0.12, 0.5) * ro) * smoothstep(0.02, 0.16, dep) * (1.0 - foam);
+              col += uSunL * sh * vec3(0.30, 0.40, 0.40) * (1.0 - murk) * (1.0 - fr) * (net * 0.8 + clamp(rp.z * 9.0, -0.12, 0.5) * ro) * smoothstep(0.02, 0.16, dep) * (1.0 - foam);
             }
-            float thin = mix(1.0, smoothstep(0.0, 0.045, bed), ro); col *= thin; al *= thin;      // no hard line where it meets the land
           #endif
+          float thin = mix(mix(1.0, smoothstep(0.0, 0.05, vC.g - 2.0), known), smoothstep(0.0, 0.045, bed), ro); col *= thin; al *= thin;      // no hard line where it meets the land
         `}
         float hz = hazeAmount(d);${patch ? '' : ' hz *= 0.80 + 0.20 * hz;'} col = mix(col, hazeAt(vRay) * al, hz); gl_FragColor = vec4(finish(col / max(al, 1e-3)) * al, al);
       }`,

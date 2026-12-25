@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { MAT } from './decals.js';
 
 export const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
-const UP = v3(0, 1, 0), _p = v3(0, 0, 0), _n = v3(0, 0, 0), _m3 = new THREE.Matrix3(), _c = new THREE.Color();
+const UP = v3(0, 1, 0), _p = v3(0, 0, 0), _n = v3(0, 0, 0), _m3 = new THREE.Matrix3(), _c = new THREE.Color(), _w = [0, 0];
 export const mix = (a, b, t) => a + (b - a) * t;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const sm = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -133,19 +133,25 @@ export function sheet(nu, nv, fn, { out, lips = '', t = 0.006, deg = 60, su = x 
 }
 
 // ---- the collector --------------------------------------------------------------------------------------------------------------
+const soft = x => { const a = Math.abs(x), k = 0.09; return -(a > k ? a : a * a / (2 * k) + k / 2); };
 export class Kit {
   // hi: the detailed version, else the light one
-  constructor(hi = true) { this.hi = hi; this.p = []; this.n = []; this.c = []; this.m = []; this.uv = []; this.si = []; this.sw = []; this.i = []; this.b = 0; this.off = null; }
+  constructor(hi = true) { this.hi = hi; this.p = []; this.n = []; this.c = []; this.m = []; this.uv = []; this.si = []; this.sw = []; this.i = []; this.b = 0; this.warp = null; this.ref = null; }
   bone(b) { this.b = b; return this; }
-  // Everything until the next from() is written relative to this point (parts that hang on a bone are still stored in bike space).
+  // warp: (x, y, z, out) => out = [y, z], for shapes traced from a photo: moves every point from the flat picture to where it really was. It goes by how far
+  // to the side a point is; stiff parts that reach across the middle go as one piece by their near side (or by `ref`), unless { skin: true } (smooth skins: no crease in the middle).
   // mat: a name from MAT, or [name, '#colour']. opts: { m: matrix, bone, w: p -> [other bone, share], pic: uv is in the paint picture, flex: p -> 0..1 how much the wind moves it }
   add(geo, mat, o = {}) {
     if (!geo) return this; const g = geo.attributes.normal && !o.crease ? geo : crease(geo, o.crease || 40), P = g.attributes.position, N = g.attributes.normal, U = o.pic ? g.attributes.uv : null, base = this.p.length / 3, M = MAT[Array.isArray(mat) ? mat[0] : mat]; if (!M) throw new Error('unknown bike material ' + mat);
     _c.set(Array.isArray(mat) ? mat[1] : M.col); _c.convertLinearToSRGB(); const r = Math.round(_c.r * 255), G = Math.round(_c.g * 255), B = Math.round(_c.b * 255), b = o.bone ?? this.b; let det = 1; if (o.m) { _m3.getNormalMatrix(o.m); det = o.m.determinant(); }
+    let X0 = null; const warp = o.exact ? null : this.warp; if (warp && !o.skin) { if (this.ref !== null || o.ref !== undefined) X0 = o.ref ?? this.ref; else { let a = 9, c = -9; for (let i = 0; i < P.count; i++) { _p.fromBufferAttribute(P, i); if (o.m) _p.applyMatrix4(o.m); a = Math.min(a, _p.x); c = Math.max(c, _p.x); } if (a < -0.012 && c > 0.012) X0 = a; } }
     for (let i = 0; i < P.count; i++) {
       _p.fromBufferAttribute(P, i); _n.fromBufferAttribute(N, i); if (o.m) { _p.applyMatrix4(o.m); _n.applyMatrix3(_m3).normalize(); }
-      this.p.push(_p.x, _p.y, _p.z); this.n.push(_n.x, _n.y, _n.z); this.c.push(r, G, B, 255); this.m.push(Math.round(M.rough * 255), Math.round(M.metal * 255), M.layer * 16 + (o.flex ? Math.round(15 * clamp(o.flex(_p), 0, 1)) : 0), M.tag); if (U) this.uv.push(U.getX(i), U.getY(i)); else this.uv.push(0, 0);
-      const w = o.w ? o.w(_p) : null, k = w ? Math.round(clamp(w[1], 0, 1) * 255) : 0; this.si.push(b, w ? w[0] : 0, 0, 0); this.sw.push(255 - k, k, 0, 0);
+      const w = o.w ? o.w(_p) : null, fl = o.flex ? Math.round(15 * clamp(o.flex(_p), 0, 1)) : 0;
+      if (warp) { const { x, y, z } = _p, e = 0.002, q = o.skin ? soft(x) : X0 ?? x; warp(q, y, z, _w); const Y = _w[0], Z = _w[1]; warp(q, y + e, z, _w); const yy = (_w[0] - Y) / e, zy = (_w[1] - Z) / e; warp(q, y, z + e, _w); const yz = (_w[0] - Y) / e, zz = (_w[1] - Z) / e; let yx = 0, zx = 0; if (X0 === null) { warp(o.skin ? soft(x + e) : q + e, y, z, _w); yx = (_w[0] - Y) / e; zx = (_w[1] - Z) / e; }
+        const D = yy * zz - yz * zy, ny = (_n.y * zz - _n.z * zy) / D, nz = (_n.z * yy - _n.y * yz) / D; _n.set(_n.x - ny * yx - nz * zx, ny, nz).normalize(); _p.y = Y; _p.z = Z; }
+      this.p.push(_p.x, _p.y, _p.z); this.n.push(_n.x, _n.y, _n.z); this.c.push(r, G, B, 255); this.m.push(Math.round(M.rough * 255), Math.round(M.metal * 255), M.layer * 16 + fl, M.tag); if (U) this.uv.push(U.getX(i), U.getY(i)); else this.uv.push(0, 0);
+      const k = w ? Math.round(clamp(w[1], 0, 1) * 255) : 0; this.si.push(b, w ? w[0] : 0, 0, 0); this.sw.push(255 - k, k, 0, 0);
     }
     const I = g.index ? g.index.array : null, n = I ? I.length : P.count; for (let i = 0; i < n; i += 3) { const a = I ? I[i] : i, q = I ? I[i + 1] : i + 1, d = I ? I[i + 2] : i + 2; if (det < 0) this.i.push(base + a, base + d, base + q); else this.i.push(base + a, base + q, base + d); }
     return this;

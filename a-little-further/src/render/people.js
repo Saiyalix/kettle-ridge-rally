@@ -17,7 +17,8 @@ const fatten = (T, f) => T.map(([y, a, b]) => { const k = f * Math.max(0, 1 - Ma
 // The front of the chest at a height, x to the side.
 const front = (T, x, y) => { const r = lerpRow(T, y); return (r[4] || 0) + r[2] * Math.sqrt(Math.max(0, 1 - (x / r[1]) ** 2 * 0.8)); };
 
-function shoe(g, x, z, p, y = 0) {
+export function shoe(g, x, z, p, y = 0) {
+  if (p.bare) { g.surf('skin').col(SKIN[p.skin || 0]); loftZ(g, [[-0.070, 0.026, 0.026, 0, 0.030], [-0.035, 0.036, 0.044, 0, 0.044], [0.02, 0.036, 0.040, 0, 0.042], [0.09, 0.044, 0.024, 0, 0.026], [0.140, 0.042, 0.016, 0, 0.018], [0.158, 0.026, 0.009, 0, 0.014]].map(r => [r[0] + z, r[1], r[2], x, r[4] + y]), N(8, 7, 5)); return; }
   g.surf('rubber').col('#2f2a2a'); if (LV.d) g.rbox(x, y, z + 0.04, 0.106, 0.028, 0.285, 0.012); else g.box(x, y, z + 0.04, 0.106, 0.03, 0.285);
   g.surf('leather').col(p.shoes); loftZ(g, [[-0.095, 0.036, 0.034, 0, 0.055], [-0.05, 0.047, 0.056, 0, 0.066], [0.03, 0.047, 0.05, 0, 0.062], [0.10, 0.052, 0.036, 0, 0.05], [0.155, 0.043, 0.026, 0, 0.044], [0.178, 0.018, 0.014, 0, 0.04]].map(r => [r[0] + z, r[1], r[2], x, r[4] + y]), N(8, 7, 5));
   if (LV.d > 1 && !p.boots) { g.surf('cloth').col('#e9dfc8'); for (let i = 0; i < 3; i++) g.bar(x - 0.026, y + 0.112 - i * 0.012, z + 0.035 + i * 0.026, x + 0.026, y + 0.110 - i * 0.012, z + 0.045 + i * 0.026, 0.0045, 3); }

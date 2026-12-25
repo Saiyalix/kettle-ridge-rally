@@ -41,8 +41,8 @@ export function twoInOne(big, small, material, skeleton, cast = true) {
   const n = big.i.length; let k = big; if (small && small !== big) { const o = big.p.length / 3; k = Object.create(Kit.prototype); for (const a of ['p', 'n', 'c', 'm', 'uv', 'si', 'sw']) k[a] = big[a].concat(small[a]); for (let q = 0, V = small.p.length / 3; q < V; q++) { const t = small.m[q * 4 + 3], d = t === 1 ? 0.03 : t === 6 || t === 7 || small.m[q * 4 + 2] >> 4 === 2 ? 0.014 : small.m[q * 4 + 2] >> 4 === 6 ? 0.01 : 0.003; for (let e = 0; e < 3; e++) k.p[(o + q) * 3 + e] -= small.n[q * 3 + e] * d; } k.i = big.i.concat(small.i.map(i => i + o)); }
   const m = k.mesh(material, skeleton), g = m.geometry, N = k.i.length; g.setDrawRange(0, n); m.castShadow = cast; m.receiveShadow = true; if (N > n) { m.onBeforeShadow = () => g.setDrawRange(n, N - n); m.onAfterShadow = () => g.setDrawRange(0, n); } return m;
 }
-// Standing on its wheels the springs are already pressed in this far: fork = 0. The rest is what fork = 1 uses up (metres = fork * travel * REST).
-const REST = 0.7, UP = v3(0, 1, 0), X = v3(1, 0, 0), _a = v3(0, 0, 0), _b = v3(0, 0, 0);
+// Standing on its wheels the springs are already pressed in a part of their travel: fork = 0. The rest, ride.strokeF / strokeR, is what fork = 1 uses up.
+const UP = v3(0, 1, 0), X = v3(1, 0, 0), _a = v3(0, 0, 0), _b = v3(0, 0, 0);
 export function makeBike({ quality = null, kind: id = 'transalp' } = {}) {
   const kind = kindOf(id), { head, axis, pivot, chain, shock, link: rocker } = kind, WF = kind.wheel.front, WR = kind.wheel.rear;
   const group = new THREE.Group(), bones = Array.from({ length: 16 }, () => new THREE.Bone()), [body, steer, fork, wheelF, arm, wheelR, engine, chainA, chainB, flag, dog, spring, damper, shaft, link, tie] = bones, hang = (child, parent, p) => { child.userData.p = p; child.position.copy(p).sub(parent.userData.p); parent.add(child); };
@@ -79,7 +79,7 @@ export function makeBike({ quality = null, kind: id = 'transalp' } = {}) {
     // pose: { steer, wheelF, wheelR, forkF, forkR, brake, gas, speed, slide, lean, surface, engine }; lean, pitch and place belong to whoever owns the group.
     // Both wheels stay where they are: the body goes down between them and tips, the fork slides, the swingarm turns, and shock, rocker and chain follow.
     update(pose, dt = 0) {
-      if (!level) build('high'); t += dt; const dive = clamp(pose.forkF || 0, -0.43, 1.05) * kind.ride.travelF * REST, squat = clamp(pose.forkR || 0, -0.43, 1.05) * kind.ride.travelR * REST, sp = Math.abs(pose.speed || 0), on = pose.engine === false ? 0 : 1, u = skin.userData.u;
+      if (!level) build('high'); t += dt; const r = kind.ride, sF = r.strokeF || r.travelF * 0.6, sR = r.strokeR || r.travelR * 0.6, dive = clamp((pose.forkF || 0) * sF, sF - r.travelF, sF * 1.03), squat = clamp((pose.forkR || 0) * sR, sR - r.travelR, sR * 1.03), sp = Math.abs(pose.speed || 0), on = pose.engine === false ? 0 : 1, u = skin.userData.u;
       const tip = Math.atan((dive - squat) / bikeModel.wheelbase); body.rotation.x = tip; body.position.y = WR.y - (WR.y + squat) * Math.cos(tip) + WR.z * Math.sin(tip);
       steer.quaternion.copy(q.setFromAxisAngle(axis, barAngle(pose))); fork.position.copy(axis).multiplyScalar(dive / axis.y);
       springs(squat, (((pose.wheelR || 0) * chain.rear) % chain.pitch + chain.pitch) % chain.pitch * -1); wheelF.rotation.x = pose.wheelF || 0; wheelR.rotation.x = (pose.wheelR || 0) - arm.rotation.x;

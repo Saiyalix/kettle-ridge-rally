@@ -68,17 +68,17 @@ export function stepstone(g, lod) {                          // a flat slab, wor
   soak(g, m, 0.04, 0.26);
 }
 // A handful of lumps of size lo..hi (radius, metres) within R metres. n = how many, m = corners of each, flat = height against size.
-function lumps(g, { n, R, lo, hi, m = 5, flat = 0.85, seed = 2, top = 0.55, k0 = 0.76, k1 = 1.12, long = 0.3 }) {
+function lumps(g, { n, R, lo, hi, m = 5, flat = 0.85, seed = 2, top = 0.55, k0 = 0.76, k1 = 1.12, long = 0.3, soft = 0 }) {
   for (let i = 0; i < n; i++) {
     const a = i * 2.4 + seed, r = R * Math.sqrt((i + 0.5) / n), s = lerp(lo, hi, rnd(i, seed) ** 2.2), x = Math.cos(a) * r, z = Math.sin(a) * r, t = rnd(i, seed + 1) * TAU, h = s * flat * rr(i, seed + 2, 0.75, 1.2), tilt = 0.3 * (rnd(i, seed + 4) - 0.5), c = rr(i, seed + 3, k0, k1);
     const P = (j, q, y) => { const b = t + j / m * TAU, e = s * q * (0.85 + 0.3 * rnd(j % m, i + seed)) * (1 + long * Math.cos(2 * (b - t))); return [x + Math.cos(b) * e, y * (1 + tilt * Math.cos(b)), z + Math.sin(b) * e]; };
-    for (let j = 0; j < m; j++) { g.col(grey(c * 0.80), 1).quad(P(j + 1, 1, -0.012), P(j, 1, -0.012), P(j, top + 0.12, h), P(j + 1, top + 0.12, h)); g.col(grey(c), 1).tri(x, h * 1.12, z, ...P(j + 1, top + 0.12, h), ...P(j, top + 0.12, h)); }
+    for (let j = 0; j < m; j++) { const A = P(j + 1, 1, -0.012), B = P(j, 1, -0.012), C = P(j, top + 0.12, h), D = P(j + 1, top + 0.12, h), from = soft ? [x, -s, z, soft] : undefined; g.col(grey(soft ? c * 0.95 : c * 0.80), 1).tri(...A, ...B, ...C, from).tri(...A, ...C, ...D, from); g.col(grey(c), 1).tri(x, h * 1.12, z, ...D, ...C, from); }
   }
 }
 export const shingle = (g, lod) => { g.surf('rock'); lumps(g, lod ? { n: 11, R: 1.45, lo: 0.06, hi: 0.17, m: 4, flat: 0.6, seed: 6 } : { n: 34, R: 1.5, lo: 0.035, hi: 0.16, m: 5, flat: 0.62, seed: 6 }); };
 // What lies along a road, never higher than a few centimetres: loose stones, clods of earth, crumbs of snow, broken bits of tarmac. few = the version for further away.
 const few = (o, n) => [g => { g.surf(o.surf); lumps(g, o); }, g => { g.surf(o.surf); lumps(g, { ...o, n, m: 4, lo: (o.lo + o.hi) / 2.4 }); }];
 export const EDGE = {
-  grit: few({ surf: 'rock', n: 15, R: 0.52, lo: 0.012, hi: 0.050, seed: 3 }, 4), clods: few({ surf: 'soil', n: 11, R: 0.50, lo: 0.018, hi: 0.062, flat: 0.72, seed: 8, long: 0.15 }, 4),
-  crumbs: few({ surf: 'snow', n: 10, R: 0.50, lo: 0.020, hi: 0.085, flat: 0.7, seed: 5, k0: 0.95, k1: 1.02, long: 0.1 }, 4), chips: few({ surf: 'asphalt', n: 8, R: 0.36, lo: 0.025, hi: 0.080, m: 4, flat: 0.34, seed: 7, top: 0.80, k0: 0.7, k1: 1 }, 4),
+  grit: few({ surf: 'rock', n: 16, R: 0.50, lo: 0.017, hi: 0.052, seed: 3, k0: 0.86, k1: 1.16 }, 5), clods: few({ surf: 'soil', n: 12, R: 0.50, lo: 0.022, hi: 0.062, flat: 0.72, seed: 8, long: 0.15 }, 4),
+  crumbs: few({ surf: 'snow', n: 10, R: 0.50, lo: 0.020, hi: 0.085, flat: 0.7, seed: 5, k0: 0.97, k1: 1.03, long: 0.1, soft: 0.9 }, 4), chips: few({ surf: 'asphalt', n: 10, R: 0.42, lo: 0.030, hi: 0.095, m: 4, flat: 0.34, seed: 7, top: 0.80, k0: 0.7, k1: 1 }, 4),
 };

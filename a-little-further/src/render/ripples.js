@@ -55,6 +55,8 @@ export class Ripples {
     this.depth = new Float32Array(BN * BN).fill(-1); this.cx = new Int32Array(BN).fill(1 << 30); this.bedData = new Uint16Array(BN * BN).fill(half(-1)); const b = this.bed = new THREE.DataTexture(this.bedData, BN, BN, THREE.RedFormat, THREE.HalfFloatType); b.wrapS = b.wrapT = THREE.RepeatWrapping; b.minFilter = b.magFilter = THREE.LinearFilter; b.needsUpdate = true; U_RIPPLE.uBed.value = b;
     this.size(R);
   }
+  // While the game loads: make everything and run one step, so nothing is compiled on the road.
+  warm(R) { this.build(R); if (!this.able) return; const s = this.on; this.on = 1; this.drop(0, 0, 1, 0); this.on = s; this.bed.needsUpdate = true; this.work(R, 1, SPAN / this.n, 0, 0); this.clean = false; }
   size() {
     const n = this.ok ? SIZE[this.q] || 0 : 0; if (n === this.n) return; this.n = n; for (const t of this.T || []) t.dispose(); this.T = null; this.on = 0; U_RIPPLE.uRipA.value.w = 0; U_RIPPLE.uRip.value = flat; if (!n) return;
     this.T = [0, 1].map(() => new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false })); this.clean = false; this.step.uniforms.uK.value.set((SPEED / HZ / (SPAN / n)) ** 2, 1 / n, SPAN / n, 0.9925);

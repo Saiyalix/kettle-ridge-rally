@@ -132,12 +132,28 @@ export class Ground {
     return this.waterMesh(p, c, w.x, w.level, w.z);
   }
   stream(w) {
-    const p = [], c = [], o = w.pts[0], L = w.pts.length;
-    // five points across: out to w + 6 m on both sides, where the land has risen above it and cuts it off. Fourth number: how shallow (1 = shore).
-    const row = i => { const a = w.pts[Math.max(i - 1, 0)], b = w.pts[Math.min(i + 1, L - 1)], q = w.pts[i], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, nx = -(b.z - a.z) / l, nz = (b.x - a.x) / l, s = Math.max(0.35, 1 - (q.depth ?? 0.7) * 0.9); return [[-q.w - 6, 1], [-q.w, 0.88], [0, s], [q.w, 0.88], [q.w + 6, 1]].map(([e, k]) => [q.x + nx * e, q.y, q.z + nz * e, k]); };
-    const put = v => { p.push(v[0] - o.x, v[1] - o.y, v[2] - o.z); c.push(v[3], 0, 0, 1); };
-    for (let i = 0; i < L - 1; i++) { const A = row(i), B = row(i + 1); for (let k = 0; k < 4; k++) for (const v of [A[k + 1], A[k], B[k], B[k + 1], A[k + 1], B[k]]) put(v); }
-    return this.waterMesh(p, c, o.x, o.y, o.z, true);
+    // A fine sheet, out to w + 6 m on both sides, where the land has risen above it and cuts it off. It knows how deep it really is at every point, so its edge follows
+    // the shore and fades out there, on every level. Colour: r = how shallow (1 = shore), g = depth in metres + 2 (0 = not known).
+    const p = [], c = [], o = w.pts[0], L = w.pts.length, K = 16, R = this.route, rows = [];
+    const side = i => { const a = w.pts[Math.max(i - 1, 0)], b = w.pts[Math.min(i + 1, L - 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [-(b.z - a.z) / l, (b.x - a.x) / l]; };
+    for (let i = 0; i < L - 1; i++) {
+      const a = w.pts[i], b = w.pts[i + 1], A = side(i), B = side(i + 1), n = Math.min(a.far ?? 0, b.far ?? 0) < 26 ? 10 : 4;
+      for (let q = 0; q < n + (i === L - 2 ? 1 : 0); q++) {
+        const u = q / n, x = lerp(a.x, b.x, u), y = lerp(a.y, b.y, u), z = lerp(a.z, b.z, u), nx = lerp(A[0], B[0], u), nz = lerp(A[1], B[1], u), e = lerp(a.w, b.w, u) + 6, row = [];
+        for (let k = 0; k <= K; k++) { const f = (k / K * 2 - 1) * e, X = x + nx * f, Z = z + nz * f, d = Math.max(-1, Math.min(3, y - R.height(X, Z))); row.push([X, y, Z, Math.min(1, Math.max(0.35, 1 - d * 0.9)), d + 2]); }
+        rows.push(row);
+      }
+    }
+    const put = v => { p.push(v[0] - o.x, v[1] - o.y, v[2] - o.z); c.push(v[3], v[4], 0, 1); };
+    for (let i = 0; i < rows.length - 1; i++) { const A = rows[i], B = rows[i + 1]; for (let k = 0; k < K; k++) { if (Math.max(A[k][4], A[k + 1][4], B[k][4], B[k + 1][4]) < 1.98) continue; for (const v of [A[k + 1], A[k], B[k], B[k + 1], A[k + 1], B[k]]) put(v); } }      // dry pieces are left out
+    const m = this.waterMesh(p, c, o.x, o.y, o.z, true), rp = [], rc = [];
+    // and what trickles down the wheel tracks towards the ford: thin, like a long puddle
+    for (const r of w.rills || []) for (let i = 0, N = r.pts.length; i < N - 1; i++) {
+      const at = j => { const a = r.pts[Math.max(j - 1, 0)], b = r.pts[Math.min(j + 1, N - 1)], q = r.pts[j], l = Math.hypot(b.x - a.x, b.z - a.z) || 1, k = r.w * (0.8 + 0.25 * Math.sin(j * 2.1)), nx = -(b.z - a.z) / l * k, nz = (b.x - a.x) / l * k, u = (r.s0 + (r.s1 - r.s0) * j / (N - 1) - w.s), f = Math.min(1, Math.max(0, (Math.max(Math.abs(r.s0 - w.s), Math.abs(r.s1 - w.s)) - Math.abs(u)) / 6)); return [-1, 0, 1].map(e => [q.x + nx * e, q.y + 0.016, q.z + nz * e, e ? 0 : f]); };
+      const A = at(i), B = at(i + 1); for (let k = 0; k < 2; k++) for (const v of [A[k + 1], A[k], B[k], B[k + 1], A[k + 1], B[k]]) { rp.push(v[0] - o.x, v[1] - o.y, v[2] - o.z); rc.push(0.43, 0.50, 0.55, v[3]); }
+    }
+    if (rp.length) { const n = this.waterMesh(rp, rc, 0, 0, 0); n.material = this.M.puddle; m.add(n); m.geometry.addEventListener('dispose', () => n.geometry.dispose()); }
+    return m;
   }
   waterMesh(p, c, x, y, z, two) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(p), 3)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(c), 4)); g.computeBoundingSphere();

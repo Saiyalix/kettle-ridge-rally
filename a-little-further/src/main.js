@@ -22,7 +22,7 @@ import { bikeOf } from './core/bikes.js';
 import { drawBike } from './ui/art.js';
 
 const STEP = 1 / 120, $ = id => document.getElementById(id);
-const POSE = ['x', 'y', 'z', 'heading', 'lean', 'pitch', 'slide', 'steer', 'forkF', 'forkR', 'wheelF', 'wheelR', 'speed', 'course', 'turn', '_shoot', '_over', 'roughF', 'roughR', 'shake', 'stand'];
+const POSE = ['x', 'y', 'z', 'heading', 'lean', 'pitch', 'slide', 'steer', 'forkF', 'forkR', 'wheelF', 'wheelR', 'speed', 'course', 'turn', '_shoot', '_over', 'roughF', 'roughR', 'shake', 'stand', 'chatter', 'nod'];
 const ANGLES = new Set(['course', 'heading']);
 
 // Where and when the bike rides behind the title. The last one is for people who play in the evening.
@@ -80,10 +80,13 @@ class App {
   // Walk round the bike: 'choose' (the panel is on the left), 'look' (it has the screen to itself) or null: back to normal.
   lookAt(how) {
     if (!how) { if (this.orbit) { this.view.showRider?.(true); if (this.paused) this.settle = 1.8; } this.orbit = null; return null; } if (this.orbit?.how === how) { this.frameBike(); return this.orbit; }
-    this.orbit = new Orbit({ yaw: (this.view.chase?.sunSide || 1) * 1.95, near: how === 'look' ? 1.6 : 2.4 }); this.orbit.how = how; this.alone = how === 'choose'; this.frameBike(); const o = this.orbit; o.want.dist = o.now.dist = this.far0; return o;
+    this.orbit = new Orbit({ yaw: (this.view.chase?.sunSide || 1) * 1.95, dist: 4 }); this.orbit.how = how; this.alone = how === 'choose'; this.frameBike(); const o = this.orbit; o.want.dist = o.now.dist = this.far0; return o;
   }
   // Where the bike stands in the picture: in the part no panel covers.
-  frameBike() { const o = this.orbit, a = innerWidth / innerHeight, wide = a > 1.2, c = o.how === 'choose'; o.side = c && wide ? -0.42 : 0; o.y = wide ? 0.66 : c ? -0.55 : 0.6; this.far0 = wide ? c ? 4.5 : 3.7 : 4.6; o.far = this.far0 * 1.35; }
+  frameBike() {
+    const o = this.orbit, a = innerWidth / innerHeight, wide = a > 1.2, c = o.how === 'choose', was = this.far0; o.side = c && wide ? -0.42 : 0; this.far0 = Math.max(c && wide ? 4.5 : 3.7, 3.4 / (a * (c && wide ? 0.5 : 0.95)));
+    o.y = wide || !c ? 0.66 : 0.62 - this.far0 * 0.15; o.near = this.far0 * (c ? 0.6 : 0.42); o.far = this.far0 * 1.35; if (was && was !== this.far0) o.want.dist *= this.far0 / was;
+  }
   startTrip(pack) {
     if (this.saved) { wrapUp(this.saved, this.meta); store.saveMeta(this.meta); }                   // the kilometres of a trip you left behind still count
     store.clearTrip(); this.saved = null; this.meta.bike = this.bikeId; store.saveMeta(this.meta); this.trip = new Trip({ seed: this.seed >>> 0, pack, meta: this.meta, bike: this.bikeId }); this.trip.bike ??= this.bikeId; this.begin();
@@ -275,7 +278,7 @@ class App {
     const trip = this.trip || this.demo, frozen = this.paused || this.mode === 'end'; if (this.mode === 'title' && !this.trip) trip.time = Math.min(this.showEnd, trip.time + dt * 0.006);
     let mode = 'ride', focus = null, orbit = null; const still = this.orbit && (this.paused || Math.abs(p.speed) < 0.5);
     const u = this.upright = (this.upright || 0) + ((still ? 1 : 0) - (this.upright || 0)) * (1 - Math.exp(-dt * 7));      // to look at, it stands straight, also when the break began in a corner or in the air
-    if (u > 0.002) { p.speed = 0; for (const k of ['lean', 'steer', 'slide', 'turn', 'shake', 'stand', '_shoot', '_over']) p[k] *= 1 - u; p.gas = 0; if (still) { p.down = 0; p.grounded = true; } if (this.paused) { p.y = lerp(p.y, this.route.height(p.x, p.z), u); p.pitch = lerp(p.pitch, this.slope(p), u); } }
+    if (u > 0.002) { p.speed = 0; for (const k of ['lean', 'steer', 'slide', 'turn', 'shake', 'stand', 'chatter', 'nod', '_shoot', '_over']) p[k] *= 1 - u; p.gas = 0; if (still) { p.down = 0; p.grounded = true; } if (this.paused) { p.y = lerp(p.y, this.route.height(p.x, p.z), u); p.pitch = lerp(p.pitch, this.slope(p), u); } }
     if (this.settle > 0) this.settle -= dt;
     if (this.orbit) { this.view.showRider?.(!(still && this.alone)); mode = 'look'; orbit = this.orbit.tick(dt); } else if (this.mode === 'title') mode = this.packing && this.view.chase?.pack ? 'pack' : 'title'; else if (this.mode === 'photo') mode = 'photo'; else if (b.down > 0) mode = 'crash'; else if (this.mode === 'end') mode = 'photo';
     else if (this.place?.type === 'stop' || this.mode === 'roll' && this.roll.place.type === 'stop') { mode = 'stop'; focus = (this.place || this.roll.place).leg.stop; } else if (this.place?.type === 'meet' || this.mode === 'roll') { mode = 'meet'; focus = (this.place?.thing || this.roll?.place.thing); }

@@ -25,6 +25,11 @@ const RECIPES = {
     for (const [t, f] of [[0.33, 660], [0.61, 740], [0.98, 660]]) grain(y, t, 0.10, f, 0.05, r, { wrap: false });         // something small rolls away
     return y;
   },
+  // the bike's own noises on bad ground (springs.js): a spring that goes deep, its squeak on the way out, a stone on the belly pan, a drop on the hot pipe
+  *clunk() { const y = arr(0.32), r = prng(61); thud(y, 0, 112, 1, 0.03, 0.4); thud(y, 0.016, 178, 0.45, 0.022, 0.3); grain(y, 0.002, 0.30, 410, 0.012, r, { wrap: false, dirt: 0.3 }); yield* puff(0.2, 360, 0.7, 0.02, 62, y, 0.002, 0.35); yield* lp(y, 1500); return y; },
+  *squeak() { const d = 0.24, y = arr(d); let p = 0; for (let i = 0; i < y.length; i++) { const t = i / SR, u = t / d; p += (760 + 330 * Math.sin(Math.PI * Math.min(1, u * 1.15)) + 12 * Math.sin(TAU * 31 * t)) / SR; y[i] = Math.sin(Math.PI * u) ** 1.6 * (Math.sin(TAU * p) + 0.32 * Math.sin(2 * TAU * p + 0.6) + 0.1 * Math.sin(3 * TAU * p)); } yield; yield* lp(y, 2100); return y; },
+  *ping() { const y = arr(0.2), r = prng(63); for (const [f, g, k] of [[610, 0.7, 0.016], [1370, 1, 0.022], [2240, 0.42, 0.012]]) grain(y, 0, g, f, k, r, { wrap: false, dirt: 0.12 }); yield; yield* lp(y, 3000); return y; },
+  *drop() { const y = arr(0.14), r = prng(64); grain(y, 0, 1, 820, 0.014, r, { wrap: false, bend: 0.6 }); grain(y, 0.006, 0.3, 1500, 0.006, r, { wrap: false, dirt: 0.5 }); yield; return y; },
   // brushing past things: planks clattering, leaves rustling, a boot along stone
   *fence() { const y = arr(0.95), r = prng(31); thud(y, 0, 120, 0.7, 0.04, 0.4); for (const [t, f, g] of [[0.001, 310, 0.9], [0.01, 520, 0.45], [0.13, 390, 0.5], [0.21, 270, 0.42], [0.34, 440, 0.26], [0.47, 330, 0.18], [0.56, 360, 0.1]]) { grain(y, t, g, f, 0.03, r, { wrap: false, dirt: 0.15 }); grain(y, t + 0.002, g * 0.4, f * 2.3, 0.012, r, { wrap: false }); } yield* puff(0.2, 700, 0.7, 0.025, 32, y, 0, 0.4); return y; },
   *hedge() { const y = arr(0.75), r = prng(33); for (let i = 0; i < 120; i++) { const t = r() * 0.62; grain(y, t, 0.45 * r() * Math.sin(Math.PI * (t + 0.03) / 0.7), 900 + 1900 * r(), 0.003 + 0.005 * r(), r, { wrap: false, dirt: 0.85 }); } yield; yield* puff(0.7, 1300, 0.5, 0.2, 34, y, 0, 0.25); yield* lp(y, 3200); return y; },

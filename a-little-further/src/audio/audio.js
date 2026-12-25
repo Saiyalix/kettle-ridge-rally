@@ -6,11 +6,13 @@ import { Bank, room } from './dsp.js';
 import { registerInstruments, sampleFor } from './instruments.js';
 import { registerEngine, Engine } from './engine.js';
 import { registerGround, Ground } from './ground.js';
+import { registerSprings, Springs } from './springs.js';
 import { registerNature, Nature } from './nature.js';
 import { registerCues, CUES } from './cues.js';
 import { friendlyNote } from './composer.js';
 import { Music } from './music.js';
 import { shot } from './loops.js';
+import { bikeOf } from '../core/bikes.js';
 
 // How loud everything is in each part of the game: engine (0 = switched off), road, nature, all of the world together
 const MODES = {
@@ -57,9 +59,9 @@ export class Sound {
     this.worldOut = gain(1, this.soundOut);
     this.wet = gain(0.6, this.sum); this.echoSound = gain(0); this.echoMusic = gain(0); this.echoWorld = gain(1, this.echoSound);
     this.bank = new Bank(c); const b = this.bank;
-    for (const f of [registerInstruments, registerEngine, registerGround, registerNature, registerCues]) f(b);
+    for (const f of [registerInstruments, registerEngine, registerGround, registerSprings, registerNature, registerCues]) f(b);
     b.recipe('room', () => (function* () { const r = yield* room(c.sampleRate); r.sr = c.sampleRate; return r; })());
-    this.engine = new Engine(c, b, this.worldOut); this.ground = new Ground(c, b, this.worldOut); this.nature = new Nature(c, b, this.worldOut, this.echoWorld); this.music = new Music(c, b, this.musicOut, this.echoMusic);
+    this.engine = new Engine(c, b, this.worldOut); this.ground = new Ground(c, b, this.worldOut); this.springs = new Springs(c, b, this.worldOut); this.setBike(this.bikeId); this.nature = new Nature(c, b, this.worldOut, this.echoWorld); this.music = new Music(c, b, this.musicOut, this.echoMusic);
     this.ctx = c;
     this.applyVolumes(0.01);
     const d = G.document;
@@ -83,12 +85,14 @@ export class Sound {
     if (!m) this.music.stop();
     if (!s && !m) { this.offAt = t + 0.6; } else { this.offAt = 0; this.wake(); }
   }
-  stopWorld() { this.engine.stop(); this.ground.stop(); this.nature.stop(); this.late.length = 0; }
+  // Which bike you ride: its id in core/bikes.js. Any time, also before unlock().
+  setBike(id) { this.bikeId = id; this.rides = bikeOf(id); this.engine?.setVoice(this.rides.voice); }
+  stopWorld() { this.engine.stop(); this.ground.stop(); this.springs.stop(); this.nature.stop(); this.late.length = 0; }
 
   // Once a frame, whatever is on screen. state: { mode, speed (m/s), rpm 0..1, gas 0..1, surface, slide 0..1, grounded, region, weather, time 0..24, down }
   // and, if you have them: wake 0..1 (how far the trip has woken the engine), shoot 0..1 (the push after a slide), angle (tail out, in radians;
   // without it slide / 2 is used, as main.js sends twice the angle), over (more asked than the tyres hold, 0..0.4), gear, limp, noFuel, paused, and stop (the kind of stop we stand at: tells mode 'scene' to sound like a stop
-  // instead of a chat by the road). Modes: the keys of MODES above. Anything missing keeps its last value.
+  // instead of a chat by the road), and bike: the bike itself (its shake, forkF, forkR and depth: springs, chain, stones, water). Modes: the keys of MODES above. Anything missing keeps its last value.
   update(state, dt = 1 / 60) {
     const c = this.ctx;
     if (!c) return;
@@ -108,6 +112,7 @@ export class Sound {
       const down = num(s.down, 0) > 0, speed = Math.abs(num(s.speed, 0)), still = !M[3];
       this.engine.update({ run: M[0] > 0, far: M[0], rpm: down ? 0 : num(s.rpm, 0), gas: down || still ? 0 : Math.min(1, Math.max(0, num(s.gas, 0))), gear: s.gear, limp: s.limp, noFuel: s.noFuel, wake: num(s.wake, 0.4), shoot: down || still ? 0 : num(s.shoot, 0) }, dt);
       this.ground.update({ on: M[1], speed, surface: s.surface, angle: down ? 0 : Math.abs(num(s.angle, num(s.slide, 0) / 2)), over: down ? 0 : Math.max(0, num(s.over, 0)), grounded: s.grounded !== false, weather: s.weather }, dt);
+      const b = s.bike || s; this.springs.update({ on: down || still ? 0 : M[1], speed, surface: s.surface, grounded: s.grounded !== false, shake: b.shake, forkF: b.forkF, forkR: b.forkR, depth: b.depth, light: this.rides?.voice === 'single' }, dt);
       this.nature.update({ on: M[2], region: s.region, time: num(s.time, 12), weather: s.weather, speed: M[1] ? speed : 0 }, dt);
       if (this.late.length) this.late = this.late.filter(q => { if (t > q.until) return false; if (t < q.at || !this.bank.ready(q.key)) return true; this.hit(q); return false; });
     }

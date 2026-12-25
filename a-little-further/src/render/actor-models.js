@@ -45,8 +45,8 @@ export const LOOKS = {
 
 // Who may be sitting by a ford with bare feet in the water (actors.js, paddler).
 export const PADDLERS = [
-  { coat: '#e9a23c', trousers: '#5f7a8f', top: 'shirt', hair: '#c9723c', hs: 'long', hat: 'straw', shoes: '#e6b594' }, { coat: '#5f8fae', trousers: '#7a6a50', top: 'knit', skin: 1, hair: '#2a2020', hs: 'curly', shoes: '#c99a78', boot: '#c9603f' },
-  { coat: '#a9503a', trousers: '#5a6a4a', top: 'vest', hair: '#efeae2', hs: 'bald', beard: '#efeae2', shoes: '#eec3a8', h: 0.95 }, { coat: '#8f5f9a', trousers: '#4a5f7a', top: 'shirt', skin: 2, hair: '#1f1a1a', hs: 'braids', shoes: '#a8764f', h: 0.72, boot: '#e2583e' },
+  { coat: '#e9a23c', trousers: '#5f7a8f', top: 'shirt', hair: '#c9723c', hs: 'long', hat: 'straw', bare: true }, { coat: '#5f8fae', trousers: '#7a6a50', top: 'knit', skin: 1, hair: '#2a2020', hs: 'curly', bare: true, boot: '#c9603f' },
+  { coat: '#a9503a', trousers: '#5a6a4a', top: 'vest', hair: '#efeae2', hs: 'bald', beard: '#efeae2', bare: true, h: 0.95 }, { coat: '#8f5f9a', trousers: '#4a5f7a', top: 'shirt', skin: 2, hair: '#1f1a1a', hs: 'braids', bare: true, h: 0.72, boot: '#e2583e' },
 ];
 
 // near: up to this distance (metres) in full detail, further away as a light version. shade: false = too small to throw a shadow from the sun.

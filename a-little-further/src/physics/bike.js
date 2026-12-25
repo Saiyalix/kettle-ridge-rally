@@ -15,7 +15,7 @@
 //
 // events[] fills up as things happen. Whoever reads them empties the list: `bike.events.length = 0`.
 //   v in m/s: land = how hard you touch down (7.5+ is a hard one, `air` = seconds flown); knock, crash = speed into the thing (`solid`);
-//   bump = riding speed over a pothole or branch (`thing`); splash = riding speed (`surface`); up = back on the wheels after a fall;
+//   bump = riding speed over a pothole or branch (`thing`); splash = riding speed (`surface`; `out` = true: a smaller one on leaving a ford); up = back on the wheels after a fall;
 //   brush = through or along a line of something: `what` = 'fence' (it breaks, v = speed through it), 'hedge' (v = riding speed) or
 //   'wall' (you scrape along it, v = speed into it; harder than 4 m/s it is a knock instead, or a crash). `piece` = the scatter item.
 // Fields beyond the contract: course (direction of travel), turn (rad/s, + right), slide (radians, + = tail out to the right),
@@ -173,7 +173,7 @@ export class Bike {
     const wg = id === 'tarmac' && w ? WEATHER_GRIP[w] || 1 : 1;
     g = clamp(g, 0.3, 2);
     const B = this.ride, soft = S.loose > 0.3 ? 1 : 0, top = T.topSpeed * B.top * clamp(num(mods.top, 1), 0.3, 2), tame = clamp((32 - top) / 28, 0, 0.5);        // soft ground hardly holds a slow bike back
-    const pace = Math.min(1.05, (1 - (1 - S.pace) * B.sink * (1 - tame)) * (0.75 + 0.25 * g)) * (this.depth > 0.4 ? 0.7 : 1);
+    const pace = Math.min(1.05, (1 - (1 - S.pace) * (S.wet ? 1 : B.sink) * (1 - tame)) * (0.75 + 0.25 * g)) * (this.depth > 0.4 ? 0.7 : 1);
     this._lat += (S.grip * (0.4 + 0.6 * g) * wg * (soft ? B.gripSoft : B.gripHard) - this._lat) * k;
     this._vt += (top * pace - this._vt) * k;
     this._brk += (Math.min(13, S.brake * (0.5 + 0.5 * g) * wg) - this._brk) * k;
@@ -209,7 +209,14 @@ export class Bike {
     this._surfaceBlend(1 - Math.exp(-11 * dt), M);
     const wet = this.depth > 0.15 || surfaceOf(this.surface).wet;
     if (wet && !this._wasWet && this.grounded && Math.abs(this.speed) > 2) this._emit('splash', Math.abs(this.speed), this.depth > 0.15 ? 'ford' : this.surface, 'surface');
-    if (this.grounded) { if (wet && this.depth > 0.15) this._drip = 1; else if (this._drip > 0) { if (this._drip === 1 && this._climb > 0.03 && this.speed > 2) this._emit('splash', this.speed * 0.5, this.surface, 'surface').out = true; this._drip = Math.max(0, this._drip - dt * 1.4); } this._wasWet = wet; }
+    if (this.grounded) {
+      if (this.depth > 0.1) this._drip = 1;
+      else if (this._drip > 0 && !wet) {                                      // out of the water again: a last splash off the wheels, and it drips for a moment
+        if (this._drip === 1 && this.speed > 3) this._emit('splash', this.speed * 0.5, this.surface, 'surface').out = true;
+        this._drip = Math.max(0, this._drip - dt * 1.1);
+      }
+      this._wasWet = wet;
+    }
 
     // ---- speed
     const v0 = this.speed;
@@ -226,7 +233,7 @@ export class Bike {
       let drag = (T.coast + T.coastV * sp) * (M.noFuel ? 0.45 : 1 - this._gasS) * Math.min(1, sp / 2);
       if (q > 1) drag += Math.min(wet ? 9 : 5.5, (sp - this._vt) * (wet ? 0.9 : 0.55));                    // too fast for this ground: it eases you down
       drag += Math.min(T.scrubMax, T.scrub * this._over) + T.rough * this.ride.rough * this._shkS * clamp((sp - 5) / 8, 0, 1);
-      if (this._drip > 0 && this._slope > 0) drag += Math.min(2.5, 14 * this._slope) * this._drip * clamp((sp - 3) / 4, 0, 1);     // climbing out of the water, dripping
+      if (this._drip > 0 && this._slope > 0) drag += (0.8 + Math.min(2.2, 16 * this._slope)) * this._drip * clamp((sp - 5) / 5, 0, 1);     // climbing out of the water, dripping
       const hill = -T.slopePull * G * this._slope / Math.sqrt(1 + this._slope * this._slope);   // + = pushes forward
       const brakePower = this._brk * clamp(num(M.brake, 1), 0.3, 1.5);
       if (sp < 0.25 && gas < 0.05) {
@@ -591,7 +598,7 @@ export class Bike {
       // in the air: the nose slowly follows the way we fly
       const tgt = clamp((F.v + R.v) / 2 / Math.max(6, sp), -0.45, 0.45) * 0.7 * this._wb, tw = 7 * (tgt - (F.b - R.b)) - 4 * (F.v - R.v);
       dF += tw / 2; dR -= tw / 2;
-      if (this.vy > 4.5) { dF -= 5 * (this.vy - 4.5); dR -= 5 * (this.vy - 4.5); }                  // high enough: jumps invite, they don't hurt
+const soft = this.vy > 4.5 ? -5 * (this.vy - 4.5) : this.vy < -4.5 ? 2.2 * (-4.5 - this.vy) : 0; dF += soft; dR += soft;      // not too high, not too hard: jumps invite, they don't hurt
     }
     // the bike hugs the ground over small crests: it takes a real jump to leave it
     if (this.airTime < 0.3 && up) {
@@ -636,7 +643,7 @@ export class Bike {
       const g = from + (to - from) * i / 2, c = E.w - E.b, rate = E.u - E.v; let f = 0;
       if (c > 0) {
         const q = Math.max(0, c - E.sag) / E.stroke, a = Math.abs(rate);
-        f = E.W2 * c + ((rate > 0 ? E.cIn : E.cOut) * rate / (1 + a / (rate > 0 ? T.dampKnee : 2 * T.dampKnee)) + (rate > 0 ? (T.deep * q * q + T.landing * this._catch) * rate : 0)) * Math.min(1, c / 0.03);
+        f = E.W2 * c + ((rate > 0 ? E.cIn : E.cOut) * rate / (1 + a / (rate > 0 ? T.dampKnee : 5 * T.dampKnee)) + (rate > 0 ? (T.deep * q * q + T.landing * this._catch) * rate : 0)) * Math.min(1, c / 0.03);
         if (q > 0.8) f += T.stopSpring * T.stopSpring * (q - 0.8) * E.stroke;
         f = clamp(f, 0, 260);
       }

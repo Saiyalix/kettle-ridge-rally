@@ -65,6 +65,12 @@ export class Mirror {
     sk.onBeforeRender = (r, s, c, g, o) => { const u = o.material.userData?.u, w = sk.uniforms; w.uInk.value = u?.uInk?.value || empty; if (u?.uJacket) w.uJacket.value.copy(u.uJacket.value); if (u?.uLamp) w.uLamp.value.copy(u.uLamp.value); sk.uniformsNeedUpdate = true; };
     this.type = R.extensions.has('EXT_color_buffer_float') || R.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;
   }
+  // Compile the three programs, each with one tiny thing of its kind, for the real scene (whose lights our camera does not see: they are on another layer).
+  warm(R, scene) {
+    this.build(R); const g = new THREE.BufferGeometry(), F = (n, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * k), k)); F('position', 3); F('normal', 3); F('uv', 2); F('color', 4); F('aCol', 4); F('aMat', 4); F('skinWeight', 4); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(12), 4));
+    const G = new THREE.Group(), many = new THREE.InstancedMesh(g, this.m[INST], 1), bone = new THREE.Bone(), skin = new THREE.SkinnedMesh(g, this.m[SKIN]); many.setColorAt(0, _c.set(1, 1, 1)); skin.add(bone); skin.bind(new THREE.Skeleton([bone])); G.add(new THREE.Mesh(g, this.m[PLAIN]), many, skin); G.updateMatrixWorld(true);
+    const t = new THREE.WebGLRenderTarget(4, 4, { type: this.type, depthBuffer: true }), done = () => { this.ready = true; t.dispose(); g.dispose(); many.dispose(); skin.skeleton.dispose(); }; R.setRenderTarget(t); this.cam.layers.set(PLAIN); try { R.compileAsync(G, this.cam, scene).then(done, done); } finally { R.setRenderTarget(null); }
+  }
   // Which things take part. far: metres from the eye.
   sort(scene, eye, far) {
     let n = 0; const seen = { [PLAIN]: 0, [INST]: 0, [SKIN]: 0 };
@@ -78,8 +84,8 @@ export class Mirror {
   }
   // level: height of the water, or null when there is none to see.
   render(R, scene, camera, level, dt) {
-    const Q = SET[this.q], A = U_MIRROR.uMirA.value; if (!Q || this.k < 0.4 || level === null) { this.show = Math.max(0, this.show - dt * 4); A.y = this.show; if (!this.show && this.rt) this.drop(); return; }
-    const eye = camera.position; if (eye.y < level + 0.05) { A.y = 0; return; } if (!this.m) this.build(R);
+    const Q = SET[this.q], A = U_MIRROR.uMirA.value; if (!Q || !this.ready || this.k < 0.4 || level === null) { this.show = Math.max(0, this.show - dt * 4); A.y = this.show; if (!this.show && this.rt) this.drop(); return; }
+    const eye = camera.position; if (eye.y < level + 0.05) { A.y = 0; return; }
     const W = R.domElement.width, H = R.domElement.height, w = Math.max(32, Math.round(W * Q.size / 8) * 8), h = Math.max(32, Math.round(H * Q.size / 8) * 8);
     if (!this.rt || this.rt.width !== w || this.rt.height !== h) { this.rt?.dispose(); this.rt = new THREE.WebGLRenderTarget(w, h, { type: this.type, depthBuffer: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true }); this.fresh = true; }
     if (Math.abs(level - this.level) > 0.02) { if (Math.abs(level - this.level) > 0.3) this.show = 0; this.level = level; this.fresh = true; } this.n++; const every = Q.every * (this.k < 0.75 ? 2 : 1), jump = this.root !== scene || Math.abs(this.ex - eye.x) + Math.abs(this.ez - eye.z) > 20; this.ex = eye.x; this.ez = eye.z; this.root = scene;

@@ -8,6 +8,7 @@ import { LV, N, pipe, rnd, setLevel, shadeOf } from './craft.js';
 import { REGIONS } from './palettes.js';
 import { plop } from './water.js';
 import { stone } from './props.js';
+import { shoe } from './people.js';
 import { hashString, hash2, clamp, damp, wrapAngle, TAU } from '../core/math.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _sph = new THREE.Sphere(), WHITE = [1, 1, 1];
@@ -134,7 +135,7 @@ export class Actors {
       const x = cx + nx * (q + 0.12), z = cz + nz * (q + 0.12), y = R.height(x, z), tx = x - nx * 0.52, tz = z - nz * 0.52; if (y > l + 0.22 || R.height(tx, tz) > l - 0.03) continue;                  // the bank must be low, and the feet must get wet
       R.locate(x, z, L); if (L.dist - L.halfWidth < 4 || (R.solidsNear?.(x, z, []) || []).some(t => Math.hypot(t.x - x, t.z - z) < t.r + 0.9)) continue;
       const G = new THREE.Group(), look = PADDLERS[(h >>> 7) % PADDLERS.length], m = { group: G, who: new Figure({ ...look, sit: 0.43 }, this.M.solid, { h: (h % 100) / 16 }), todo: [], x, z, l, feet: [tx, tz], nx, nz, wave: 0, look: 0, kick: 1 }, H = look.h || 1, g0 = y - l;
-      m.who.place(0, -0.06 - 0.37 * H, 0); G.add(m.who.group); m.todo.push(() => { const q = new THREE.Mesh(make(g => { const top = 0.43 * H - 0.02; g.surf('stone').col('#a9a294'); stone(g, 0, (g0 - 0.15 + top) / 2, -0.10, 0.36, (top - g0 + 0.15) / 2 + 0.03, 0.34, h % 9); for (const e of [0, 1]) g.in(0.62 + e * 0.17, g0 - 0.01, -0.22 + e * 0.05, 0.3 - e * 0.5, () => { g.surf('leather').col(look.boot || '#5a4636'); g.rbox(0, 0, 0.03, 0.10, 0.08, 0.26, 0.03); g.lathe(0, 0.05, -0.05, [[0.050, 0], [0.054, 0.10], [0.060, 0.17], [0.046, 0.17]], N(10, 8, 6)); }); }), this.M.solid); q.castShadow = q.receiveShadow = true; G.add(q); }, ...m.who.steps);
+      m.who.place(0, -0.06 - 0.37 * H, 0); G.add(m.who.group); m.todo.push(() => { const q = new THREE.Mesh(make(g => { const top = 0.43 * H - 0.02; g.surf('stone').col('#a9a294'); stone(g, 0, (g0 - 0.15 + top) / 2, -0.10, 0.36, (top - g0 + 0.15) / 2 + 0.03, 0.34, h % 9); for (const e of [0, 1]) { const u = 0.60 + e * 0.16, n = -0.18 + e * 0.04; g.in(u, R.height(x - nz * u - nx * n, z + nx * u - nz * n) - l, n, 0.3 - e * 0.5, () => shoe(g, 0, 0, { shoes: look.boot || '#5a4636', boots: true })); } }), this.M.solid); q.castShadow = q.receiveShadow = true; G.add(q); }, ...m.who.steps);
       G.position.set(x, l, z); G.rotation.y = Math.atan2(-nx, -nz); this.root.add(G); return m;
     }
     return null;
