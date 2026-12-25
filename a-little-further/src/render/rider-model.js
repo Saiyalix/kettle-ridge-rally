@@ -37,7 +37,7 @@ function riderShape(hi, B) {
   k.add(sheet(N, n, (u, v) => ({ p: bodyAt(ys[Math.round(u * N)], v * 6.28318) }), { out: p => v3(p.x, 0, p.z), exact: true, lips: 'u0', t: 0.012, deg: 70 }), 'jacket', { m: T, flex: hem });
   { const e = (y, x, f, b, m2 = H(18, 10)) => Array.from({ length: m2 }, (_, i) => { const a = (i + 0.5) / m2 * 6.28318, C = Math.cos(a), Q = Math.sin(a), r = Math.pow(Math.pow(Math.abs(C), 2.6) + Math.pow(Math.abs(Q), 2.6), -1 / 2.6); return v3(C * r * x, y, Q * r * (Q > 0 ? f : b)); }); k.add(loft([e(-0.13, 0.12, 0.09, 0.115), e(-0.108, 0.155, 0.12, 0.142), e(-0.05, 0.166, 0.128, 0.146), e(0.0, 0.16, 0.12, 0.13)]), 'pants', { m: T }); }
   // the name on the back: what you look at for most of the trip
-  k.add(sheet(H(3, 1), H(12, 6), (u, v) => { const x = mix(-0.142, 0.142, v), y = mix(0.388, 0.426, u), w = curveOf(1, y), b = -curveOf(3, y), t = Math.min(0.999, Math.abs(x) / w), z = -b * Math.pow(1 - Math.pow(t, 2.7), 1 / 2.7); return { p: v3(-x, y, z + 0.004 - 0.003), uv: picUv('back', v, u) }; }, { out: v3(0, 0, -1) }), 'jacket', { m: T, pic: true });
+  k.add(sheet(H(3, 1), H(12, 6), (u, v) => { const x = mix(-0.172, 0.172, v), y = mix(0.352, 0.414, u), w = curveOf(1, y), b = -curveOf(3, y), t = Math.min(0.999, Math.abs(x) / w), z = -b * Math.pow(1 - Math.pow(t, 2.7), 1 / 2.7); return { p: v3(-x, y, z + 0.004 - 0.0065), uv: picUv('back', v, u) }; }, { out: v3(0, 0, -1) }), 'jacket', { m: T, pic: true });
   // reflecting tape, waist, darker panels on shoulders and sides
   body(0.288, 0.312, 3.45, 5.97, 1, H(14, 7), 0.0024, 'tape'); body(-0.002, 0.03, 0, 6.28318, H(2, 1), H(28, 12), 0.0045, 'cloth');
   if (hi) {

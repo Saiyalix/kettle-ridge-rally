@@ -155,7 +155,7 @@ export const MAT = {
   paint: m(PAINT.sand, 0.5, 0, 0, T.COAT), paintDark: m(PAINT.sandDark, 0.5, 0, 0, T.COAT), stripe: m('#f4f2ea', 0.5, 0, 0, T.COAT), inner: m('#1b1c1e', 0.85, 0, 1),
   plastic: m('#27282c', 0.55, 0, 1), plasticGrey: m('#62656c', 0.6, 0, 1), plasticSoft: m('#3d3f45', 0.6, 0, 1), gloss: m('#131416', 0.22, 0),
   blackMetal: m('#292a2f', 0.34, 0.15, 4), frame: m('#33353b', 0.4, 0.2, 4), rim: m('#262c36', 0.28, 0.4), alu: m('#cdd0d5', 0.36, 0.55, 5), cast: m('#a8a9ab', 0.48, 0.45, 4), castDark: m('#66686b', 0.55, 0.65, 4), cover: m('#c0bdb5', 0.4, 0.4, 4),
-  steel: m('#c4c5c6', 0.3, 0.7, 5), can: m('#c2c1be', 0.32, 0.65, 5), chrome: m('#e4e8ea', 0.08, 1), mirror: m('#f2f5f6', 0.02, 1), bolt: m('#a5a7aa', 0.35, 0.9), boltDark: m('#3a3c40', 0.4, 0.7), disc: m('#cfd1d4', 0.3, 0.55, 5), bronze: m('#8a6f4e', 0.5, 0.7, 4), caliper: m('#978a70', 0.48, 0.6, 4), rust: m('#6b4f3f', 0.75, 0.35, 4), chain: m('#4c4740', 0.45, 0.8), spoke: m('#3d4046', 0.32, 0.8), gold: m('#b58f3e', 0.35, 0.85),
+  steel: m('#c4c5c6', 0.3, 0.7, 5), can: m('#c2c1be', 0.32, 0.65, 5), chrome: m('#e4e8ea', 0.08, 1), mirror: m('#f2f5f6', 0.02, 1), bolt: m('#a5a7aa', 0.35, 0.9), boltDark: m('#3a3c40', 0.4, 0.7), disc: m('#cfd1d4', 0.3, 0.55, 5), bronze: m('#6f5d49', 0.5, 0.7, 4), caliper: m('#978a70', 0.48, 0.6, 4), rust: m('#6b4f3f', 0.75, 0.35, 4), chain: m('#4c4740', 0.45, 0.8), spoke: m('#3d4046', 0.32, 0.8), gold: m('#b58f3e', 0.35, 0.85),
   tyre: m('#3a3a3d', 0.8, 0, 3), tread: m('#333336', 0.85, 0, 3), rubber: m('#232428', 0.78, 0, 3), hose: m('#1c1d21', 0.42, 0), seat: m('#706f78', 0.58, 0, 2), seatRear: m('#4b4c53', 0.6, 0, 2), seam: m('#7b7c82', 0.7, 0), shield: m('#595c64', 0.5, 0.1, 4),
   tail: m('#a01410', 0.12, 0, 0, T.TAIL), reflectorGlass: m('#d8dee0', 0.06, 0.35), head: m('#dfe6e8', 0.05, 0.75, 0, T.HEAD), amber: m('#d9822b', 0.15, 0), fog: m('#ffeeb8', 0.1, 0.2, 0, T.FOG), glow: m('#ffd98a', 0.4, 0, 0, T.GLOW), white: m('#e9e7df', 0.45, 0), dial: m('#0e0f11', 0.35, 0), needle: m('#e0452b', 0.5, 0), red: m('#b3211c', 0.4, 0), green: m('#2f8f4e', 0.4, 0),
   screen: m('#aebcc2', 0.06, 0, 4), smoke: m('#66757a', 0.08, 0, 8), lens: m('#e6ecee', 0.04, 0, 1), dialGlass: m('#aebcc2', 0.05, 0, 1),   // glass: the layer says how milky
@@ -185,14 +185,14 @@ varying vec4 vCol; varying vec4 vMat; varying vec3 vObj; varying vec3 vObjN; uni
 #ifdef INKS
 varying vec2 vInk;
 #endif
-float kDust;
+float kDust; float kInk = 0.0;
 `;
 // colour, inks, dust
 const FRAG_COLOR = /* glsl */`
 #include <color_fragment>
 int tag = int(vMat.w + 0.5); int layer = int(vMat.z + 0.5); diffuseColor.rgb = vCol.rgb; if (tag == 6) diffuseColor.rgb = uJacket; else if (tag == 7) diffuseColor.rgb = uJacket * 0.7 + 0.004;
 #ifdef INKS
-{ vec3 k = texture2D(uInk, vInk).rgb; vec2 px = fwidth(vInk) * vec2(${INK_W}.0, ${INK_H}.0); float sharp = clamp(1.2 / max(max(px.x, px.y), 0.01), 1.0, 5.0); k = clamp((k - 0.5) * sharp + 0.5, 0.0, 1.0);
+{ vec3 k = texture2D(uInk, vInk, -0.4).rgb; vec2 px = fwidth(vInk) * vec2(${INK_W}.0, ${INK_H}.0); float sharp = clamp(1.2 / max(max(px.x, px.y), 0.01), 1.25, 5.0); kInk = max(k.r, max(k.g, k.b)); k = clamp((k - 0.5) * sharp + 0.5, 0.0, 1.0);
   float hole = k.r * k.g;
   #ifdef HOLES
   if (hole > 0.5) discard;
@@ -215,7 +215,7 @@ float metalnessFactor = vMat.y * (1.0 - kDust);
 const FRAG_NORMAL = /* glsl */`
 #include <normal_fragment_maps>
 #ifdef RELIEF
-if (layer > 0) { float tile = ${F1(TILE)}[layer], deep = ${F1(DEEP)}[layer] * (1.0 - 0.6 * kDust); vec2 q = (textureGrad(uRelief, vec3(kU * tile, float(layer)), kUx * tile, kUy * tile).xy * 2.0 - 1.0) * deep;
+if (layer > 0) { float tile = ${F1(TILE)}[layer], deep = ${F1(DEEP)}[layer] * (1.0 - 0.6 * kDust) * (1.0 - smoothstep(0.0, 0.3, kInk)); vec2 q = (textureGrad(uRelief, vec3(kU * tile, float(layer)), kUx * tile, kUy * tile).xy * 2.0 - 1.0) * deep;
   vec3 e0 = dFdx(vViewPosition), e1 = dFdy(vViewPosition), p0 = cross(e1, normal), p1 = cross(normal, e0), tx = p0 * kUx.x + p1 * kUy.x, ty = p0 * kUx.y + p1 * kUy.y; float d = max(dot(tx, tx), dot(ty, ty)); normal = normalize(normal - (tx * q.x + ty * q.y) * (d > 0.0 ? inversesqrt(d) : 0.0)); }
 #endif
 `;

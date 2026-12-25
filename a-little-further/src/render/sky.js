@@ -13,7 +13,7 @@ const srgbOf = hex => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) 
 // Blended, but still drawn before everything see-through (three draws `transparent` things last).
 const BLEND = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation };
 const FAR = 'gl_Position = gl_Position.xyww;';                              // at the very back: hidden by everything solid
-const MAP = { high: [2560, 512, 128, 28], mid: [1536, 384, 96, 20], low: [896, 224, 64, 18] };      // cloud picture: wide, high, slices, steps through a cloud
+const MAP = { high: [2560, 512, 128, 28], mid: [1536, 384, 192, 20], low: [704, 176, 88, 16] };      // cloud picture: wide, high, slices, steps through a cloud
 const _n = new THREE.Vector3();
 
 export class Sky {
@@ -154,7 +154,7 @@ export class Sky {
     const m = this.maps[2], big = this.made === 0, w = M[0] / M[2] * (big ? 8 : 1); if (this.slice === 0) { this.stamp[2].copy(this.at); this.cu.uAt.value.copy(this.at); this.cu.uCover.value = this.cover; this.cu.uWisp.value = this.wisp; this.cu.uBelly.value = this.belly; this.cu.uSun.value.copy(this.sunAt); }
     m.scissor.set(this.slice * w, 0, w, M[1]); m.scissorTest = true; const was = R.getRenderTarget(), auto = R.autoClear, sh = R.shadowMap.autoUpdate, info = R.info.autoReset; R.autoClear = false; R.shadowMap.autoUpdate = false; R.info.autoReset = false; R.setRenderTarget(m); R.render(this.cs, this.cc); R.setRenderTarget(was); R.autoClear = auto; R.shadowMap.autoUpdate = sh; R.info.autoReset = info;
     if (++this.slice * w >= M[0]) { this.slice = 0; this.made++; this.maps = [this.maps[1], this.maps[2], this.maps[0]]; this.stamp = [this.stamp[1], this.stamp[2], this.stamp[0]]; S.uMapB.value = this.maps[1].texture; S.uMapA.value = (this.made > 1 ? this.maps[0] : this.maps[1]).texture; if (this.made === 1) this.stamp[0].copy(this.stamp[1]); }
-    S.uMapK.value.x = smoothstep(0, 1, this.slice * w / M[0]); const A = this.at, a = this.stamp[0], b = this.stamp[1]; S.uMapOff.value.set(a.x - A.x, a.y - A.y, b.x - A.x, b.y - A.y); S.uMapK.value.y = this.made ? this.clear : 0;
+    S.uMapK.value.x = smoothstep(0, 1, this.slice * w / M[0]); const A = this.at, a = this.stamp[0], b = this.stamp[1]; S.uMapOff.value.set(a.x - A.x, a.y - A.y, b.x - A.x, b.y - A.y); this.show = this.made ? Math.min(1, (this.show || 0) + 1 / 12) : 0; S.uMapK.value.y = this.clear * this.show;      // they fade in, never pop
   }
   // Birds high up: a body, and wings with an elbow, so they beat and glide like wings.
   makeBirds() {

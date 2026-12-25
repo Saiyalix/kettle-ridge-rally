@@ -28,7 +28,7 @@ vec2 surf(vec2 p) {
   if (uK == 0) { n = 0.5 + 0.35 * (fbm(p, vec2(6.0)) - 0.5) + 0.2 * (vn(p, vec2(48.0)) - 0.5); t = fbm(p + 0.4, vec2(4.0)); }
   else if (uK == 1) { float w = (fbm(p, vec2(4.0, 2.0)) - 0.5) * 0.16; vec3 c = cell(p + vec2(w, 0.0), vec2(9.0, 2.0), 0.85); float r = smoothstep(0.02, 0.35, c.y - c.x); n = r * (0.62 + 0.25 * c.z) + 0.22 * fbm(p, vec2(24.0, 6.0)); t = 0.35 + 0.4 * r * c.z + 0.3 * fbm(p, vec2(12.0)); }           // bark
   else if (uK == 2) { vec2 a = strokes(p, vec2(9.0), vec2(0.78, 0.95), 6.28, 1.0), b = strokes(p + 0.31, vec2(15.0), vec2(0.72, 0.9), 6.28, 1.0); n = max(a.x, b.x * 0.72); t = a.x > b.x * 0.72 ? a.y : b.y * 0.7; }          // leaves
-  else if (uK == 3) { vec2 a = strokes(p, vec2(20.0, 8.0), vec2(0.30, 1.0), 1.5, 1.4), b = strokes(p + 0.23, vec2(26.0, 11.0), vec2(0.34, 1.0), 1.9, 1.4); n = max(a.x, b.x * 0.8); t = mix(a.y, b.y, 0.4); }        // needles
+  else if (uK == 3) { vec2 a = strokes(p, vec2(38.0, 15.0), vec2(0.27, 1.05), 1.7, 1.4), b = strokes(p + 0.23, vec2(47.0, 20.0), vec2(0.28, 1.0), 2.3, 1.4); float k = smoothstep(0.30, 0.62, fbm(p + 0.3, vec2(9.0, 5.0))); n = max(a.x, b.x * 0.8) * (0.35 + 0.65 * k); t = mix(a.y, b.y, 0.4) * (0.45 + 0.65 * k); }        // fine, in twigs with dark gaps: needles
   else if (uK == 4) { vec2 a = strokes(p, vec2(17.0, 15.0), vec2(0.24, 0.85), 6.28, 1.2), b = strokes(p + 0.19, vec2(23.0, 21.0), vec2(0.24, 0.85), 6.28, 1.2); float f = fbm(p, vec2(5.0)); n = max(a.x, b.x * 0.85) * (0.6 + 0.6 * f); t = mix(0.2, 0.75, max(a.x, b.x)) * (0.7 + 0.6 * f); }   // grass from above
   else if (uK == 5 || uK == 6) { float k = uK == 6 ? 6.0 : 3.0, i = floor(p.x * k), f = fract(p.x * k), r = h1(vec2(i, 3.0)), e = min(f, 1.0 - f) / k; vec2 q = vec2(p.x + r * 0.7, p.y + r); float w = (vn(q, vec2(6.0, 1.0)) - 0.5) * 0.13;
     float g = vn(vec2(q.x + w, q.y), vec2(48.0, 2.0)) * 0.55 + vn(vec2(q.x + w * 1.6, q.y), vec2(96.0, 3.0)) * 0.45, kn = 1.0 - smoothstep(0.0, 0.055, length((q - vec2(0.5 + r * 0.3, floor(q.y) + 0.5)) * vec2(1.0, 0.55)));
@@ -53,7 +53,8 @@ vec2 surf(vec2 p) {
   else if (uK == 22) { n = 0.5 + 0.8 * (fbm(p, vec2(3.0)) - 0.5) + 0.10 * (vn(p, vec2(90.0)) - 0.5); t = 0.4 + 0.3 * n; }                                            // snow
   else if (uK == 23) { float w = fbm(p, vec2(3.0)); float r = sin((p.y * 9.0 + (w - 0.5) * 3.2) * 6.2832) * 0.5 + 0.5; n = 0.22 + 0.36 * pow(r, 0.7) * smoothstep(0.25, 0.65, w) + 0.3 * w + 0.12 * (vn(p, vec2(100.0)) - 0.5); t = 0.35 + 0.35 * n + 0.2 * vn(p, vec2(120.0)); }   // sand
   else if (uK == 24) { vec3 a = cell(p, vec2(11.0), 0.95), b = cell(p + 0.4, vec2(27.0), 0.95); float f = fbm(p, vec2(4.0)); n = 0.40 * f + 0.34 * bump(a.x, 0.62) * step(0.45, a.z) + 0.22 * bump(b.x, 0.66) * step(0.35, b.z) + 0.1 * vn(p, vec2(60.0)); t = 0.2 + 0.4 * f + 0.4 * a.z * step(0.45, a.z) * bump(a.x, 0.62); }    // soil
-  else if (uK == 25) { vec3 a = cell(p, vec2(12.0), 0.8), b = cell(p + 0.4, vec2(25.0), 0.9), c = cell(p + 0.13, vec2(48.0), 0.95); float A = bump(a.x, 0.50 + 0.12 * a.z) * step(0.35, a.z), B = bump(b.x, 0.60) * 0.55, D = bump(c.x, 0.65) * 0.28; n = max(A * 0.95, max(B, D)); t = n == B ? 0.15 + 0.6 * b.z : A * 0.95 >= n ? 0.2 + 0.75 * fract(a.z * 7.0) : 0.15 + 0.3 * c.z; }   // gravel
+  else if (uK == 25) { vec2 q = p + (vec2(vn(p, vec2(41.0)), vn(p + 0.5, vec2(41.0))) - 0.5) * 0.014; vec3 a = cell(q, vec2(13.0), 0.95), b = cell(q + 0.4, vec2(31.0), 0.95), c = cell(p + 0.13, vec2(61.0), 1.0); float g = fbm(p, vec2(24.0)), ra = 0.20 + 0.26 * fract(a.z * 13.0), rb = 0.24 + 0.36 * fract(b.z * 17.0);      // crushed stone: a few chips, more small ones, and most of it grit; flat tops, uneven outlines
+    float A = min(1.0, bump(a.x, ra) * 1.7) * step(0.74, a.z) * (0.72 + 0.28 * fract(a.z * 31.0)), B = min(1.0, bump(b.x, rb) * 1.5) * step(0.48, b.z) * (0.40 + 0.22 * fract(b.z * 29.0)), D = 0.10 + 0.20 * g + 0.12 * bump(c.x, 0.6) * c.z; n = max(D, max(A, B)); t = n == A ? 0.30 + 0.62 * fract(a.z * 7.0) : n == B ? 0.24 + 0.60 * fract(b.z * 7.0) : 0.22 + 0.22 * c.z + 0.28 * g; }   // gravel
   else { vec3 a = cell(p, vec2(34.0), 0.85), b = cell(p + 0.3, vec2(58.0), 0.9); float A = bump(a.x, 0.62) * step(0.25, a.z), B = bump(b.x, 0.62) * 0.6; n = 0.25 + 0.6 * max(A, B) + 0.25 * (fbm(p, vec2(5.0)) - 0.5); t = 0.22 + 0.55 * (A > B ? fract(a.z * 9.0) : 0.5 * b.z) + 0.25 * (fbm(p + 0.6, vec2(3.0)) - 0.5); }     // tarmac
   return vec2(n, t);
 }
@@ -66,8 +67,8 @@ void main() {
   gl_FragColor = vec4(clamp(g / ${(SLOPE * 2).toFixed(2)} + 0.5, 0.0, 1.0), clamp(a, 0.0, 1.0));
 }`;
 // How high the relief stands, in metres (surf.js says how wide the square is).
-const HIGH = { plain: 0.006, bark: 0.035, leaf: 0.06, needle: 0.05, grass: 0.05, wood: 0.008, planks: 0.012, stone: 0.05, rock: 0.13, plaster: 0.012, brick: 0.012, tile: 0.05, paint: 0.002, metal: 0.0015, rust: 0.006, cloth: 0.006, wool: 0.02, skin: 0.002,
-  leather: 0.004, rubber: 0.003, glass: 0.001, straw: 0.03, snow: 0.05, sand: 0.035, soil: 0.05, gravel: 0.035, asphalt: 0.012 };
+const HIGH = { plain: 0.006, bark: 0.035, leaf: 0.06, needle: 0.03, grass: 0.05, wood: 0.008, planks: 0.012, stone: 0.05, rock: 0.13, plaster: 0.012, brick: 0.012, tile: 0.05, paint: 0.002, metal: 0.0015, rust: 0.006, cloth: 0.006, wool: 0.02, skin: 0.002,
+  leather: 0.004, rubber: 0.003, glass: 0.001, straw: 0.03, snow: 0.05, sand: 0.035, soil: 0.05, gravel: 0.016, asphalt: 0.012 };
 
 // Makes the array. Returns { texture, jobs }: call the jobs one by one (one per surface), also again after the graphics card lost everything.
 export function makeDetail(renderer, table) {

@@ -106,7 +106,8 @@ toast: { icon, text, tone:'good'|'bad'|'info' }
 ## View (`render/view.js`)
 
 ```js
-const view = new View(canvas, { quality:'high'|'low' }) ; view.resize() ; view.setQuality(q)
+const view = new View(canvas, { quality:'high'|'mid'|'low' }) ; view.resize() ; view.setQuality(q) ; view.setScale(k)   // k = resolution, 1 = full
+// while starting: view.loading, view.info().progress (0..1). camera 'pack' = the standing bike on the packing screen. Graphics contract: docs/graphics-plan.md
 view.setRoute(route) ; view.addLeg(leg) ; view.removeLeg(leg)       // from route events
 view.setGear(ids) ; view.setRider({ jacket })
 view.render({ bike:pose, route, time, weather, camera:{ mode:'ride'|'title'|'stop'|'meet'|'photo'|'crash', focus, near }, dt })

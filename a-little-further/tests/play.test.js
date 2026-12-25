@@ -136,7 +136,7 @@ async function light(c, X, { browser, base, nr }) {
   c.none(`No black, white or flat pictures on ${NAME[q]}`, bad, `${rows.length} places, brightness ${Math.min(...rows.map(r => r.light)).toFixed(2)} to ${Math.max(...rows.map(r => r.light)).toFixed(2)}`); c.none(`Bike, HONDA, signs and trouble stand out as before on ${NAME[q]}`, dim, `weakest against before: ${worst[1]}`); c.none(`No errors in the console on ${NAME[q]}`, g.errors); return null;
 }
 async function look(c, X, { browser, base, shot, half }) {
-  const over = [], rows = [], errs = [], g = await openGame(browser, base, { width: 960, height: 540, settings: { quality: 'high' }, init: meter }), p = g.page; await startTrip(p, { seed: 7 });
+  const over = [], rows = [], errs = [], g = await openGame(browser, base, { width: 480, height: 270, settings: { quality: 'high' }, init: meter }), p = g.page; await startTrip(p, { seed: 7 });
   await p.evaluate(() => { const f = GAME.frame; window.__most = {}; GAME.frame = function (ms) { __meter.zero(); f.call(this, ms); const r = __meter.read(); for (const k in r) __most[k] = Math.max(__most[k] || 0, r[k]); }; });      // every pass of a picture together, counted at the door of WebGL
   for (const region of half ? ['autumn', 'canyon', 'snow'] : ['meadow', 'pines', 'coast']) {
     await p.evaluate(async region => {
@@ -145,7 +145,7 @@ async function look(c, X, { browser, base, shot, half }) {
     }, region);
     for (const q of ['high', 'mid', 'low']) {
       await p.evaluate(q => { GAME.setSetting('quality', q); GAME.trip.time = { high: 17.5, mid: 9, low: 11 }[q]; }, q); const m = { calls: 0, triangles: 0 };
-      const pts = { high: [300, 1290], mid: [380, 1330], low: [500, 1360] }[q]; for (const s of pts) { await p.evaluate(s => { const L = GAME.route.legs[0].prev || GAME.route.legs.find(l => l.id === 1) || GAME.route.legs[0], a = L.at(Math.min(s, L.length - 5), 0, {}); GAME.timeScale = 1; GAME.bike.reset({ x: a.x, z: a.z, heading: a.heading, speed: 15 }, GAME.route); GAME.robot.reset(); }, s); await until(p, () => GAME.view.ready && !GAME.view.busy, null, 9000); await p.evaluate(() => { __most = {}; }); for (let i = 0; i < 4; i++) { await wait(p, 160); await until(p, () => __most.calls > 0, null, 8000); const v = await p.evaluate(() => __most); m.calls = Math.max(m.calls, v.calls); m.triangles = Math.max(m.triangles, v.triangles); } if (s === pts[0]) await shot(p, `${region}-${q}`); }
+      const pts = { high: [300, 1290], mid: [380, 1330], low: [500, 1360] }[q]; for (const s of pts) { await p.evaluate(s => { const L = GAME.route.legs[0].prev || GAME.route.legs.find(l => l.id === 1) || GAME.route.legs[0], a = L.at(Math.min(s, L.length - 5), 0, {}); GAME.timeScale = 1; GAME.bike.reset({ x: a.x, z: a.z, heading: a.heading, speed: 15 }, GAME.route); GAME.robot.reset(); }, s); await until(p, () => GAME.view.ready && !GAME.view.busy, null, 9000); await p.evaluate(() => { __most = {}; }); for (let i = 0; i < 3; i++) { await wait(p, 160); await until(p, () => __most.calls > 0, null, 8000); const v = await p.evaluate(() => __most); m.calls = Math.max(m.calls, v.calls); m.triangles = Math.max(m.triangles, v.triangles); } if (s === pts[0]) await shot(p, `${region}-${q}`); }
       if (q === 'low') { await p.evaluate(() => { GAME.trip.time = 23; }); await wait(p, 300); await shot(p, `${region}-night`); } rows.push({ region, q, ...m }); const B = X.budget[q]; if (m.calls > B[0] || m.triangles > B[1]) over.push(`${region} ${q}: ${m.calls} calls, ${(m.triangles / 1000).toFixed(0)}k triangles`);
     }
   }

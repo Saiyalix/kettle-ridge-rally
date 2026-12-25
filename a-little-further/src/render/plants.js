@@ -11,6 +11,9 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) =>
 const nrm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }, along = (p, a, k) => [p[0] + a[0] * k, p[1] + a[1] * k, p[2] + a[2] * k];
 export const grey = (k, warm = 0) => [k * (1 + warm), k, k * (1 - warm)];             // white times k: leaves are white here, their colour comes from the region
 
+// A triangle with a shade per corner: k = [ka, kb, kc] times the colour.
+const triK = (g, a, b, c, na, nb, nc, k) => { const o = g.c.length; g.triN(a, b, c, na, nb, nc); if (g.c.length > o) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) g.c[o + i * 4 + j] *= k[i]; };
+
 const ICO = {};
 export const ico = d => ICO[d] || (ICO[d] = Array.from(new THREE.IcosahedronGeometry(1, d).attributes.position.array));
 
@@ -28,7 +31,7 @@ function body(g, clumps, C, det, jit, seed, tone = 1, floor = -1e9, cull = 0.9) 
   });
 }
 // Sprays of leaves that lie on the body like shingles and stick out at the edge. fingers: 1 = a plain leaf shape (2 triangles), 2 = ragged (4), 3 = a bunch (6).
-function sprays(g, clumps, C, n, size, seed, { fingers = 2, lift = 0.5, wide = 0.62, low = -0.45, down = 0, tilt = 0.18, vary = 0.18 } = {}) {
+function sprays(g, clumps, C, n, size, seed, { fingers = 2, lift = 0.5, wide = 0.62, low = -0.45, down = 0, tilt = 0.18, vary = 0.18, root = 1 } = {}) {
   let sum = 0; for (const c of clumps) sum += c[3] * c[4]; let i = 0;
   clumps.forEach((c, q) => { const m = Math.round(n * 1.35 * c[3] * c[4] / sum), off = rnd(q, seed) * TAU; for (let k = 0; k < m; k++) {
     i++; const y = lerp(low, 0.99, (k + 0.2 + 0.6 * rnd(i, seed + 1)) / m), a = off + k * 2.39996 + (rnd(i, seed + 2) - 0.5) * 0.7, h = Math.sqrt(1 - y * y), d = [Math.cos(a) * h, y, Math.sin(a) * h], p = [c[0] + d[0] * c[3], c[1] + d[1] * c[4], c[2] + d[2] * c[5]];
@@ -39,7 +42,7 @@ function sprays(g, clumps, C, n, size, seed, { fingers = 2, lift = 0.5, wide = 0
     if (fingers === 3) {                                              // a small bunch: three leaf shapes that open like a star, their tips away from the crown
       const S0 = nrm(cross(t, N)), hang = down ? [0, -0.55, 0] : [0, 0, 0], B0 = along(p, N, -size * 0.16);
       for (let j = 0; j < 3; j++) { const b = j * 2.0944 + rnd(i * 3 + j, seed + 7) * 0.8, D = [0, 1, 2].map(e => t[e] * Math.cos(b) + S0[e] * Math.sin(b)), A3 = nrm(along(along(D, N, lift * rr(i * 3 + j, seed + 8, 0.6, 1.7)), hang, 1)), S3 = nrm(cross(A3, N)), l = size * rr(i * 3 + j, seed + 9, 0.75, 1.25), T3 = along(B0, A3, l), M = along(B0, A3, l * 0.42), w3 = l * wide * 0.5, k = 1 - vary * 0.6 + vary * 1.2 * rnd(i * 3 + j, seed + 4);
-        const nt = nrm(along(n1, A3, 0.25)), nb = nrm(along(n1, A3, -0.1)); g.col(grey(k, (rnd(i, seed + 6) - 0.5) * 0.10), 1); g.triN(B0, along(M, S3, w3), T3, nb, n1, nt); g.triN(B0, T3, along(M, S3, -w3), nb, nt, n1); }
+        const nt = nrm(along(n1, A3, 0.25)), nb = nrm(along(n1, A3, -0.1)); g.col(grey(k, (rnd(i, seed + 6) - 0.5) * 0.10), 1); triK(g, B0, along(M, S3, w3), T3, nb, n1, nt, [root, 1, 1]); triK(g, B0, T3, along(M, S3, -w3), nb, nt, n1, [root, 1, 1]); }
       continue;
     }
     const f = (q, r, s) => g.triN(q, r, s, n0, n0, n0);
@@ -88,7 +91,7 @@ export function birchDot(g) { g.surf('bark').col('#ece7dc').cyl(0, 0, 0, 0.2, 0.
 // A fir far away: three cones, 20 triangles (with snow 32).
 export function firDot(g, { h, r, snow = false }) {
   g.surf('bark').col(BARK2).cyl(0, 0, 0, 0.3, 0.24, h * 0.16, 3, false);
-  for (const [t0, t1, k] of [[0.11, 0.58, 0.96], [0.36, 0.80, 0.70], [0.62, 1.0, 0.44]]) { g.surf('needle').col(grey(0.84 + t0 * 0.3), 1).cyl(0, h * t0, 0, r * k, 0, h * (t1 - t0) * 1.04, 5, false, t0 * 17); if (snow) g.surf('snow').col('#f4f9fd').cyl(0, h * (t0 + (t1 - t0) * 0.18), 0, r * k * 0.86, 0, h * (t1 - t0) * 0.92, 5, false, t0 * 17 + 0.1); }
+  for (const [t0, t1, k] of [[0.11, 0.58, 0.96], [0.36, 0.80, 0.70], [0.62, 1.0, 0.44]]) { g.surf('needle').col(grey(0.79 + t0 * 0.3), 1).cyl(0, h * t0, 0, r * k, 0, h * (t1 - t0) * 1.04, 5, false, t0 * 17); if (snow) g.surf('snow').col('#f4f9fd').cyl(0, h * (t0 + (t1 - t0) * 0.18), 0, r * k * 0.86, 0, h * (t1 - t0) * 0.92, 5, false, t0 * 17 + 0.1); }
 }
 // Birch: a slim white stem, leaves hanging in veils around it.
 export function birch(g, lod, seed) {
@@ -108,7 +111,7 @@ export function fir(g, lod, { h: H, r: R, seed = 1, snow = false, tiers = 9, sli
   const top = H, y0 = H * 0.11, tone = k => grey(k); const rad = t => R * slim * Math.pow(1 - t, 0.82) + 0.12;
   if (lod === 2) {
     g.surf('bark').col(BARK2).cyl(0, 0, 0, 0.3, 0.24, y0 * 1.5, 3, false);
-    for (const [t0, t1, k] of [[0, 0.40, 0.98], [0.20, 0.58, 0.98], [0.40, 0.76, 0.98], [0.60, 0.92, 1.0], [0.78, 1.02, 1.0]]) { const y = lerp(y0, top, t0), y1 = lerp(y0, top, t1), r = rad(t0) * k; g.surf('needle').col(tone(0.82 + t0 * 0.3), 1).cyl(0, y, 0, r, r * 0.12, y1 - y, 5, false, t0 * 17); if (snow) g.surf('snow').col('#f4f9fd').cyl(0, y + (y1 - y) * 0.16, 0, r * 0.86, r * 0.10, (y1 - y) * 0.90, 5, false, t0 * 17 + 0.12); } return;
+    for (const [t0, t1, k] of [[0, 0.40, 0.98], [0.20, 0.58, 0.98], [0.40, 0.76, 0.98], [0.60, 0.92, 1.0], [0.78, 1.02, 1.0]]) { const y = lerp(y0, top, t0), y1 = lerp(y0, top, t1), r = rad(t0) * k; g.surf('needle').col(tone(0.77 + t0 * 0.3), 1).cyl(0, y, 0, r, r * 0.12, y1 - y, 5, false, t0 * 17); if (snow) g.surf('snow').col('#f4f9fd').cyl(0, y + (y1 - y) * 0.16, 0, r * 0.86, r * 0.10, (y1 - y) * 0.90, 5, false, t0 * 17 + 0.12); } return;
   }
   if (!lod) { g.surf('bark').col(BARK2); trunk(g, [[0, -0.1, 0], [0, 0.5, 0], [0, H * 0.6, 0]], [R * 0.17, R * 0.115, R * 0.05], 6, 4, seed, R * 0.13); } else g.surf('bark').col(BARK2).cyl(0, 0, 0, R * 0.13, R * 0.09, H * 0.3, 4, false);
   // the dark inside of the tree
@@ -120,7 +123,8 @@ export function fir(g, lod, { h: H, r: R, seed = 1, snow = false, tiers = 9, sli
       const j = q * 17 + i, a = (i + (q % 2) * 0.5 + rr(j, seed, -0.2, 0.2)) / n * TAU, l = r * rr(j, seed + 1, 0.84, 1.1), w = (lod ? 0.74 : 0.66) * l * Math.sin(Math.PI / n) * 2, c = Math.cos(a), s = Math.sin(a), up = rise * rr(j, seed + 2, 0.85, 1.12), droop = l * 0.16;
       const A = [c * l * 0.08, y + up, s * l * 0.08], S = [c * l * 0.62, y + up * 0.40, s * l * 0.62], T = [c * l, y - droop * 0.4 + 0.10, s * l], Le = [c * l * 0.60 - s * w * 0.5, y + up * 0.20 - droop * 0.4, s * l * 0.60 + c * w * 0.5], Ri = [c * l * 0.60 + s * w * 0.5, y + up * 0.20 - droop * 0.4, s * l * 0.60 - c * w * 0.5];
       const nA = [c * 0.75, 0.75, s * 0.75], nT = [c, 0.45, s], nL = nrm([c - s * 0.55, 0.45, s + c * 0.55]), nR = nrm([c + s * 0.55, 0.45, s - c * 0.55]), v = 0.9 + 0.16 * rnd(j, seed + 3) + t * 0.12;
-      g.surf('needle').col(tone(v), 1); g.triN(A, Le, S, nA, nL, nT); g.triN(A, S, Ri, nA, nT, nR); g.triN(Le, T, S, nL, nT, nT); g.triN(S, T, Ri, nT, nT, nR);
+      const kA = 0.55, kM = 0.9, kT = 1.08;                    // dark at the trunk, light at the tip
+      g.surf('needle').col(tone(v), 1); triK(g, A, Le, S, nA, nL, nT, [kA, kM, kM]); triK(g, A, S, Ri, nA, nT, nR, [kA, kM, kM]); triK(g, Le, T, S, nL, nT, nT, [kM, kT, kM]); triK(g, S, T, Ri, nT, nT, nR, [kM, kT, kM]);
       if (!lod || q < 2) { g.col(tone(v * 0.62), 1); const nD = [c * 0.4, -0.9, s * 0.4]; g.triN(A, T, Le, nD, nD, nD); g.triN(A, Ri, T, nD, nD, nD); }
       if (snow) { const e = (p, k, u) => [lerp(S[0], p[0], k), lerp(S[1], p[1], k) + u, lerp(S[2], p[2], k)], u = 0.085, sA = e(A, 0.85, u), sL = e(Le, 0.72, u * 0.5), sR = e(Ri, 0.72, u * 0.5), sT = e(T, 0.74, u * 0.6), sS = [S[0], S[1] + u * 1.7, S[2]], m = nrm([c * 0.35, 1, s * 0.35]); g.surf('snow').col('#f4f9fd'); g.triN(sA, sL, sS, m, nL, m); g.triN(sA, sS, sR, m, m, nR); g.triN(sL, sT, sS, nL, nT, m); g.triN(sS, sT, sR, m, nT, nR); }
     }
@@ -133,7 +137,7 @@ export function scots(g, lod, seed) {
   if (lod === 2) { g.surf('bark').col('#96634a').cyl(0, 0, 0, 0.26, 0.16, 8, 3, false); g.surf('needle'); body(g, [[b * 0.6, 8.75, 0, 2.3, 1.1, 2.1], [b + 1.4, 7.3, 0.5, 1.4, 0.72, 1.4], [b - 1.6, 7.6, -0.5, 1.4, 0.72, 1.4]], C, 0, 0.1, seed, 0.97); return; }
   if (!lod) { g.surf('bark').col('#7d5a48'); trunk(g, pts.slice(0, 3), [0.42, 0.29, 0.23], 7, 5, seed, 0.3); g.col('#b8714c').tube([[b * 0.57, 3.4, 0.09], ...pts.slice(3)], [0.23, 0.17, 0.08], 7); for (let i = 1; i < 5; i++) branch(g, [b * 0.4, 5.6 + i * 0.35, 0], [L[i][0] * 0.9, L[i][1] - 0.25, L[i][2] * 0.9], 0.1, 4); for (const [y, a] of [[3.4, 1], [4.3, 3.4], [5, 5]]) g.tube([[b * 0.55, y, 0], [b * 0.55 + Math.cos(a) * 0.7, y + 0.08, Math.sin(a) * 0.7]], [0.05, 0.015], 3); }
   else { g.surf('bark').col('#96634a').tube([pts[0], pts[2], pts[4]], [0.36, 0.22, 0.08], 4); for (let i = 1; i < 4; i++) branch(g, [b * 0.4, 5.8, 0], [L[i][0] * 0.9, L[i][1] - 0.25, L[i][2] * 0.9], 0.1, 3); }
-  g.surf('needle'); body(g, thin(L, lod ? 0.93 : 0.84), C, 0, 0.07, seed, lod ? 0.9 : 0.8, -1e9, 0.8); sprays(g, thin(L, 0.96), C, lod ? 48 : 135, lod ? 1.0 : 0.58, seed + 3, { fingers: lod ? 1 : 3, lift: 0.8, wide: 0.6, low: -0.3 });
+  g.surf('needle'); body(g, thin(L, lod ? 0.93 : 0.84), C, 0, 0.07, seed, lod ? 0.9 : 0.8, -1e9, 0.8); sprays(g, thin(L, 0.96), C, lod ? 48 : 135, lod ? 1.0 : 0.58, seed + 3, { fingers: lod ? 1 : 3, lift: 0.8, wide: 0.6, root: 0.6, low: -0.3 });
 }
 export function bush(g, lod, seed) {
   const L = [[0, 0.66, 0, 0.92, 0.82, 0.88], [0.8, 0.42, 0.3, 0.64, 0.56, 0.6], [-0.74, 0.42, -0.24, 0.62, 0.54, 0.62], [0.1, 0.36, -0.72, 0.56, 0.46, 0.5]].map((c, i) => i ? [c[0] * rr(i, seed, 0.8, 1.15), c[1] * rr(i, seed + 1, 0.85, 1.2), c[2] * rr(i, seed + 2, 0.6, 1.4), c[3], c[4], c[5]] : c), C = [0, 0.1, 0];
