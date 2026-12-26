@@ -29,7 +29,8 @@ const PICK = ['meadow', 'pines', 'autumn', 'canyon', 'night', 'rain', 'slide', '
 async function draw(browser, bases, level) {
   const G = []; for (const [name, base] of bases) { const g = await openGame(browser, base, { width: W, height: H, settings: { quality: level }, init: meter }); await startTrip(g.page, { seed: 7 }); await g.page.evaluate(studio); G.push({ name, g, rows: [] }); }
   for (const s of PICK) {
-    for (const o of G) { await o.g.page.evaluate(s => __studio.make(s), s); o.cost = await o.g.page.evaluate(() => __studio.grab('image/jpeg').cost); o.t = []; }
+    for (const o of G) { await o.g.page.evaluate(s => __studio.make(s), s); o.cost = await o.g.page.evaluate(() => { const a = []; for (let i = 0; i < 4; i++) { __meter.zero(); __studio.draw(1 / 60); a.push(__meter.read()); } return a.sort((x, y) => y.calls - x.calls)[0]; }); o.t = [];      // the busiest of four: mid draws the mirror in the water every second picture
+      }
     for (let r = 0; r < 6; r++) for (const o of G) o.t.push(...await o.g.page.evaluate(() => { const G = GAME.view.renderer.getContext(), one = new Uint8Array(4), t = []; for (let i = 0; i < 4; i++) { const a = performance.now(); __studio.draw(1 / 60); G.readPixels(0, 0, 1, 1, G.RGBA, G.UNSIGNED_BYTE, one); if (i) t.push(performance.now() - a); } return t; }));
     for (const o of G) o.rows.push({ id: s.id, ...o.cost, ms: q(o.t, 0.5) });
   }

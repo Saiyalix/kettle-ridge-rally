@@ -62,3 +62,5 @@
   next to drawing a picture.
 - **Dips, rollers and banked bends in the road itself** (`src/world/dips.js`): 2 to 3 per km, soft, never a take-off at the road's own speed, clear of trouble, ramps, fords and coins, so the
   springs have something to do. Bends lean in up to 4.5% on tarmac and 3.5% on gravel and dirt. New expected values: `route.relief`, `route.strays`.
+- **Limits for speed against the version before round 3** (`play.time`, measured by `tests/cost.js`): Balanced at most 1.25 times as long per picture, Smoothest 1.03 (that is: not slower; 3% is
+  how much two measurements differ). Fords count separately. Also new: `play.water` (what the mirror and waves may cost) and `play.springs` (fork and shock visibly move, the camera hardly does).
