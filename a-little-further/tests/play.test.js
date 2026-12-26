@@ -90,6 +90,8 @@ const glance = p => p.evaluate(() => { GAME.draw(0); const v = GAME.view.canvas,
 const mean = q => q.reduce((a, b) => a + b, 0) / q.length, apart = (a, b) => mean(a.map((v, i) => Math.abs(v - b[i])));
 async function level(c, X, { browser, base, shot, half }) {
   const g = await openGame(browser, base, { width: 320, height: 180, settings: { quality: 'high' }, init: meter }), p = g.page, bad = [], lost = [], photos = []; await startTrip(p, { seed: 7 }); await p.evaluate(() => { GAME.trip.time = 11; GAME.trip.tick = () => []; GAME.autopilot = true; });
+  // while we hold the world still, the clouds stand still too: their shade came past in the middle of a comparison (0.61 became 0.58 and back, also in older versions)
+  await p.evaluate(() => { const S = GAME.view.sky, u = S.update; S.update = function (air, hills, dt, ...r) { return u.call(this, air, hills, GAME.timeScale > 0 ? dt : 0, ...r); }; });
   const still = on => p.evaluate(on => { GAME.timeScale = on ? 0 : 1; }, on), ready = () => until(p, () => GAME.view.ready && !GAME.view.hold && (GAME.timeScale > 0 || !GAME.view.busy), null, 20000), go = async q => { await p.evaluate(q => GAME.setSetting('quality', q), q); await wait(p, 200); await ready(); };       // while riding there is always something being built
   const drawn = async n => { const a = await p.evaluate(() => GAME.view.frameNo); await until(p, v => GAME.view.frameNo >= v, a + n, 25000); };                       // clouds and the like are made in slices, one per picture
   await wait(p, 2500);

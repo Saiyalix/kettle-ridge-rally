@@ -53,8 +53,8 @@ export class Mirror {
   }
   setQuality(q) { if (q === this.q) return; this.q = q; this.drop(); }
   drop() { this.rt?.dispose(); this.rt = null; this.show = 0; this.fresh = true; U_MIRROR.uMir.value = empty; U_MIRROR.uMirA.value.y = 0; }
-  build(R) {
-    const mk = kind => new THREE.ShaderMaterial({ name: 'mirror ' + kind, vertexShader: VS(kind), fragmentShader: FS(kind), toneMapped: false, side: THREE.DoubleSide, uniforms: { ...S, uMirA: U_MIRROR.uMirA, uInk: { value: empty }, uJacket: { value: new THREE.Color(0.2, 0.1, 0.1) }, uLamp: { value: new THREE.Vector4() } }, defines: { LEVEL: 1 } });
+  build(R) {      // (plain = road and ground: only from above. Where the road climbs behind a puddle you would look at it from below, a dark hole)
+    const mk = kind => new THREE.ShaderMaterial({ name: 'mirror ' + kind, vertexShader: VS(kind), fragmentShader: FS(kind), toneMapped: false, side: kind === 'plain' ? THREE.FrontSide : THREE.DoubleSide, uniforms: { ...S, uMirA: U_MIRROR.uMirA, uInk: { value: empty }, uJacket: { value: new THREE.Color(0.2, 0.1, 0.1) }, uLamp: { value: new THREE.Vector4() } }, defines: { LEVEL: 1 } });
     this.m = { [PLAIN]: mk('plain'), [INST]: mk('many'), [SKIN]: mk('skin') }; const sk = this.m[SKIN];
     sk.onBeforeRender = (r, s, c, g, o) => { const u = o.material.userData?.u, w = sk.uniforms; w.uInk.value = u?.uInk?.value || empty; if (u?.uJacket) w.uJacket.value.copy(u.uJacket.value); if (u?.uLamp) w.uLamp.value.copy(u.uLamp.value); sk.uniformsNeedUpdate = true; };
     this.type = R.extensions.has('EXT_color_buffer_float') || R.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType;

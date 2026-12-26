@@ -12,14 +12,19 @@
   water, dust that hangs behind the bike, far more detailed bike, rider, people, animals, trees, buildings and stops, signs that shine back at
   night. Three levels (Best looking, Balanced, Smoothest); the game steps down by itself on a slow device.
 
+- Round 3 (2026-12-26, qa: READY, 145 checks): the owner's CRF300L from three photos and the Transalp again from its photo, chosen when packing;
+  depth in every surface, springs, rider and roads with dips that answer each other, fords with waves, wakes, reflections and splashes, wet roads
+  and puddles that mirror, an engine sound of its own for the CRF, new encounters per bike, start-up as fast as before the graphics round.
+
 ## Next
-- **The owner's phone:** does "Balanced" run smoothly, or step down in time? Nothing here has a graphics chip, so only that ride can tell.
-- Start-up is slower than before the graphics round, most on a slow processor (about 8 to 13 s with the processor slowed 4 times).
+- The left side of the CRF is guessed: no photo shows it. On mid and low its lamps look like grey discs at night instead of glowing.
+- **The owner's phone:** the graphics round "stays smooth" (owner, 2026-12-25). Round 3 takes 12 to 15% more per picture on Balanced: still smooth?
+- Riding is 80% of a trip, exactly the limit: more talk or stops needs something else to go.
 - The stop button test holds the world still during the tap: check on a real phone that it is easy to hit while riding past.
 - Low: the lettering of the bike could be half the size (28 MB); parked bikes have a blue shine on their dark metal.
 - Hear from the owner: does the camera feel calm, are slides fun, is 75 km/h at the start right, how does their phone do, how does it sound.
 - Slow phones: short stutters in the first second and when a new road is made (`moreLeg`, `placeDetour`, `landUnder` in the same frame).
-- Mid is closest to its limits (152 of 170 calls, 463k of 500k triangles), low as well (198k of 220k): take something out before adding anything.
+- Close to the limits: mid at fords (176 of 190 calls), low (105 of 110 calls, 1.02 of 1.03 in time): take something out before adding anything.
 
 ## Ideas
 - A second first-hour surprise per region. More people who come back later. Seasons. Photo mode with a free camera.
