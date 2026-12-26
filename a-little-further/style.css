@@ -492,6 +492,9 @@ html.has-touch.riding[data-input=touch] #touch { visibility: visible; }
   .banner div { padding: 7px 18px 6px; } .banner b { font-size: 21px; } .banner span { font-size: 13.5px; display: block; line-height: 1.2; }
   .toasts { top: calc(6px + var(--t)); gap: 3px; } .toast { padding: 3px 10px 3px 6px; gap: 6px; font-size: 14px; line-height: 1.12; } .toast .ic { width: 22px; height: 22px; } html.screen-open .toasts { left: 23vw; top: calc(var(--t) + 50px); max-width: 42vw; }
 }
+@media (max-height: 480px) and (max-width: 620px) and (orientation: landscape) { .choose .row { flex-wrap: nowrap; gap: 6px; } .choose .row .arm { flex: none; white-space: nowrap; font-size: 16px; --tip: 14px; } .choose .row .arm.big { padding-left: 13px; padding-right: 22px; } .choose .row .arm.back { padding: 7px 11px 7px 22px; } }
+/* the smallest phones, or a small one with the browser's bars: the name is on the button already */
+@media (max-height: 345px) and (orientation: landscape) { .field.choose { gap: 5px; padding-block: calc(6px + var(--t)) calc(6px + var(--b)); } .choose h2 { font-size: 21px; line-height: 1.1; } .choose .full { display: none; } .choose .line { line-height: 1.2; } .choose .bars { gap: 1px 10px; margin-top: 2px; } }
 @media (max-height: 480px) and (max-width: 700px) and (orientation: landscape) { .hud .sky { display: none; } .hud .tl { gap: 5px; } .hud .dial { width: 43px; } .odo .next span:last-child { max-width: 118px; } .odo .next { font-size: 13.5px; } .pace { font-size: 14px; } }
 /* ---------- upright phones: it works, sideways is nicer ---------- */
 @media (orientation: portrait) and (max-width: 700px) {

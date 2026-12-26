@@ -6,7 +6,7 @@ import { S, LIB, SHADE } from './soft.js';
 import { empty, U_MIRROR, MIRROR } from './reflect.js';
 export { U_MIRROR, MIRROR };
 
-const PLAIN = 8, INST = 9, SKIN = 10, SET = { high: { size: 0.5, far: 210, every: 1 }, mid: { size: 0.3, far: 75, every: 2 } };
+const PLAIN = 8, INST = 9, SKIN = 10, SET = { high: { size: 0.5, far: 210, every: 1, small: 0 }, mid: { size: 0.3, far: 75, every: 2, small: 0.036 } };
 const VS = kind => /* glsl */`
 #include <common>
 #include <skinning_pars_vertex>
@@ -39,6 +39,14 @@ void main() {
 }`;
 const _p = new THREE.Vector3(), _t = new THREE.Vector3(), _u = new THREE.Vector3(), _c = new THREE.Color(), _pl = new THREE.Plane(), _k = new THREE.Vector4(), _q = new THREE.Vector4(), _b = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
+// The same thing with far fewer triangles, for a picture this small: corners that lie within a few centimetres and hang on the same bone become one. Shares every buffer but the index.
+const COARSE = new WeakMap();
+function coarse(g) {
+  let c = COARSE.get(g); if (c) return c; const P = g.attributes.position, J = g.attributes.skinIndex, M = g.attributes.aMat, I = g.index, to = new Map(), rep = new Uint32Array(P.count), CELL = 0.04;
+  for (let i = 0; i < P.count; i++) { const k = ((Math.round(P.getX(i) / CELL) + 128) * 65536 + (Math.round(P.getY(i) / CELL) + 128) * 256 + Math.round(P.getZ(i) / CELL) + 128) * 4096 + (J ? J.getX(i) : 0) * 16 + (M ? Math.round(M.getW(i) * 15) & 15 : 0), r = to.get(k); if (r === undefined) { to.set(k, i); rep[i] = i; } else rep[i] = r; }
+  const ix = [], n = I ? I.count : P.count; for (let i = 0; i < n; i += 3) { const a = rep[I ? I.getX(i) : i], b = rep[I ? I.getX(i + 1) : i + 1], d = rep[I ? I.getX(i + 2) : i + 2]; if (a !== b && b !== d && a !== d) ix.push(a, b, d); }
+  c = new THREE.BufferGeometry(); for (const k in g.attributes) c.setAttribute(k, g.attributes[k]); c.setIndex(ix); c.boundingSphere = g.boundingSphere; COARSE.set(g, c); return c;
+}
 export class Mirror {
   constructor() {
     this.q = 'high'; this.k = 1; this.show = 0; this.n = 0; this.cam = new THREE.PerspectiveCamera(); this.cam.matrixAutoUpdate = true; this.m = null; this.rt = null; this.ready = false; this.level = -1e4; this.calls = 0;
@@ -57,14 +65,21 @@ export class Mirror {
     const G = new THREE.Group(), many = new THREE.InstancedMesh(g, this.m[INST], 1), bone = new THREE.Bone(), skin = new THREE.SkinnedMesh(g, this.m[SKIN]); many.setColorAt(0, _c.set(1, 1, 1)); skin.add(bone); skin.bind(new THREE.Skeleton([bone])); G.add(new THREE.Mesh(g, this.m[PLAIN]), many, skin); G.updateMatrixWorld(true);
     const t = new THREE.WebGLRenderTarget(4, 4, { type: this.type, depthBuffer: true }), done = () => { this.ready = true; t.dispose(); g.dispose(); many.dispose(); skin.skeleton.dispose(); }; R.setRenderTarget(t); this.cam.layers.set(PLAIN); try { R.compileAsync(G, this.cam, scene).then(done, done); } finally { R.setRenderTarget(null); }
   }
-  // Which things take part. far: metres from the eye.
-  sort(scene, eye, far) {
-    let n = 0; const seen = { [PLAIN]: 0, [INST]: 0, [SKIN]: 0 };
+  // Bikes and riders get their simple version as soon as they are there, long before the first water. One per picture.
+  ready_(scene) { if (this.q !== 'mid') return; scene.traverse(o => { if (o.isSkinnedMesh && o.geometry.attributes.aCol && !COARSE.has(o.geometry)) coarse(o.geometry); }); }
+  // How big the nearest of a group looks: its size over its distance.
+  looks(o, eye) {
+    const A = o.instanceMatrix.array, M = o.matrixWorld.elements, x = eye.x - M[12], z = eye.z - M[14]; let b = 1e12, j = 0; for (let i = 0, n = o.count * 16; i < n; i += 16) { const dx = A[i + 12] - x, dz = A[i + 14] - z, d = dx * dx + dz * dz; if (d < b) { b = d; j = i; } }
+    const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const r = g.boundingSphere.radius * Math.hypot(A[j + 4], A[j + 5], A[j + 6]); return r < 0.7 || o.count > 900 ? 0 : r > 6 && o.count > 100 ? 1 : r / Math.sqrt(b + 1);      // a whole wood far away is one dark line in the water: it stays, unless it is thousands of trees
+  }
+  // Which things take part. far: metres from the eye. small: what looks smaller than this is left out: nobody knows a pebble, a flower or a far bush again in moving water.
+  sort(scene, eye, far, small = 0) {
+    let n = 0; const seen = { [PLAIN]: 0, [INST]: 0, [SKIN]: 0 }; this.skins = [];
     scene.traverseVisible(o => {
       if (!o.isMesh) return; const m = o.material, L = o.layers; L.disable(PLAIN); L.disable(INST); L.disable(SKIN); if (!m || Array.isArray(m) || !(L.mask & 1) || m.transparent || m.isShaderMaterial || m.colorWrite === false || m.name === 'grass' || m.name === 'cover' || m.name === 'sign') return;
       const a = o.geometry.attributes; let k; if (!a.normal) return;
-      if (o.isSkinnedMesh) { if (!a.aCol || !a.uv) return; k = SKIN; } else if (o.isInstancedMesh) { if (!o.count || !o.instanceColor || !a.color) return; k = INST; }
-      else { if (!a.color || a.color.itemSize !== 4) return; k = PLAIN; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const s = g.boundingSphere; _b.copy(s.center).applyMatrix4(o.matrixWorld); if (_b.distanceTo(eye) - s.radius * o.matrixWorld.getMaxScaleOnAxis() > far) return; if (_b.y + s.radius < this.level) return; }
+      if (o.isSkinnedMesh) { if (!a.aCol || !a.uv) return; k = SKIN; this.skins.push(o); } else if (o.isInstancedMesh) { if (!o.count || !o.instanceColor || !a.color || small && this.looks(o, eye) < small) return; k = INST; }
+      else { if (!a.color || a.color.itemSize !== 4) return; k = PLAIN; const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const s = g.boundingSphere; _b.copy(s.center).applyMatrix4(o.matrixWorld); const R = s.radius * o.matrixWorld.getMaxScaleOnAxis(), D = _b.distanceTo(eye); if (D - R > far || R < small * 0.6 * D) return; if (_b.y + s.radius < this.level) return; }
       L.enable(k); seen[k]++; n++;
     }); this.seen = seen; return n;
   }
@@ -80,10 +95,10 @@ export class Mirror {
     const C = this.cam; _t.set(0, 0, -1).transformDirection(camera.matrixWorld).add(eye); _p.copy(eye); _p.y = 2 * level - _p.y; _t.y = 2 * level - _t.y; _u.set(0, 1, 0).transformDirection(camera.matrixWorld); _u.y = -_u.y; C.position.copy(_p); C.up.copy(_u); C.lookAt(_t); C.near = camera.near; C.far = camera.far; C.updateMatrixWorld(true); C.projectionMatrix.copy(camera.projectionMatrix);
     U_MIRROR.uMirM.value.multiplyMatrices(BIAS, C.projectionMatrix).multiply(C.matrixWorldInverse); _pl.setFromNormalAndCoplanarPoint(UP, _t.set(0, level - 0.02, 0)).applyMatrix4(C.matrixWorldInverse); _k.set(_pl.normal.x, _pl.normal.y, _pl.normal.z, _pl.constant);
     const E = C.projectionMatrix.elements; _q.set((Math.sign(_k.x) + E[8]) / E[0], (Math.sign(_k.y) + E[9]) / E[5], -1, (1 + E[10]) / E[14]); _k.multiplyScalar(2 / _k.dot(_q)); E[2] = _k.x; E[6] = _k.y; E[10] = _k.z + 1; E[14] = _k.w; C.projectionMatrixInverse.copy(C.projectionMatrix).invert();
-    A.x = level; scene.updateMatrixWorld(); this.sort(scene, eye, Q.far);
+    A.x = level; scene.updateMatrixWorld(); this.sort(scene, eye, Q.far, Q.small);
     const sh = R.shadowMap.autoUpdate, auto = R.autoClear, old = scene.overrideMaterial, bg = scene.background, a0 = R.getClearAlpha(), mw = scene.matrixWorldAutoUpdate; R.getClearColor(_c); R.shadowMap.autoUpdate = false; R.autoClear = false; scene.matrixWorldAutoUpdate = false; const c0 = R.info.render.calls;
-    U_MIRROR.uMir.value = empty; try { R.setRenderTarget(this.rt); R.setClearColor(0, 0); R.clear(); const ks = [PLAIN, INST, SKIN].filter(k => this.seen[k]); this.rt.texture.generateMipmaps = false; ks.forEach((k, i) => { if (i === ks.length - 1) this.rt.texture.generateMipmaps = true; C.layers.set(k); scene.overrideMaterial = this.m[k]; R.render(scene, C); }); }
-    finally { scene.overrideMaterial = old; scene.background = bg; scene.matrixWorldAutoUpdate = mw; R.setClearColor(_c, a0); R.shadowMap.autoUpdate = sh; R.autoClear = auto; R.setRenderTarget(null); }
+    U_MIRROR.uMir.value = empty; try { R.setRenderTarget(this.rt); R.setClearColor(0, 0); R.clear(); const ks = [PLAIN, INST, SKIN].filter(k => this.seen[k]); this.rt.texture.generateMipmaps = false; if (Q.small) for (const o of this.skins) { o.fine = o.geometry; o.geometry = coarse(o.geometry); } ks.forEach((k, i) => { if (i === ks.length - 1) this.rt.texture.generateMipmaps = true; C.layers.set(k); scene.overrideMaterial = this.m[k]; R.render(scene, C); }); }
+    finally { if (Q.small) for (const o of this.skins) { o.geometry = o.fine; o.fine = null; } scene.overrideMaterial = old; scene.background = bg; scene.matrixWorldAutoUpdate = mw; R.setClearColor(_c, a0); R.shadowMap.autoUpdate = sh; R.autoClear = auto; R.setRenderTarget(null); }
     this.calls = R.info.render.calls - c0; U_MIRROR.uMir.value = this.rt.texture; this.fresh = false; this.show = Math.min(1, this.show + dt * 3); A.y = this.show;
   }
 }
