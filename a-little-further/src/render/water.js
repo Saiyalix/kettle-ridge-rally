@@ -73,37 +73,36 @@ const sea = (R, x, z) => { for (let i = 0; i < 8; i++) if (R.height(x + Math.sin
 function pool(R, b, reach) { const L = R.current; let bd = reach; if (L) for (const t of L.things) { if (t.kind !== 'puddle' && t.kind !== 'ice') continue; const dx = t.x - b.x, dz = t.z - b.z, d = Math.hypot(dx, dz); if (d < bd && dx * Math.sin(b.heading) + dz * Math.cos(b.heading) > -4) { bd = d; seen.level = L.at(t.s, t.d, _a).y + 0.025; } } }
 
 // Lakes, streams and the sea on the light level: everything that changes slowly (light, sky, haze, tone) is worked out once per corner, already as screen colours; a pixel
-// only mixes them: one noise for the waves, one more at the shore.
-const LOW_IO = /* glsl */`flat varying vec3 cS; flat varying vec3 cD; flat varying vec3 cR; flat varying vec3 cW; varying vec3 cH; varying vec3 cM; varying vec4 cA; varying vec2 vSun;`;
+// only mixes them: one noise for the waves, one more at the shore. Both from one fixed step of the noise (1.0): choosing the step per pixel costs as much as the rest of the water.
+const LOW_IO = /* glsl */`flat varying vec3 cS; flat varying vec3 cD; flat varying vec3 cR; flat varying vec3 cW; varying vec3 cH; varying vec3 cM; varying vec4 cA; varying vec3 vSun;`;
 const LOW_V = /* glsl */`
   { float sh = cloudShade(vW); vec3 dir = normalize(vRay), l0 = uSkyL * 0.8, lit = l0 + uSunL * 0.55; const vec3 Y = vec3(0.2126, 0.7152, 0.0722), T = vec3(0.52, 1.08, 1.36), B = vec3(0.86, 1.04, 1.12);
     // the colours are those of full sun, the same at every corner; in the shade of a cloud all of them get darker together (vSun.y)
     cW = finish(mix(vec3(0.90, 0.93, 0.93), vec3(0.78, 0.92, 1.02), vIn.z) * (uSkyL * 0.9 + uSunL * 0.8)); lit = mix(lit, dot(lit, Y) * B, 0.70); l0 = mix(l0, dot(l0, Y) * B, 0.70);
-    cS = finish(toLin(uShallow) * lit); cD = finish(toLin(uDeep) * lit); cR = finish(toLin(vec3(0.19, 0.30, 0.27)) * lit); vSun = vec2(sh, mix(min(dot(finish(toLin(uShallow) * l0), Y) / max(dot(cS, Y), 1e-3), 1.0), 1.0, sh)); vec3 h = hazeAt(dir), m = clearSky(vec3(dir.x, 0.62, dir.z)); cH = finish(mix(h, dot(h, Y) * T, 0.60) * 0.78); cM = finish(mix(m, dot(m, Y) * T, 0.60) * 0.78);
-    float hz = hazeAmount(length(vRay)); cA = vec4(finish(h), hz * (0.80 + 0.20 * hz)); }`;
+    cS = finish(toLin(uShallow) * lit); cD = finish(toLin(uDeep) * lit); cR = finish(toLin(vec3(0.19, 0.30, 0.27)) * lit); vSun = vec3(sh, mix(min(pow(dot(l0, Y) / max(dot(lit, Y), 1e-3), 0.5), 1.0), 1.0, sh), 0.012 * sin(vW.x * 0.9 + 2.0 * sin(vW.z * 0.7))); vec3 h = hazeAt(dir), m = clearSky(vec3(dir.x, 0.62, dir.z)); cM = finish(mix(m, dot(m, Y) * T, 0.60) * 0.78);
+    float hz = hazeAmount(length(vRay)); cA = vec4(finish(h), hz * (0.80 + 0.20 * hz)); cH = mix(cA.rgb, dot(cA.rgb, Y) * sqrt(T), 0.60) * 0.89; }`;
 const LOW_F = /* glsl */`
       void main() {
-        float d = length(vRay); vec3 v = vRay / d; float t = uTime, known = step(0.5, vC.g), inland = vIn.z, over = mix(9.0, vC.g - 2.0, known), skin = 1.0, thick = 1.0, rimL = 0.0, up = max(-v.y, 0.0);
+        float d = length(vRay); vec3 v = vRay / d; float t = uTime, known = step(0.5, vC.g), inland = vIn.z, over = mix(9.0, vC.g - 2.0, known), skin = 1.0, thick = 1.0, rimL = 0.0, damp = 0.0, up = max(-v.y, 0.0);
         if (over + vC.r * 2.0 < -0.21) { gl_FragColor = vec4(0.0); return; }      // the water never gets this high
-        if (over < 0.13) {                                                  // the living edge, as on the other levels, from one noise
-          vec4 sn = textureLod(uNoise3, vec3(vW.xz * 0.55, 0.4), 0.0); float rq = (abs(vC.a) - 0.95) / 0.42; over += vC.r * 2.0 * exp(-rq * rq) - 0.045 * (sn.g - 0.5) - 0.06 * (sn.a - 0.5) + 0.006 * sin(t * 1.15 + sn.b * 14.0);
+        if (over < 0.11) {                                                  // the living edge, as on the other levels, from one noise
+          vec4 sn = textureLod(uNoise3, vec3(vW.xz * 0.55, 0.4), 1.0); float rq = (abs(vC.a) - 0.95) * 1.5; rq = max(1.0 - rq * rq, 0.0); over += vC.r * 2.0 * rq * rq - 0.040 * (sn.g - 0.5) + vSun.z + 0.005 * sin(t * 1.15 + sn.b * 9.0);
           if (over <= 0.0) {
             float band = 0.030 + 0.110 * smoothstep(0.25, 0.75, sn.a), w = smoothstep(-band, -band * 0.35, over + 0.012 * (sn.b - 0.5)); if (w < 0.01) { gl_FragColor = vec4(0.0); return; }
             float g = 1.0 - up; g *= g; g *= g * g; float a = 0.58 * w; gl_FragColor = vec4(mix(vec3(0.10) + cH * 0.55 * g, cA.rgb, cA.a) * a, a); return;
           }
-          skin = smoothstep(0.0, 0.010, over); thick = mix(0.45, 1.0, smoothstep(0.0, 0.07, over)); rimL = skin * smoothstep(0.018, 0.006, over) * smoothstep(0.36, 0.60, sn.r) * (1.0 - smoothstep(25.0, 70.0, d)) * 0.42;
+          skin = smoothstep(0.0, 0.014, over); thick = mix(0.45, 1.0, smoothstep(0.0, 0.07, over)); rimL = skin * smoothstep(0.028, 0.010, over) * smoothstep(0.34, 0.54, sn.r) * (1.0 - smoothstep(25.0, 70.0, d)) * 0.55; damp = 0.58 * (1.0 - smoothstep(0.0, 0.05, over));
         }
-        vec3 np = vec3(vW.xz * vec2(0.10, 0.15) + t * vec2(0.010, 0.017), t * 0.030); vec4 w1; if (d < 34.0) w1 = textureLod(uNoise3, np, 0.0); else w1 = textureLod(uNoise3, np, log2(d / 34.0)); vec2 n = (w1.ga - 0.5) * (0.10 + 0.12 * uWind); float lean = dot(n, v.xz) / max(length(v.xz), 0.05), nv = clamp(up - lean, 0.0, 1.0), fl = 1.0 - nv, fr = fl * fl; fr = clamp(min(0.03 + 0.97 * fr * fr * fl, 0.46) * (1.0 + lean * 7.0), 0.02, 0.72);
+        vec3 np = vec3(vW.xz * vec2(0.10, 0.15) + t * vec2(0.010, 0.017), t * 0.030); vec4 w1 = textureLod(uNoise3, np, 1.0); vec2 n = (w1.ga - 0.5) * (0.10 + 0.12 * uWind); float lean = dot(n, v.xz) / max(length(v.xz), 0.05), nv = clamp(up - lean, 0.0, 1.0), fl = 1.0 - nv, fr = fl * fl; fr = clamp(min(0.03 + 0.97 * fr * fr * fl, 0.46) * (1.0 + lean * 7.0), 0.02, 0.72);
         float s = mix(clamp(vC.r, 0.0, 1.0), clamp(1.0 - (vC.g - 2.0) * 0.9, 0.35, 1.0), known), real = max(vC.g - 2.0, 0.0), dep = mix((1.0 - s) * 4.2 * (0.9 + 0.35 * w1.r), real * (1.0 + 1.8 * smoothstep(0.24, 0.6, real)), known), murk = 1.0 - exp(-0.55 * dep / max(up, 0.22));
         vec3 trees = cR * vSun.y, white = cW * vSun.y, body = mix(cS, cD, smoothstep(0.10, 1.5, dep)) * vSun.y, mirror = mix(cH, cM, smoothstep(0.0, 0.55, up + 0.20 - lean));
         float rim = 0.55 - 0.55 * smoothstep(0.0, 0.10, real), far = 0.0; if (known < 0.5) { rim = smoothstep(0.66, 0.86, s) * inland; far = smoothstep(0.0, 0.7, dot(vIn.xy, v.xz) / (length(vIn.xy) + 4.0)) * smoothstep(0.02, 0.62, s + (w1.r - 0.5) * 0.5) * inland; }
         mirror = mix(mirror, trees, far * 0.85); body = mix(body, trees, max(rim * 0.75, far * 0.70)); murk = max(murk, rim * 0.8);
         float al = 1.0 - (1.0 - murk) * (1.0 - fr), foam = rimL; vec3 col = body * murk * (1.0 - fr) + mirror * fr;
-        vec3 H = normalize(uSunDir - v); float nh = (H.y + dot(n, H.xz)), road = normalize(vec3(H.x, H.y * 2.6, H.z)).y;
-        if (max(nh, road) > 0.90) { float cl = inland * smoothstep(34.0, 7.0, d), th = 0.56 + 0.12 * cl; col += white * vSun.x * (pow(min(nh, 1.0), 200.0) * (0.2 + 0.8 * smoothstep(0.42, 0.62, w1.a)) * (1.0 - 0.75 * cl) + pow(road, 40.0) * smoothstep(th, th + 0.16, w1.a) * 0.9 * (1.0 - 0.7 * cl)); }
+        vec3 H = uSunDir - v; if (dot(H.xz, H.xz) < 1.6 * H.y * H.y) { H = normalize(H); float nh = max(H.y + dot(n, H.xz), 0.0), road = normalize(vec3(H.x, H.y * 2.6, H.z)).y, cl = inland * smoothstep(34.0, 7.0, d), th = 0.56 + 0.12 * cl; col += white * vSun.x * (pow(min(nh, 1.0), 200.0) * (0.2 + 0.8 * smoothstep(0.42, 0.62, w1.a)) * (1.0 - 0.75 * cl) + pow(road, 40.0) * smoothstep(th, th + 0.16, w1.a) * 0.9 * (1.0 - 0.7 * cl)); }
         if (s > 0.68 && inland < 0.5) { float wave = 0.5 + 0.5 * sin(t * 0.7 + w1.g * 9.0), torn = w1.b * 0.55 + w1.r * 0.55, line = smoothstep(0.82 + 0.05 * wave, 0.88 + 0.05 * wave, s + (torn - 0.5) * 0.12), lace = smoothstep(0.70, 0.84, s) * smoothstep(0.58, 0.66, torn + 0.06 * wave); foam = clamp(line * (0.50 + 0.50 * smoothstep(0.38, 0.55, torn)) + lace * 0.45, 0.0, 1.0); }
         if (uWind > 0.5) foam += (1.0 - s) * smoothstep(0.86, 0.95, w1.b * 1.15) * smoothstep(0.5, 1.4, uWind) * 0.7;
-        col *= thick * skin; al *= thick * skin; col = mix(col, white, foam); al = max(mix(al, 1.0, foam), smoothstep(90.0, 260.0, d)); gl_FragColor = vec4(mix(col, cA.rgb * al, cA.a), al);
+        col *= thick * skin; al *= thick * skin; damp *= 1.0 - al; col += 0.10 * damp; al += damp; col = mix(col, white, foam); al = max(mix(al, 1.0, foam), smoothstep(90.0, 260.0, d)); gl_FragColor = vec4(mix(col, cA.rgb * al, cA.a), al);
       }`;
 function water(patch) {
   return new THREE.ShaderMaterial({
@@ -219,6 +218,9 @@ ${patch ? '' : `#if LEVEL == 0
           vec3 mirror = clearSky(r);
         #endif
         // what stands along the road: a dark, uneven line above the horizon, wherever the mirror (mirror.js) does not know better
+        #if LEVEL == 0
+        if (rill < 0.5)
+        #endif
         { float az = atan(r.x, r.z) * 3.0, up = 0.05 + 0.10 * texture(uNoise3, vec3(az * 0.40, 0.2, 0.9)).g + 0.07 * texture(uNoise3, vec3(az * 1.9, 0.6, 0.1)).r; vec3 line = mix(uGndL * vec3(0.20, 0.24, 0.22) + uSkyL * 0.05, hazeAt(r), 0.22); float ln = smoothstep(up + 0.035, up - 0.02, r.y) * 0.85;
           #if LEVEL > 0
             vec4 wm = rill > 0.5 ? vec4(0.0) : mirrorAt(vW, n * 1.2, ice * 1.8); ln *= 1.0 - (1.0 - rill) * uMirA.y * smoothstep(1.6, 0.25, abs(vW.y - uMirA.x)); mirror = mix(mirror, line, ln); mirror = mirror * (1.0 - wm.a) + wm.rgb;
@@ -238,7 +240,7 @@ ${patch ? '' : `#if LEVEL == 0
         vec3 H = normalize(uSunDir - v), lit = uSkyL * 0.8 + uSunL * sh * 0.55; float nh = max(dot(N, H), 0.0);
         vec3 spec = vec3(0.0); if (nh > 0.86) spec = uSunL * sh * (pow(nh, 260.0) * 9.0 + pow(nh, 40.0) * 0.25);
         ${patch ? `
-          vec3 base = toLin(vC.rgb); float crack = smoothstep(0.035, 0.0, abs(texture(uNoise3, vec3(vW.xz * 0.16, 0.7)).r - 0.5)) + 0.5 * smoothstep(0.03, 0.0, abs(texture(uNoise3, vec3(vW.zx * 0.4, 0.2)).g - 0.5));
+          vec3 base = toLin(vC.rgb); float crack = 0.0; if (ice > 0.01) crack = smoothstep(0.035, 0.0, abs(texture(uNoise3, vec3(vW.xz * 0.16, 0.7)).r - 0.5)) + 0.5 * smoothstep(0.03, 0.0, abs(texture(uNoise3, vec3(vW.zx * 0.4, 0.2)).g - 0.5));
           base = mix(base, vec3(0.16, 0.20, 0.22), rill); float f2 = mix(clamp(0.14 + 0.98 * pow(1.0 - nv, 2.9), 0.0, 0.90), 0.06 + 0.60 * fr, ice); vec3 body = mix(base * lit * 0.16, base * lit * (0.85 + 0.25 * crack), ice);
           vec3 col = body * (1.0 - f2) + mirror * f2 + spec * mix(1.0, 0.35, ice); float al = a * mix(mix(0.55, 0.28, rill) + 0.45 * f2, 0.90, ice); col = mix(col, body, rim * 0.55 * (1.0 - rill)); if (rill > 0.5) { col = mirror * min(f2 * 0.80, 0.62) / max(al / max(a, 0.01), 0.1) + spec * 1.5 + base * lit * 0.10; } col *= al; al += damp * 0.42 * (1.0 - al);      // a rill: clear and thin, wet ground beside it
         ` : `
@@ -277,7 +279,7 @@ ${patch ? '' : `#if LEVEL == 0
               #if LEVEL > 1
                 float net = caustic(q * 0.62 + w1.rb * 0.22 + n * 0.10, t * 0.55);
               #else
-                vec4 cn = texture(uNoise3, vec3(q * 0.75 + w1.rb * 0.30 + n * 0.10, t * 0.09)); float net = 1.0 - abs(cn.r - cn.g) * 5.0; net = max(net, 0.0); net = net * net * net * 0.9;
+                vec4 cn = texture(uNoise3, vec3(q * 0.75 + w1.rb * 0.30 + n * 0.10, t * 0.09)); float net = 1.0 - abs(cn.r - cn.g) * 5.0; net = max(net, 0.0); net = net * net * net * 0.5;
               #endif
               col += uSunL * sh * vec3(0.30, 0.40, 0.40) * (1.0 - murk) * (1.0 - fr) * (net * 0.8 + clamp(rp.z * 9.0, -0.12, 0.5) * ro) * smoothstep(0.02, 0.16, dep) * (1.0 - foam);
             }

@@ -69,6 +69,11 @@ vec2 surf(vec2 p) {
   return vec2(n, t);
 }
 void main() { gl_FragColor = vec4(surf(vUv), 0.0, 1.0); }`;
+// One shader with all surfaces takes long to prepare. So there are several, each with a few surfaces: the title needs only the first ones, the others are painted behind it (view.js, warm.js).
+const GROUPS = [['grass', 'gravel', 'asphalt', 'soil', 'leaf'], ['needle', 'bark', 'plain', 'paint', 'metal', 'rubber', 'leather'], ['wood', 'planks', 'stone', 'rock'], ['plaster', 'brick', 'tile', 'rust', 'cloth'], ['wool', 'skin', 'glass', 'straw', 'snow', 'sand']], FIRST = 2;
+const only = names => { const ids = names.map(n => SURF_NAMES.indexOf(n)), at = FRAG.indexOf('  if (uK == 0)'), end = FRAG.indexOf('  return vec2(n, t);\n}\nvoid main'), kinds = FRAG.slice(at, end).split(/\n  else (?=if \(uK|\{)/); // the last one (else) is tarmac
+  const mine = kinds.filter(k => { const m = [...k.slice(0, k.indexOf('{')).matchAll(/uK == (\d+)/g)].map(q => +q[1]); return (m.length ? m : [SURF_NAMES.length - 1]).some(q => ids.includes(q)); }).map(k => (k.trim().startsWith('if') ? k.trim() : `if (uK == ${SURF_NAMES.length - 1}) ` + k));
+  return FRAG.slice(0, at) + '  ' + mine.join('\n  else ') + '\n' + FRAG.slice(end); };
 // second step: slopes from the heights around
 const SLOPES = /* glsl */`
 precision highp float; varying vec2 vUv; uniform highp sampler2D uT; uniform vec2 uM;
@@ -90,10 +95,15 @@ export function makeDetail(renderer, table) {
   const L = SURF_NAMES.length, rt = new THREE.WebGLArrayRenderTarget(SIZE, SIZE, L, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
   const half = new THREE.WebGLRenderTarget(SIZE, SIZE, { depthBuffer: false, type: renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping });
   const u = { uK: { value: 0 }, uM: { value: new THREE.Vector2() }, uT: { value: half.texture } }, vs = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', mat = (name, f) => new THREE.ShaderMaterial({ name, depthTest: false, depthWrite: false, toneMapped: false, uniforms: u, vertexShader: vs, fragmentShader: f });
-  const A = mat('relief', FRAG), B = mat('slopes', SLOPES), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), A); q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); const cam = new THREE.Camera(), t = rt.texture; t.colorSpace = THREE.NoColorSpace;
-  const draw = i => {
-    const was = renderer.getRenderTarget(), sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; t.generateMipmaps = i === 0 || i === L - 1; u.uK.value = i; u.uM.value.set(table[SURF_NAMES[i]].m, HIGH[SURF_NAMES[i]] ?? 0.01);
-    q.material = A; renderer.setRenderTarget(half); renderer.render(sc, cam); q.material = B; renderer.setRenderTarget(rt, i); renderer.render(sc, cam); renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = sh;
+  const paint = GROUPS.map(g => mat('relief ' + g[0], only(g))), of = SURF_NAMES.map(n => paint[GROUPS.findIndex(g => g.includes(n))]), B = mat('slopes', SLOPES), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), B); q.frustumCulled = false; const sc = new THREE.Scene(); sc.add(q); const cam = new THREE.Camera(), t = rt.texture; t.colorSpace = THREE.NoColorSpace;
+  const draw = (i, last) => {
+    const was = renderer.getRenderTarget(), sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; t.generateMipmaps = !!last; u.uK.value = i; u.uM.value.set(table[SURF_NAMES[i]].m, HIGH[SURF_NAMES[i]] ?? 0.01);
+    q.material = of[i]; renderer.setRenderTarget(half); renderer.render(sc, cam); q.material = B; renderer.setRenderTarget(rt, i); renderer.render(sc, cam); renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = sh;
   };
-  return { texture: t, jobs: () => Array.from({ length: L }, (_, i) => () => draw(i)), rt };
+  // Flat and grey: what a surface looks like that isn't painted yet.
+  const blank = () => { const was = renderer.getRenderTarget(), c = renderer.getClearColor(new THREE.Color()), a = renderer.getClearAlpha(); renderer.setClearColor(0x808080, 0.5); for (let i = 0; i < L; i++) { t.generateMipmaps = false; renderer.setRenderTarget(rt, i); renderer.clear(); } renderer.setRenderTarget(was); renderer.setClearColor(c, a); };
+  const list = (from, to) => { const ids = GROUPS.slice(from, to).flat().map(n => SURF_NAMES.indexOf(n)); return ids.map((i, k) => () => draw(i, k === ids.length - 1)); };
+  // The shaders start here, so a card that makes them on the side is done by the time they are wanted.
+  const start = () => { const s = new THREE.Scene(); for (const m of [...paint, B]) s.add(new THREE.Mesh(q.geometry, m)); const was = renderer.getRenderTarget(); renderer.setRenderTarget(half); renderer.compile(s, cam); renderer.setRenderTarget(was); };
+  return { texture: t, start, blank, jobs: (first = null) => (first === null ? list(0, GROUPS.length) : first ? list(0, FIRST) : list(FIRST, GROUPS.length)), rt };
 }

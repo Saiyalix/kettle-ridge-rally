@@ -220,7 +220,7 @@ if (layer > 0) { float tile = ${F1(TILE)}[layer], deep = ${F1(DEEP)}[layer] * (1
 `;
 const FRAG_GLOW = /* glsl */`
 #include <emissivemap_fragment>
-if (tag == 2) totalEmissiveRadiance += vec3(1.0, 0.035, 0.02) * uLamp.y; else if (tag == 3) totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * uLamp.x * (0.3 + 1.5 * exp(-600.0 * dot(vec2(abs(vObj.x), vObj.y) - uBulb.xy, vec2(abs(vObj.x), vObj.y) - uBulb.xy))); else if (tag == 4) totalEmissiveRadiance += vec3(1.0, 0.78, 0.4) * uLamp.z; else if (tag == 5) totalEmissiveRadiance += vec3(1.0, 0.55, 0.18) * uLamp.w;
+if (tag == 2) totalEmissiveRadiance += vec3(1.0, 0.035, 0.02) * uLamp.y; else if (tag == 3) { vec2 bu = vec2(abs(vObj.x) - uBulb.x, abs(vObj.y - uBulb.y) - uBulb.z); totalEmissiveRadiance += vec3(1.0, 0.86, 0.6) * uLamp.x * (0.3 + 1.5 * exp(-600.0 * dot(bu, bu))); } else if (tag == 4) totalEmissiveRadiance += vec3(1.0, 0.78, 0.4) * uLamp.z; else if (tag == 5) totalEmissiveRadiance += vec3(1.0, 0.55, 0.18) * uLamp.w;
 `;
 const FRAG_SHADE = /* glsl */`
 { float a = vCol.a, sp = saturate(a * 1.25 - 0.12); reflectedLight.indirectDiffuse *= a; reflectedLight.indirectSpecular *= mix(sp, 1.0, 0.1); reflectedLight.directDiffuse *= mix(1.0, a, 0.4); reflectedLight.directSpecular *= sp;

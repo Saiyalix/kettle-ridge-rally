@@ -63,29 +63,39 @@ export class View {
   }
   reliefDone() { U.uDetOn.value = 1; }
   // ---- the bikes. Each one is built once and stays, with its own rider on it (the bars, seat and pegs are in other places).
-  // setBike(id): change bikes. At once when it is ready; otherwise the old one stays until the new one is built (a few pictures), unless nothing was drawn yet.
-  // bikeReady(id): would it be at once? The other bike is built behind the start picture (warm.js), and again after a change of level, a piece per picture, as soon as somebody is standing at the title, packing or choosing.
-  setBike(id) { id = bikeOf(id).id; this.wantBike = id; const q = this.lv || this.quality || null; if (!this.bike || !this.drawn && q) { while (!this.build_(id, q)); this.mount_(id); } else if (this.bikeReady(id)) this.mount_(id); }
+  // setBike(id): change bikes, always at once: a bike that isn't ready yet is finished on the spot. While the game loads only the bike you ride is built, the other one follows behind the title,
+  // a few milliseconds per picture, and also after a change of level (garage_).
+  // bikeReady(id): would setBike(id) cost nothing?
+  setBike(id) {
+    id = bikeOf(id).id; const k = this.model_(id), now = !this.bike || !this.drawn && this.warm?.jobs.length; this.wantBike = id;
+    if (!now) while (!this.bikeReady(id) && !this.build_(id, this.lv, Infinity)); this.mount_(k.id);
+  }
   bikeReady(id) { const k = this.garage.get(bikeOf(id).id); return !!k && k.ok === this.lv && !!this.lv; }
-  // One piece of building. True when it is all there.
-  build_(id, q) {
-    let k = this.garage.get(id);
-    if (!k) { this.garage.set(id, k = { id, ok: null, step: 0 }); try { k.bike = makeBike({ kind: id }); } catch (e) { console.warn('bike model missing', e); const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 2.1), new THREE.MeshLambertMaterial({ color: '#d9c39c' })); m.position.y = 0.6; const group = new THREE.Group(); group.add(m); k.bike = { group, update() {}, setGear() {}, setLights() {} }; } return !q && !!this.riderOf_(k); }
-    if (!q || k.ok === q) return true; if (k.now !== q) { k.now = q; k.step = 0; }
-    const S = k.step++; if (S === 0) k.bike.setQuality?.(q); else if (S === 1) this.riderOf_(k).setQuality?.(q); else if (S === 2) { if (k.bike !== this.bike) { k.bike.group.visible = k.rider.group.visible = false; this.bikeGroup.add(k.bike.group, k.rider.group); } if (k.gear !== this.gear) k.bike.setGear(k.gear = this.gear); } else if (S === 3 && this.drawn && k.bike !== this.bike) {              // its shaders, in the background
-      const R = this.renderer, was = R.getRenderTarget(), go = () => { k.done = true; }; k.done = false; k.since = performance.now(); if (q === 'high') R.setRenderTarget(this.warmTarget || (this.warmTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })));
+  model_(id) {
+    let k = this.garage.get(id); if (k) return k; this.garage.set(id, k = { id, ok: null, step: 0 });
+    try { k.bike = makeBike({ kind: id }); } catch (e) { console.warn('bike model missing', e); const m = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 2.1), new THREE.MeshLambertMaterial({ color: '#d9c39c' })); m.position.y = 0.6; const group = new THREE.Group(); group.add(m); k.bike = { group, update() {}, setGear() {}, setLights() {} }; }
+    this.riderOf_(k); return k;
+  }
+  // One piece of building, about ms long (Infinity: somebody is waiting for it). True when the bike is all there for level q.
+  build_(id, q, ms = Infinity) {
+    const k = this.model_(id), R = this.renderer, other = k.bike !== this.bike; if (k.ok === q) return true; if (k.now !== q) { k.now = q; k.step = 0; }
+    if (k.step === 0) { if (k.bike.prepare && !k.bike.prepare(q, ms)) return false; k.step = 1; return false; }
+    const S = k.step++; if (S === 1) k.bike.setQuality?.(q); else if (S === 2) this.riderOf_(k).setQuality?.(q); else if (S === 3) { if (other) { k.bike.group.visible = k.rider.group.visible = false; this.bikeGroup.add(k.bike.group, k.rider.group); } if (k.gear !== this.gear) k.bike.setGear(k.gear = this.gear); }
+    else if (S === 4) k.bike.group.traverse(o => { const t = o.material?.userData?.u?.uInk?.value; if (t) R.initTexture(t); });      // the paint goes to the graphics card
+    else if (S === 5 && this.drawn && other && ms < 1000) {              // its shaders, in the background
+      const was = R.getRenderTarget(), go = () => { k.done = true; }; k.done = false; k.since = performance.now(); if (q === 'high') R.setRenderTarget(this.warmTarget || (this.warmTarget = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType })));
       try { Promise.all([R.compileAsync(k.bike.group, this.camera, this.scene), R.compileAsync(k.rider.group, this.camera, this.scene)]).then(go, go); } catch (e) { go(); } finally { R.setRenderTarget(was); }
-    } else if (S >= 4 && k.done === false && performance.now() - k.since < 4000) k.step = 4; else { k.ok = q; return true; } return false;
+    } else if (S >= 6 && ms < 1000 && k.done === false && performance.now() - k.since < 4000) k.step = 6; else if (S >= 5) { k.ok = q; return true; } return false;
   }
   riderOf_(k) { if (!k.rider) try { k.rider = makeRider({ jacket: '#8a3b2e', kind: k.id, places: k.bike.places }); if (this.riderLook) k.rider.setLook?.(this.riderLook); } catch (e) { console.warn('rider model missing', e); k.rider = { group: new THREE.Group(), update() {}, setLook() {} }; } return k.rider; }
   mount_(id) {
     const k = this.garage.get(id), G = this.bikeGroup; if (this.bike === k.bike) return; if (this.bike) this.bike.group.visible = this.rider.group.visible = false; this.bike = k.bike; this.rider = this.riderOf_(k); this.bike.group.visible = true; this.rider.group.visible = this.riderOn !== false; if (this.bike.group.parent !== G) G.add(this.bike.group, this.rider.group); this.bikeId = id;
     if (k.gear !== this.gear) this.bike.setGear(k.gear = this.gear); if (k.look !== this.riderLook) this.rider.setLook?.(k.look = this.riderLook || {}); this.shot = null; this.shotMode = null;
   }
-  // The next piece of the bike that is asked for, or of the other one when the player stands still anyway.
+  // The next piece of the bike that isn't ready, when the player stands still anyway.
   garage_(calm) {
-    if (!this.lv || this.lost) return; const id = this.wantBike; if (this.bikeId !== id) { if (this.build_(id, this.lv)) this.mount_(id); return; }
-    if (calm && this.warm.step === 3 && !this.warm.rest.length && !this.loading) for (const b of BIKES) if (!this.bikeReady(b.id)) { this.build_(b.id, this.lv); return; }
+    if (!this.lv || this.lost) return;
+    if (calm && this.warm.step === 3 && !this.warm.rest.length && !this.loading) for (const b of BIKES) if (!this.bikeReady(b.id)) { this.build_(b.id, this.lv, 4); return; }
   }
   showRider(on) { this.riderOn = on !== false; this.rider.group.visible = this.riderOn; }
   setGear(ids) { this.gear = [...(ids || [])]; this.garage.get(this.bikeId).gear = this.gear; this.bike.setGear(this.gear); }
@@ -110,7 +120,7 @@ export class View {
   }
   setLevel_(q) {
     this.lv = q; this.setDepth(this.depth); this.shot = null; this.shotMode = null; const low = q === 'low'; setLevel(q); this.shadows.setQuality(q); this.scene.traverse(o => { if (o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) m.needsUpdate = true; });
-    if (this.scenery.setQuality) this.scenery.setQuality(q); else this.scenery.setLow(low); this.actors.low = low; this.actors.setQuality?.(q); this.fx.low = low; this.fx.setQuality?.(q); this.sky.setQuality?.(q); if (this.weather.setQuality) this.weather.setQuality(q); else this.weather.setLow(low); while (!this.build_(this.bikeId, q));
+    if (this.scenery.setQuality) this.scenery.setQuality(q); else this.scenery.setLow(low); this.actors.low = low; this.actors.setQuality?.(q); this.fx.low = low; this.fx.setQuality?.(q); this.sky.setQuality?.(q); if (this.weather.setQuality) this.weather.setQuality(q); else this.weather.setLow(low); if (this.drawn || !this.warm?.jobs.length && this.warm) while (!this.build_(this.bikeId, q));
     if (q !== 'high') this.post.drop('main'); this.plan.x = 1e9; this.resize();
   }
   // Fewer pixels, same picture on the page: 0.6 .. 1. Cheap, also while riding.
@@ -169,7 +179,7 @@ export class View {
     // A new route: keep the last picture on the screen for a moment (a third of a second here, 1.2 s at most) and build in slices, so nothing freezes.
     { const W = this.warm; if (!W.step && !W.jobs.length) W.compile(); if (W.step === 1 && W.ok && this.ready) W.open(); } const behind = this.loading && this.warm.step < 3; if (behind && !this.hold) this.hold = now; if (this.hold && !behind && (this.ready || now - this.hold > 1200)) this.hold = 0; this.sky_(o, b, route, dt); { const t0 = performance.now(), W = this.warm.jobs; do { if (W.length) W.shift()(); else if (!this.places_(b)) { this.work(b, behind ? Math.max(8, 40 - (performance.now() - t0)) : this.hold ? 22 : this.ready ? 3 : 9); break; } } while (behind && performance.now() - t0 < 30); } if (this.hold && this.ready && !behind) this.hold = 0; this.broken_(b, dt);
     const cam = this.chase; cam.light = this.air.lightDir; const oc = o.camera || {}; this.calm = oc.beauty || oc.mode === 'photo'; oc.low = this.h0 <= 480; cam.update(dt, b, route, oc, this.aspect); this.checkCam(route); cam.apply(this.ox, this.oz); U.uEye.value.copy(this.camera.position); U.uBike.value.set(b.x - this.ox, b.y + 0.85, b.z - this.oz).sub(this.camera.position);
-    this.garage_(dt === 0 || oc.mode === 'title' || oc.mode === 'pack' || oc.mode === 'look'); this.bike_(b, dt, o); this.light(b, o); this.sky.update(this.air, this.hillsW, dt, this.camera.position, this.pr);
+    this.garage_(dt === 0 || oc.mode === 'title' || oc.mode === 'pack' || oc.mode === 'look'); if (this.bikeReady(this.bikeId)) this.bike_(b, dt, o); this.light(b, o); this.sky.update(this.air, this.hillsW, dt, this.camera.position, this.pr);
     _m.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse); _f.setFromProjectionMatrix(_m); const P = cam.world, yaw = Math.atan2(cam.out.l.x - P.x, cam.out.l.z - P.z);
     this.scenery.gather(this.camera, P.x, P.z, yaw, _f, this.ox, this.oz, Math.min(this.air.far * VIEW[this.lv], 640), !!o.force);
     this.dust(b, dt, o); this.speed_(b, dt, o); this.actors.update(dt, { bike: b, camX: P.x, camZ: P.z, frustum: _f, originX: this.ox, originZ: this.oz, night: this.air.night, blob: this.lv === 'low' && !(b.down > 0) });

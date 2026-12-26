@@ -78,8 +78,9 @@ float dig(float layer, vec2 uv, vec2 go, vec2 sun, vec2 dx, vec2 dy, float fade)
     { float t2 = hgt(layer, uv + go * (ZERO - hit), lod); if (t2 < hit) hit = mix(hit, h, (hit - t2) / (hit - t2 + b + 1e-4)); else hit = mix(ph, hit, a / (a + t2 - hit + 1e-4)); }      // once more, between the last two
   #endif
   hit = clamp(hit, 0.0, 1.0);
-  if (uPom.w > 0.5 && dot(sun, sun) > 1e-8) {
-    vec2 q = uv + go * (ZERO - hit); float o = 0.0; for (float i = 0.0; i < uPom.w; i += 1.0) { float f = (i + 0.35 + 0.65 * di) / uPom.w, up = f * f * (1.0 - hit) * 0.9 + 0.03; o = max(o, (hgt(layer, q + sun * up, lod) - hit - up) * (1.0 - 0.6 * f)); } sSelf = 1.0 - 0.88 * fade * smoothstep(0.01, 0.13, o);
+  float dry = 1.0 - smoothstep(0.4, 0.8, uWet);      // under rain clouds stones throw no shadow of their own
+  if (uPom.w > 0.5 && dry > 0.01 && dot(sun, sun) > 1e-8) {
+    vec2 q = uv + go * (ZERO - hit); float o = 0.0; for (float i = 0.0; i < uPom.w; i += 1.0) { float f = (i + 0.35 + 0.65 * di) / uPom.w, up = f * f * (1.0 - hit) * 0.9 + 0.03; o = max(o, (hgt(layer, q + sun * up, lod) - hit - up) * (1.0 - 0.6 * f)); } sSelf = 1.0 - 0.88 * dry * fade * smoothstep(0.01, 0.13, o);
   }
   return hit;
 }`;
@@ -231,7 +232,7 @@ ${name === 'solid' || name === 'plant' ? `
               float dp = vSB.w * (1.0 - smoothstep(uPom.z * 0.55, uPom.z, dd)); if (dp > 0.002) {                              // only from the side we look at most
                 vec3 fn = normalize(cross(rdx, rdy)), go, sun; if (dot(fn, vRay) > 0.0) fn = -fn; slants(fn, go, sun); vec3 r1 = cross(rdy, fn), r2 = cross(fn, rdx); float q = dp * vSA.x / dot(rdx, r1);
                 vec2 g2 = (dot(go, r1) * ux + dot(go, r2) * uy) * q, s2 = (dot(sun, r1) * ux + dot(sun, r2) * uy) * q; float hit = dig(vSB.x, uv, g2, s2, ux * vSA.x, uy * vSA.x, dp / vSB.w); uv += g2 * (ZERO - hit); sAO *= 1.0 - 0.55 * smoothstep(0.55, 0.05, hit) * dp / vSB.w; }
-` : ''}              vec4 t = det(vSB.x, uv, ux * vSA.x, uy * vSA.x); float amt = k * min(vSA.y * 1.2, 1.0);
+` : ''}              vec4 t = det(vSB.x, uv, ux * vSA.x, uy * vSA.x); float amt = k * min(vSA.y * 1.2, 1.0);${name === 'grass' || name === 'cover' ? ` if (abs(vSB.x - ${LAYER.straw}) < 0.5) { t.xy = vec2(0.0); amt *= 0.45; }      // dry blades are a finger wide: straw relief would paint black specks on them` : ''}
               if (vSB.x > ${LAYER.sand - 0.5}) {      // loose ground on a wide flat yard: a second, turned copy in patches, so no grid shows, and calmer further off
                 const mat2 TU = mat2(0.8, 0.6, -0.6, 0.8); vec4 o = det(vSB.x, TU * uv * 0.73 + 0.37, TU * ux * vSA.x * 0.73, TU * uy * vSA.x * 0.73); o.xy = o.xy * TU;
                 t = mix(t, o, smoothstep(0.38, 0.62, vnoise(vMp.xz * 0.55 + 90.0, 512.0) + (o.z - t.z) * 0.25)); amt *= mix(1.0, 0.45, smoothstep(6.0, 20.0, dd)); k *= mix(1.0, 0.35, smoothstep(5.0, 16.0, dd)); diffuseColor.rgb *= 0.94 + 0.12 * vnoise(vMp.xz * 0.21 + 70.0, 512.0); } sHgt = t.z;
@@ -262,7 +263,7 @@ ${RELIEF_GLSL}
 const mat2 TURN = mat2(-3.0, -4.0, 4.0, -3.0); vec3 bN, goW, sunW; float deepK = 0.0;      // bN: the normal with the big shape in it. goW, sunW: see slants(). deepK: how much real depth here
 // The big shape of the ground, the same one the wheels feel (world/relief.js): ruts, washboard, bumps. r: its four numbers, road = (along, across), ax / al = which way across and along run in the world. Returns the height.
 float shape(vec4 r, vec2 p, vec2 road, vec2 ax, vec2 al, float gd) {
-  bN = gN; deepK = uDetOn * (1.0 - smoothstep(uPom.z * 0.55, uPom.z, gd)); slants(gN, goW, sunW); float k = 1.0 - smoothstep(LEVEL > 1 ? 32.0 : 16.0, LEVEL > 1 ? 70.0 : 36.0, gd); if (k <= 0.0) return 0.0;
+  bN = gN; float dz = LEVEL > 1 ? uPom.z : uPom.z * (1.0 - 0.35 * uWet); deepK = uDetOn * (1.0 - smoothstep(dz * 0.55, dz, gd)); slants(gN, goW, sunW); float k = 1.0 - smoothstep(LEVEL > 1 ? 32.0 : 16.0, LEVEL > 1 ? 70.0 : 36.0, gd); if (k <= 0.0) return 0.0;
   float e = 0.03 + gd * 0.004, h = reliefAt(r, p, road); vec2 g = (ax * (reliefAt(r, p + ax * e, road + vec2(0.0, e)) - h) + al * (reliefAt(r, p + al * e, road + vec2(e, 0.0)) - h)) * (2.2 * k / e); bN = normalize(gN - vec3(g.x, 0.0, g.y)); return h * k;
 }
 // one layer, read twice (the second time turned and larger) so no pattern shows. n, k: how often it fits into 1024 m, where the drawing space jumps. g = slope in the world.
@@ -393,6 +394,9 @@ export function makeMaterials() {
           vec2 bt = vKind.x > 0.5 ? vec2(${LAYER.asphalt}, 0.8333) : vKind.w > 0.5 ? vec2(${LAYER.snow}, 0.5) : grd > 0.5 ? vec2(${LAYER.gravel}, 1.125) : sa > 0.5 ? vec2(${LAYER.sand}, 0.4167) : vec2(${LAYER.soil}, 1.05); float D = vKind.x > 0.5 ? ${HIGH.asphalt.toFixed(3)} : vKind.w > 0.5 ? ${HIGH.snow.toFixed(3)} : grd > 0.5 ? ${HIGH.gravel.toFixed(3)} : sa > 0.5 ? ${HIGH.sand.toFixed(3)} : ${HIGH.soil.toFixed(3)};
           float lie = grd > 0.5 ? (1.0 - rut) * (max(smoothstep(0.6, 0.15, ad), smoothstep(1.6, hw, ad)) * 0.7 + 0.3) : 0.5, pick = smoothstep(0.47, 0.53, nF * 0.7 + nB * 0.3 + (lie - 0.5) * 0.30 - (grd > 0.5 ? 0.06 : 0.0)) * (sa > 0.5 ? 0.0 : 1.0), grow = vKind.x > 0.5 ? 1.22 : grd > 0.5 ? 0.65 : 0.72, press = vKind.x > 0.5 ? 0.0 : rut * (grd > 0.5 ? 0.45 : vKind.w > 0.5 ? 0.6 : 0.35);
           #if LEVEL > 0
+            #if LEVEL < 2
+              if (vKind.x > 0.5) deepK *= 1.0 - smoothstep(4.5, 8.5, gd);      // chippings are 8 mm high: further off you can't see how deep they are, only their light and shade
+            #endif
             if (deepK > 0.02) { bool two = pick > 0.5; float n = bt.y * (two ? grow : 1.0), f = deepK * (1.0 - press) * D * (two ? 1.0 / grow : 1.0) * n; vec2 q2 = (two ? q.yx + 3.3 : q) * n, g2 = (two ? goQ.yx : goQ) * f, s2 = (two ? sunQ.yx : sunQ) * f;
               hit = dig(bt.x, q2, g2, s2, (two ? qx.yx : qx) * n, (two ? qy.yx : qy) * n, deepK); g2 *= (ZERO - hit) / n; q += two ? g2.yx : g2; d = q.x; s = q.y; ad = abs(d); }
           #endif
@@ -404,8 +408,8 @@ export function makeMaterials() {
             float pe = max(pd.x, pd.y), px = max(fwidth(pe), 0.004), patch_ = r1 < 0.30 ? 1.0 - smoothstep(-px, px, pe) : 0.0, seam = r1 < 0.30 ? (1.0 - smoothstep(0.02, 0.03 + px, abs(pe))) * min(1.0, 0.03 / px) : 0.0;
             // cracks: the seams between broken plates, only where the road is tired; and now and then one right across
             float crack = 0.0, tired = smoothstep(0.66, 0.78, vnoise(q * vec2(0.28, 0.14) + 71.0, 4096.0)) * (1.0 - patch_);
-            if (gd < 45.0) {
-              float w = 0.006, fade = 1.0 - smoothstep(14.0, 42.0, gd), pw2 = max(length(qx), length(qy) * 0.5);
+            if (gd < (LEVEL > 1 ? 45.0 : 28.0)) {
+              float w = 0.006, fade = 1.0 - smoothstep(LEVEL > 1 ? 14.0 : 11.0, LEVEL > 1 ? 42.0 : 27.0, gd), pw2 = max(length(qx), length(qy) * 0.5);
               if (tired > 0.01) { vec2 g2 = q * vec2(1.15, 0.85) + (vec2(vnoise(q * 3.1, 4096.0), vnoise(q * 3.1 + 50.0, 4096.0)) - 0.5) * 0.34, ic = floor(g2); float d1 = 9.0, d2 = 9.0; for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { vec2 o = ic + vec2(i, j), h2 = vec2(hsh(mod(o, 4096.0)), hsh(mod(o, 4096.0) + 37.0)), v = o + 0.15 + 0.7 * h2 - g2; float dd = dot(v, v); if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd; } float e = (sqrt(d2) - sqrt(d1)) * 0.5; crack = (1.0 - smoothstep(w * 0.4, w + pw2, e)) * min(0.85, w * 2.6 / pw2) * tired * step(0.3, nF + tired * 0.25); }
               float ca = floor(s / 41.0), cy = (ca + 0.2 + 0.6 * hsh(vec2(mod(ca, 512.0), 5.0))) * 41.0, across = abs(s - cy + (vnoise(vec2(d * 1.7 + 80.0, ca), 4096.0) - 0.5) * 0.9 + (vnoise(vec2(d * 6.0 + 20.0, ca), 4096.0) - 0.5) * 0.16); if (hsh(vec2(mod(ca, 512.0), 8.0)) < 0.45) crack = max(crack, (1.0 - smoothstep(w * 0.4, w + pw2, across)) * min(0.85, w * 2.6 / pw2) * smoothstep(-1.0, 1.0, d * (hsh(vec2(ca, 2.0)) - 0.5) * 4.0 + 1.0));
               crack *= fade;

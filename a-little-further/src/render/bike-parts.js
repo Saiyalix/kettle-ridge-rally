@@ -161,16 +161,20 @@ export class Kit {
   get tris() { return this.i.length / 3; }
   // Soft shade where parts sit close together, worked out once per point: rays through a coarse grid of what is solid.
   // own: bones that turn (wheels) only shade themselves.
-  bakeShade(own = [], reach = 0.26, others = []) {
+  bakeShade(own = [], reach = 0.26, others = []) { for (const _ of this.shadeSteps(own, reach, others)); return this; }
+  // the same in pieces
+  *shadeSteps(own = [], reach = 0.26, others = []) {
     const S = 0.02, X0 = -0.56, Y0 = -0.06, Z0 = -1.3, NX = 56, NY = 84, NZ = 130, grids = new Map(), gridFor = b => { const k = own.includes(b) ? b : -1; let g = grids.get(k); if (!g) grids.set(k, g = new Uint8Array(NX * NY * NZ)); return g; };
     const mark = (g, x, y, z) => { const i = (x - X0) / S | 0, j = (y - Y0) / S | 0, k = (z - Z0) / S | 0; if (i >= 0 && j >= 0 && k >= 0 && i < NX && j < NY && k < NZ) g[(i * NY + j) * NZ + k] = 1; };
     for (const K of [this, ...others]) for (let t = 0; t < K.i.length; t += 3) {
+      if (t % 6000 === 5997) yield;
       const a = K.i[t] * 3, b = K.i[t + 1] * 3, c = K.i[t + 2] * 3, p = K.p, g = gridFor(K.si[K.i[t] * 4]), e = Math.max(Math.hypot(p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]), Math.hypot(p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]), Math.hypot(p[c] - p[b], p[c + 1] - p[b + 1], p[c + 2] - p[b + 2])), n = Math.min(24, Math.ceil(e / 0.024));
       for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const u = i / n, v = j / n, w = 1 - u - v; mark(g, p[a] * w + p[b] * u + p[c] * v, p[a + 1] * w + p[b + 1] * u + p[c + 1] * v, p[a + 2] * w + p[b + 2] * u + p[c + 2] * v); }
     }
     const D = []; for (let i = 0; i < 16; i++) { const y = 1 - (i + 0.5) / 8, r = Math.sqrt(1 - y * y), a = i * 2.39996; D.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
     const memo = new Map(), n = this.p.length / 3, steps = [0.034, 0.06, 0.1, 0.155, 0.215].filter(s => s <= reach);
     for (let q = 0; q < n; q++) {
+      if (q % 4000 === 3999) yield;
       const x = this.p[q * 3], y = this.p[q * 3 + 1], z = this.p[q * 3 + 2], nx = this.n[q * 3], ny = this.n[q * 3 + 1], nz = this.n[q * 3 + 2], bone = this.si[q * 4], key = ((((x + 1) * 70 | 0) * 256 + ((y + 0.5) * 70 | 0)) * 512 + ((z + 2) * 70 | 0)) * 64 + Math.round(nx + 1) * 9 + Math.round(ny + 1) * 3 + Math.round(nz + 1) + (own.includes(bone) ? bone * 7e9 : 0);
       let ao = memo.get(key);
       if (ao === undefined) {
@@ -180,7 +184,6 @@ export class Kit {
       }
       this.c[q * 4 + 3] = Math.round(ao * 255);
     }
-    return this;
   }
   geometry() {
     const g = new THREE.BufferGeometry(), n = this.p.length / 3, u8 = (a, s, norm = true) => new THREE.BufferAttribute(new Uint8Array(a), s, norm);

@@ -145,10 +145,13 @@ export class Ground {
       const a = w.pts[i], b = w.pts[i + 1], A = side(i), B = side(i + 1), n = Math.min(a.far ?? 0, b.far ?? 0) < 13 ? (fine ? 11 : 5) : Math.min(a.far ?? 0, b.far ?? 0) < 26 ? (fine ? 6 : 3) : fine ? 3 : 2;
       for (let q = 0; q < n + (i === L - 2 ? 1 : 0); q++) {
         const u = q / n, x = lerp(a.x, b.x, u), y = lerp(a.y, b.y, u), z = lerp(a.z, b.z, u), nx = lerp(A[0], B[0], u), nz = lerp(A[1], B[1], u), e = lerp(a.w, b.w, u) + 6, row = [];
-        for (let k = 0; k <= K; k++) { const f = (k / K * 2 - 1) * e, X = x + nx * f, Z = z + nz * f, h = R.height(X, Z), d = Math.max(-1, Math.min(3, y - h)), on = H.leg === w.leg; row.push([X, Math.max(y, Math.min(h, y + 0.6) + 0.02), Z, rut, d + 2, on ? w.leg.startDist + (H.i + H.t) * w.leg.step - a0 : 0, on ? H.d : 99]); }
+        for (let k = 0; k <= K; k++) { const f = (k / K * 2 - 1) * e, X = x + nx * f, Z = z + nz * f, h = R.height(X, Z), d = Math.max(-1, Math.min(3, y - h)), on = H.leg === w.leg; row.push([X, Math.max(y, Math.min(h, y + 0.6) + (fine ? 0.02 : 0.04)), Z, rut, d + 2, on ? w.leg.startDist + (H.i + H.t) * w.leg.step - a0 : 0, on ? H.d : 99]); }
         rows.push(row);
       }
     }
+    // Off the road (99) belongs to the side of the road it lies on: from -3 to +99 would run through both wheel tracks within one cell, and draw a thin double line of water there.
+    for (let go = true; go;) { go = false; rows.forEach((r, i) => r.forEach((v, k) => { if (v[6] !== 99 || v.side) return; for (const m of [r[k - 1], r[k + 1], rows[i - 1]?.[k], rows[i + 1]?.[k]]) if (m && (m.side || Math.abs(m[6]) < 99)) { v.side = m.side || (m[6] < 0 ? -1 : 1); go = true; break; } })); }
+    for (const r of rows) for (const v of r) if (v.side) v[6] = 99 * v.side;
     const ix = [], at_ = v => { if (v[7] === undefined) { v[7] = p.length / 3; p.push(v[0] - o.x, v[1] - o.y, v[2] - o.z); c.push(v[3], v[4], v[5], v[6]); } return v[7]; };
     for (let i = 0; i < rows.length - 1; i++) { const A = rows[i], B = rows[i + 1]; for (let k = 0; k < K; k++) { if (Math.max(A[k][4], A[k + 1][4], B[k][4], B[k + 1][4]) < 2 + DRY) continue; for (const v of [A[k + 1], A[k], B[k], B[k + 1], A[k + 1], B[k]]) ix.push(at_(v)); } }      // dry pieces are left out
     const m = this.waterMesh(p, c, o.x, o.y, o.z, true), rp = [], rc = []; m.geometry.setIndex(ix);

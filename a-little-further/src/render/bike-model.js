@@ -5,7 +5,7 @@
 // Make a file that exports one object like TRANSALP (end of bike-transalp.js) and put it in KINDS below. Import shapes from bike-parts.js, never
 // from this file. Everything is in metres: origin on the ground midway between the wheels, y up, +z forward, the right side of the bike is -x.
 //   ride      from core/bikes.js (its travelF and travelR drive the springs here)
-//   shape     (hi, full) => { solid: Kit, glass: Kit }. hi = detailed, full = the highest level only (small extras). The light one (hi false) also
+//   shape     function* (hi, full), with a yield between the parts, returns { solid: Kit, glass: Kit }. hi = detailed, full = the highest level only (small extras). The light one (hi false) also
 //             throws the shadow. At mid the same shape is made with fewer sides by itself (fineness). Draw every part where it stands at normal
 //             riding height, and say which bone it hangs on first: k.bone(BONE.x). Weights: { w: p => [otherBone, 0..1] } in Kit.add.
 //               body     frame, tank, seat, lamp if it doesn't turn      steer   bars, forks' upper half, clamps, screen if it turns
@@ -14,10 +14,11 @@
 //               spring   the coil: gets shorter     damper  shock, upper half     shaft  shock, lower half     link  rocker on the swingarm     tie  rod from rocker to frame
 //   picture   () => the ink texture (R and B: two paint colours, G: dark print, R+G: a hole). inks { r, b, g }: its colours, or null for the Transalp's
 //             (sRGB strings). It must be a 2048 x 2560 picture without srgb, as inkPicture() in decals.js: so both bikes run on the same shaders.
+//   paint     () => a piece of painting, true when the picture is done (may be left out: then it is painted in one go)
 //   wheel     { front, rear } axles     tyres { front, rear } from tyreForm()     head, axis   steering head: a point on it and its direction (up)
 //   pivot     of the swingarm           engine   point it shakes around           chain  { x, pitch (two links), rear, front (radius of the sprockets), at (front sprocket) }
 //   shock     { top (on the body), foot (on the swingarm, or on the rocker) } or null.   link  { hinge (on the swingarm), arm (rocker end), tie (on the frame) } or null
-//   lamp      where the light comes from          bulb  v3(|x|, y, 0) of the glowing bulbs behind the headlight glass (material 'head')
+//   lamp      where the light comes from          bulb  v3(|x|, y, half the distance if one sits above the other) of the glowing bulbs behind the headlight glass (material 'head')          day  how bright they are by day
 //   places    for the rider: seat (where the hips press on it), grip and peg of the left side (+x)
 //   gear      where each find goes, for the left side (+x): see gearShape() at the end. Every id in GEAR.ids needs one.
 import * as THREE from 'three';
@@ -34,7 +35,11 @@ export const GEAR = { ids: ['topbox', 'panniers', 'tankbag', 'crashbars_plus', '
 const flagAt = kind => kind.gear.flag.top.clone().add(v3(0, -0.067, 0.004)), dogAt = kind => kind.gear.basketdog.at.clone().add(v3(0, 0.202, 0.027));
 
 // ---- the model ------------------------------------------------------------------------------------------------------------------------------
-const SHAPES = {}, FINE = 0.42, shapeOf = (kind, q) => { const id = kind.id + q; if (!SHAPES[id]) { fineness(q === 'mid' ? FINE : 1); SHAPES[id] = kind.shape(q !== 'low', q === 'high'); fineness(1); } return SHAPES[id]; };
+const SHAPES = {}, FINE = 0.42, RUN = {};
+// One piece more of a shape, or of the baked shade on it. True when it is all there. Whoever needs it at once just goes on until then.
+const drawBit = (kind, q) => { const id = kind.id + q; if (SHAPES[id]) return true; const run = RUN[id] ||= kind.shape(q !== 'low', q === 'high'); fineness(q === 'mid' ? FINE : 1); const r = run.next(); fineness(1); if (r.done) { SHAPES[id] = r.value; delete RUN[id]; } return !!r.done; };
+const shapeOf = (kind, q) => { while (!drawBit(kind, q)); return SHAPES[kind.id + q]; };
+const bakeBit = S => { if (S.baked) return true; S.bake ||= S.solid.shadeSteps([BONE.wheelF, BONE.wheelR]); if (S.bake.next().done) { S.baked = true; S.bake = null; } return S.baked === true; };
 // One mesh that draws the detailed shape and throws the shadow of the light one: both sit in the same buffers.
 // The light copy that throws the shadow lies a little inside the detailed one: otherwise big smooth panels get speckled by their own shadow.
 export function twoInOne(big, small, material, skeleton, cast = true) {
@@ -66,9 +71,9 @@ export function makeBike({ quality = null, kind: id = 'transalp' } = {}) {
   const skeleton = new THREE.Skeleton(bones), dirt = new Dirt(0.12, 0.95), q = new THREE.Quaternion();
   let level = null, parts = [], skin = null, clear = null, ids = [], t = 0, lights = { head: 0.25, brake: 0 }, found = [];
   const attach = m => { group.add(m); m.bindMatrix.identity(); m.bindMatrixInverse.identity(); m.bindMode = 'attached'; return m; }, drop = list => { for (const m of list) { group.remove(m); m.geometry.dispose(); } list.length = 0; };
-  const lamps = () => { if (!skin) return; for (const m of [skin, clear]) m.userData.u.uLamp.value.set(0.01 + lights.head * lights.head * 1.4, 0.05 + lights.head * 0.22 + lights.brake * 1.5, bikeModel.fog ? 0.15 + 1.6 * lights.head : 0.1, 0.12 + 1.4 * lights.head); };
+  const lamps = () => { if (!skin) return; for (const m of [skin, clear]) m.userData.u.uLamp.value.set(Math.max(kind.day || 0, 0.01 + lights.head * lights.head * 1.4), 0.05 + lights.head * 0.22 + lights.brake * 1.5, bikeModel.fog ? 0.15 + 1.6 * lights.head : 0.1, 0.12 + 1.4 * lights.head); };
   const build = quality => {
-    if (quality === level) return; const old = [skin, clear]; drop(parts); level = quality; const S = shapeOf(kind, quality), low = shapeOf(kind, 'low'); for (const s of [S]) if (!s.baked) { s.solid.bakeShade([BONE.wheelF, BONE.wheelR]); s.baked = true; }
+    if (quality === level) return; const old = [skin, clear]; drop(parts); level = quality; const S = shapeOf(kind, quality), low = shapeOf(kind, 'low'); while (!bakeBit(S));
     skin = makeSkin(quality, { inks: kind }); clear = makeSkin(quality, { inks: false, glass: true }); parts.push(attach(twoInOne(S.solid, low.solid, skin, skeleton)), attach(twoInOne(S.glass, null, clear, skeleton, false))); parts[1].renderOrder = 3; bikeModel.tris = { solid: S.solid.tris, shadow: low.solid.tris, glass: S.glass.tris };
     for (const m of old) if (m) m.dispose(); findings(); lamps();
   };
@@ -76,6 +81,8 @@ export function makeBike({ quality = null, kind: id = 'transalp' } = {}) {
   const bikeModel = {
     group, kind: kind.id, body, steer, rear: wheelR, frontWheel: wheelF, wheelbase: WF.z - WR.z, places: { ...kind.places, head, axis }, fog: false, dirt, tris: {},
     setQuality(q2) { build(q2 === 'low' || q2 === 'mid' ? q2 : 'high'); },
+    // Work on what setQuality(q2) will need, for about `ms`. True when that is ready; then setQuality only has to put it together.
+    prepare(q2, ms = 5) { const t0 = performance.now(), q = q2 === 'low' || q2 === 'mid' ? q2 : 'high'; do { if (drawBit(kind, q) && drawBit(kind, 'low') && bakeBit(SHAPES[kind.id + q]) && (kind.paint ? kind.paint() : kind.picture())) return true; } while (performance.now() - t0 < ms); return false; },
     // pose: { steer, wheelF, wheelR, forkF, forkR, brake, gas, speed, slide, lean, surface, engine }; lean, pitch and place belong to whoever owns the group.
     // Both wheels stay where they are: the body goes down between them and tips, the fork slides, the swingarm turns, and shock, rocker and chain follow.
     update(pose, dt = 0) {

@@ -20,12 +20,13 @@ const area = (g, colour, ...ps) => { g.fillStyle = colour; g.beginPath(); for (c
 
 // Height lines as on a hiking map: a made-up hilly land, cut at equal heights.
 const hill = (x, y, s) => { let v = 0; for (let i = 0; i < 5; i++) { const a = i * 2.1 + s, f = 0.035 + i * 0.019; v += Math.sin(x * f * Math.cos(a) + y * f * Math.sin(a) + i * 3.7 + s + 1.3 * Math.sin(y * 0.031 + i + x * 0.017)) / (1 + i * 0.45); } return v; };
-function heightLines(g, x0, y0, x1, y1, step, seed, gap, colour, width) {
+function* heightLines(g, x0, y0, x1, y1, step, seed, gap, colour, width) {
   g.strokeStyle = colour; g.lineWidth = width; g.lineCap = 'round'; g.beginPath();
-  for (let y = y0; y < y1; y += step) for (let x = x0; x < x1; x += step) {
-    const a = hill(x, y, seed), b = hill(x + step, y, seed), c = hill(x + step, y + step, seed), d = hill(x, y + step, seed), lo = Math.min(a, b, c, d), hi = Math.max(a, b, c, d);
+  const row = y => { const r = []; for (let x = x0; x < x1 + step; x += step) r.push(hill(x, y, seed)); return r; }; let up, dn = row(y0);
+  for (let y = y0, k = 1; y < y1; y += step) { if (k++ % 20 === 0) yield; up = dn; dn = row(y + step); for (let x = x0, i = 0; x < x1; x += step, i++) {
+    const a = up[i], b = up[i + 1], c = dn[i + 1], d = dn[i], lo = Math.min(a, b, c, d), hi = Math.max(a, b, c, d);
     for (let q = Math.ceil(lo / gap); q * gap < hi; q++) { const l = q * gap, p = [], cut = (u, v, ax, ay, bx, by) => { if ((u < l) !== (v < l)) { const t = (l - u) / (v - u); p.push(ax + (bx - ax) * t, ay + (by - ay) * t); } }; cut(a, b, x, y, x + step, y); cut(b, c, x + step, y, x + step, y + step); cut(c, d, x + step, y + step, x, y + step); cut(d, a, x, y + step, x, y); for (let i = 0; i + 3 < p.length; i += 4) { g.moveTo(p[i], p[i + 1]); g.lineTo(p[i + 2], p[i + 3]); } }
-  }
+  } }
   g.stroke();
 }
 // The ACERBIS word mark in a box 5.6 wide and 1 high: thick strokes, open at the back
@@ -41,9 +42,9 @@ const R_EYE = [1023, 970, 1035, 964, 1067, 967, 1058, 971, 1028, 973.8];
 const N300 = [[888, 924.5, 917, 926.7, 908, 935.5, 877, 933, 879, 930.7, 898, 932.1, 900, 930.6, 885.5, 929.6, 887, 927.9, 903, 929.1, 904.5, 927.8, 886.5, 926.6], [919, 927, 949, 930, 939, 939, 909, 936], [927, 931, 922.5, 934.6, 930.5, 935.3, 936, 932], [950, 930.8, 982, 934, 971, 942, 941, 939.5], [959, 934.5, 954, 938.2, 962, 939, 967, 935.3], [987, 934, 999, 935.5, 990, 941.3, 1017, 944, 1012, 946.8, 974, 943]];
 const flipX = (p, c) => p.map((v, i) => (i % 2 ? v : 2 * c - v));
 
-function shroud(g, left) {
+function* shroud(g, left) {
   g.save(); g.beginPath(); g.rect(0, left ? SH : 0, W, SH); g.clip(); g.translate(0, left ? SH : 0); g.scale(SIDE.k, SIDE.k); g.translate(-SIDE.x0, -SIDE.y0); if (left) g.transform(-1, 0, 0, 1, SIDE.x0 + SIDE.x1, 0);
-  area(g, WHITE, SILVER); g.save(); g.beginPath(); for (const p of [FIELD, FRONT, UNDER_R, IN_C, IN_R]) path(g, p); g.fillStyle = ORANGE; g.fill(); g.clip(); heightLines(g, 694, 945, 1250, 1108, 2, 1.7, 0.42, LINES, 1.05); g.restore();
+  area(g, WHITE, SILVER); g.save(); g.beginPath(); for (const p of [FIELD, FRONT, UNDER_R, IN_C, IN_R]) path(g, p); g.fillStyle = ORANGE; g.fill(); g.clip(); yield* heightLines(g, 694, 945, 1250, 1108, 2, 1.7, 0.42, LINES, 1.05); g.restore();
   // CRF: dark letters with a thin orange edge; on the left side the word is the right way round, not mirrored
   const letters = () => { g.lineJoin = 'round'; g.strokeStyle = ORANGE; g.lineWidth = 2.6; g.beginPath(); path(g, CR); path(g, R_EYE); g.stroke(); area(g, DARK, CR, R_EYE); };
   if (!left) letters(); else {
@@ -59,12 +60,16 @@ function shroud(g, left) {
 function sidePanel(g) {
   g.save(); g.beginPath(); g.rect(8, PY, PW, PH); g.clip(); g.translate(8 - PANEL.x0 * PANEL.k, PY - PANEL.y0 * PANEL.k); g.scale(PANEL.k, PANEL.k);
   area(g, WHITE, [480, 1155, 675, 1155, 675, 1330, 480, 1330]);
-  const F = [492, 1191, 498, 1193, 520, 1200, 545, 1204, 583, 1207, 598, 1204, 612, 1197, 628, 1187, 641, 1180, 642, 1206, 650, 1308.5, 624, 1307.5, 611, 1301, 592, 1284, 580, 1271, 568, 1268, 552, 1258, 492, 1240]; g.save(); g.beginPath(); path(g, F); g.fillStyle = BARE; g.fill(); g.clip(); heightLines(g, 480, 1178, 655, 1312, 1.8, 4.4, 0.36, DARK, 1.0); g.restore(); g.restore();
+  const F = [492, 1191, 498, 1193, 520, 1200, 545, 1204, 583, 1207, 598, 1204, 612, 1197, 628, 1187, 641, 1180, 642, 1206, 650, 1308.5, 624, 1307.5, 611, 1301, 592, 1284, 580, 1271, 568, 1268, 552, 1258, 492, 1240]; g.save(); g.beginPath(); path(g, F); g.fillStyle = BARE; g.fill(); g.clip(); for (const _ of heightLines(g, 480, 1178, 655, 1312, 1.8, 4.4, 0.36, DARK, 1.0)); g.restore(); g.restore();
 }
 let ink = null;
-export function inkPicture() {
-  if (ink) return ink; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d', { alpha: false }); g.fillStyle = BARE; g.fillRect(0, 0, W, H);
-  shroud(g, false); shroud(g, true); sidePanel(g);
+let run = null;
+export function inkPicture() { while (!inkBit()); return ink; }
+// A piece of painting. True when the picture is done.
+export function inkBit() { if (!ink) { run ||= inkSteps(); if (run.next().done) run = null; } return !!ink; }
+function* inkSteps() {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d', { alpha: false }); g.fillStyle = BARE; g.fillRect(0, 0, W, H);
+  yield* shroud(g, false); yield; yield* shroud(g, true); yield; sidePanel(g); yield;
   const box = (n, fn) => { const [x, y, w, h] = PIC[n]; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); fn(w, h); g.restore(); };
   const text = (s, x, y, w, font, colour) => { g.font = font; g.fillStyle = colour; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y, w); };
   const fit = (s, w, h, font, colour, squash = 1) => { g.save(); g.font = font; const m = g.measureText(s).width; g.translate(w / 2, h / 2); g.scale((w - 8) / m, squash); g.fillStyle = colour; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 0, h * 0.04); g.restore(); };
@@ -79,7 +84,8 @@ export function inkPicture() {
   // net of the seat cover: threads between six-sided holes. One tile, with room round it so it doesn't smear far away; the same net lies under HONDA
   const net = (x, y, w, h, c) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = NET; g.fillRect(x, y, w, h); g.fillStyle = BARE; for (let i = -1; i <= w / c + 1; i++) for (let j = -1; j <= h / c + 1; j++) for (const a of [0, 0.5]) { const cx = x + (i + a) * c, cy = y + (j + a) * c; g.beginPath(); for (let q = 0; q < 6; q++) { const t = q / 6 * 6.28318; g.lineTo(cx + Math.cos(t) * c * 0.32, cy + Math.sin(t) * c * 0.235); } g.fill(); } g.restore(); };
   { const [x, y, w] = PIC.net; net(x - 45, y - 45, w + 90, w + 90, w / 4); const [a, b, c, d] = PIC.honda; net(a, b, c, d, 20); hondaText(g, a + 6, b + 4, (c - 12) / HONDA_ASPECT, '#0000a0'); }
+  yield;
   // the phone on its holder: a dim map with the road ahead
-  box('dash', (w, h) => { g.fillStyle = BARE; g.fillRect(0, 0, w, h); g.strokeStyle = GREY; heightLines(g, 0, 0, w, h, 6, 2.2, 0.5, GREY, 3); g.strokeStyle = ORANGE; g.lineWidth = 11; g.lineJoin = 'round'; g.beginPath(); g.moveTo(w * 0.45, h); g.bezierCurveTo(w * 0.42, h * 0.7, w * 0.68, h * 0.62, w * 0.56, h * 0.4); g.bezierCurveTo(w * 0.5, h * 0.25, w * 0.62, h * 0.15, w * 0.7, 0); g.stroke(); g.fillStyle = WHITE; g.beginPath(); g.moveTo(w * 0.45, h * 0.7); g.lineTo(w * 0.5, h * 0.84); g.lineTo(w * 0.45, h * 0.8); g.lineTo(w * 0.4, h * 0.84); g.fill(); });
-  ink = new THREE.CanvasTexture(cv); ink.anisotropy = 8; ink.generateMipmaps = true; return ink;
+  box('dash', (w, h) => { g.fillStyle = BARE; g.fillRect(0, 0, w, h); g.strokeStyle = GREY; for (const _ of heightLines(g, 0, 0, w, h, 6, 2.2, 0.5, GREY, 3)); g.strokeStyle = ORANGE; g.lineWidth = 11; g.lineJoin = 'round'; g.beginPath(); g.moveTo(w * 0.45, h); g.bezierCurveTo(w * 0.42, h * 0.7, w * 0.68, h * 0.62, w * 0.56, h * 0.4); g.bezierCurveTo(w * 0.5, h * 0.25, w * 0.62, h * 0.15, w * 0.7, 0); g.stroke(); g.fillStyle = WHITE; g.beginPath(); g.moveTo(w * 0.45, h * 0.7); g.lineTo(w * 0.5, h * 0.84); g.lineTo(w * 0.45, h * 0.8); g.lineTo(w * 0.4, h * 0.84); g.fill(); });
+  ink = new THREE.CanvasTexture(cv); ink.anisotropy = 8; ink.generateMipmaps = true;
 }

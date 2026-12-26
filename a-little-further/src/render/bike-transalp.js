@@ -80,7 +80,8 @@ function wheel(k, front) {
 }
 
 // ---- the whole bike -----------------------------------------------------------------------------------------------------------------------
-function bikeShape(hi, full = hi) {
+// In pieces: between two parts it can stop for a moment (yield), so building a bike never holds up a picture. See shapeSteps in bike-model.js.
+function* bikeShape(hi, full = hi) {
   const k = new Kit(hi), glass = new Kit(hi); k.full = full; k.warp = glass.warp = un; const H = (a, b) => (hi ? a : b), side = (px, py, x, s) => sideways(P(px, py, x * s), s);
   const screw = (px, py, x, s, r = 0.0062, mat = 'bolt') => { if (!hi) return; k.add(cyl(r, 0.005, 9, r * 0.82), mat, { m: side(px, py, x, s) }); if (full) k.add(cyl(r * 0.45, 0.0056, 6), 'inner', { m: side(px, py, x, s) }); };
   const hex = (px, py, x, s, r = 0.0085, mat = 'bolt', h = 0.008) => { if (hi) { k.add(cyl(r, h, 6, r * 0.93), mat, { m: side(px, py, x, s) }); } };
@@ -117,7 +118,7 @@ function bikeShape(hi, full = hi) {
   k.add(plate(PL([[590, 850], [700, 862], [830, 905], [960, 960], [940, 975], [800, 925], [690, 885], [600, 872]]), 0, 0.23), 'plasticSoft');
   k.add(plate(PL([[960, 905], [1040, 928], [1180, 930], [1176, 960], [1120, 968], [1060, 962], [990, 975], [930, 1000], [880, 1000], [880, 945]]), 0, 0.17, 0.012), 'plastic');
 
-  // == seat ==
+  yield; // == seat ==
   const cut = 0.31; for (const s of [-1, 1]) {
     for (const [a, b, mat] of [[0, cut, 'seatRear'], [cut, 1, 'seat']]) k.add(sheet(H(a ? 20 : 12, a ? 8 : 5), H(10, 4), (u, v) => ({ p: seatP(mix(a, b, u), v, s, a ? 0 : -0.001).p }), { out: v3(s, 0.6, 0), lips: a ? 'v0 u0' : 'v0 u1', t: 0.01 }), mat, { skin: true });
     if (hi) { const row = (v, a, b, o) => Array.from({ length: 15 }, (_, i) => { const q = seatP(mix(a, b, i / 14), v, s, o); return q.p; }); k.add(tube(row(0.5, 0.02, 0.98, 0.0005), 0.0026, { seg: 40, sides: 4 }), 'seam'); k.add(tube(row(0.04, 0.02, 0.98, 0), 0.004, { seg: 20, sides: 3 }), 'plastic');
@@ -125,7 +126,7 @@ function bikeShape(hi, full = hi) {
     k.add(sheet(H(12, 6), H(3, 1), (u, v) => { const q = seatP(mix(0.1, 0.292, s < 0 ? u : 1 - u), mix(0.13, 0.42, v), s, 0.0022); return { p: q.p, uv: picUv('back', u, v) }; }, { out: v3(s, 0, 0) }), 'seatRear', { pic: true });
   }
 
-  // == tail ==
+  yield; // == tail ==
   k.add(sweep([P(700, 872), P(600, 866), P(520, 890), P(456, 942), P(416, 988)], t => mix(0.045, 0.006, sm(0, 0.8, t)), t => mix(0.1, 0.075, t), { seg: H(16, 8), n: H(14, 8), k: 4 }), 'plasticSoft');
   k.add(sheet(H(14, 7), H(8, 4), (u, v) => { const a = mix(-0.75, 0.3, u), r = 0.375; return { p: v3(mix(-0.075, 0.075, v), WHEEL.rear.y + Math.cos(a) * r - 0.01 * Math.pow(v * 2 - 1, 2), WHEEL.rear.z - Math.sin(a) * r * 0.95) }; }, { out: v3(0, 1, -0.6), lips: 'u0 u1 v0 v1', t: 0.012 }), 'plastic', { exact: true });           // inner mudguard over the tyre
   k.add(plate(PL([[445, 747], [470, 738], [604, 789], [604, 800], [470, 755], [446, 755]]), 0, 0.135, 0.004, [], H(2, 1)), 'plastic');
@@ -141,7 +142,7 @@ function bikeShape(hi, full = hi) {
     if (hi) { for (const x of [-0.07, 0.07]) k.add(cyl(0.005, 0.004, 6), 'bolt', { m: at2(x, 0.052, 0.012).multiply(at(v3(0, 0, 0), Math.PI / 2)) }); k.add(rbox(0.06, 0.018, 0.018, 0.006, 1), 'plastic', { m: at2(0, 0.082, 0.011) }); k.add(bbox(0.07, 0.022, 0.008, 0.002), 'red', { m: at2(0, -0.095, 0.004) }); } k.add(rod(P(486, 896), P(520, 888), 0.02, 0.03, H(8, 5)), 'plastic'); } k.ref = null;
   for (const s of [-1, 1]) { k.add(rod(P(520, 868, s * 0.06), P(515, 868, s * 0.125), 0.0075, 0.009, H(8, 5)), 'rubber'); k.add(bbox(0.055, 0.034, 0.05, 0.009), 'plastic', { m: at(P(514, 868, s * 0.15)) }); k.add(rbox(0.05, 0.029, 0.026, 0.012, H(2, 1)), 'amber', { m: at(P(503, 868, s * 0.15)) }); }
 
-  // == silencers and heat shield (right side), like the photo ==
+  yield; // == silencers and heat shield (right side), like the photo ==
   for (const [ax, ay, bx, by, x, R] of [[570.5, 884, 660, 908, -0.158, 0.0285], [567, 918, 655.5, 947.5, -0.168, 0.0298]]) {
     const A = P(ax, ay, x), B = P(bx, by, x), Ln = A.distanceTo(B); k.add(lathe([[0.0115, 0.004], [0.0115, -0.004], [0.014, -0.005], [0.015, -0.002], [R - 0.007, 0], [R - 0.0025, 0.0035], [R - 0.001, 0.01], ...(hi ? [[R - 0.0005, 0.05], [R + 0.0008, 0.051], [R + 0.0008, 0.0555], [R, 0.0565]] : []), [R, Ln - 0.004], [R - 0.004, Ln]], H(24, 10), 30), 'can', { m: along(A, B) });
     k.add(lathe([[0, 0.003], [0.0118, 0.003]], H(12, 7)), 'inner', { m: along(A, B) }); k.add(rod(A.clone().lerp(B, 0.985), B.clone().lerp(A, -0.09), 0.024, 0.021, H(14, 7)), 'plastic');
@@ -150,7 +151,7 @@ function bikeShape(hi, full = hi) {
   if (hi) for (const [x, y] of [[678, 924], [678, 962], [698, 940], [705, 978], [733, 976], [742, 1006], [770, 1008], [782, 1040], [812, 1042], [826, 1066]]) k.add(new THREE.SphereGeometry(0.0062, 7, 3, 0, 6.3, 0, 1.57), 'shield', { m: side(x, y, 0.2015 - sm(740, 840, x) * 0.022, -1).multiply(at(v3(0, 0, 0), 0, 0, 0, [1, 0.5, 1])) });
   pipe([P(838, 1072, -0.125), P(862, 1105, -0.115), P(885, 1150, -0.09), P(930, 1185, -0.06)], 0.024, 'rust');
 
-  // == frame ==
+  yield; // == frame ==
   for (const s of [-1, 1]) {
     const w = (px, py, x) => P(px, py, s * x); pipe([w(690, 890, 0.09), w(850, 1000, 0.1), w(945, 1040, 0.1), w(940, 1150, 0.1)], 0.015, 'frame'); pipe([w(1240, 850, 0.04), w(1130, 900, 0.08), w(960, 960, 0.1)], 0.019, 'frame'); pipe([w(1240, 860, 0.04), w(1200, 1000, 0.07), w(1150, 1130, 0.1)], 0.018, 'frame');
     k.add(plate(PL([[905, 1040], [958, 1010], [980, 1000], [985, 1012], [966, 1030], [962, 1160], [930, 1168], [905, 1120]]), s * 0.105, 0.022, 0.003), 'frame'); hex(947, 999, 0.119, s, 0.0085); hex(979, 1005, 0.119, s, 0.0085); hex(935, 1076, 0.119, s, 0.0085);
@@ -165,7 +166,7 @@ function bikeShape(hi, full = hi) {
       k.bone(BONE.tie); for (const s of [-1, 1]) k.add(rod(LINK.tie.clone().setX(s * 0.038), LINK.arm.clone().setX(s * 0.038), 0.0075, 0.0075, 7), 'steel'); }
     k.warp = un; }
 
-  // == swingarm, brake, chain ==
+  yield; // == swingarm, brake, chain ==
   k.bone(BONE.arm);
   for (const s of [-1, 1]) {
     k.add(plate(PL([[592, 1149], [720, 1132], [832, 1122], [880, 1122], [880, 1158], [832, 1158], [720, 1168], [594, 1184]]), s * 0.112, 0.03, 0.005, [], H(2, 1)), 'alu'); if (hi) { k.add(bbox(0.004, 0.034, 0.026, 0.001), 'boltDark', { m: at(P(626, 1166, s * 0.128), -0.12) }); k.add(cyl(0.0135, 0.018, 6, 0.0125, 0.002), 'boltDark', { m: side(626, 1166, 0.136, s) }); k.add(bbox(0.03, 0.064, 0.008, 0.002), 'steel', { m: at(P(589, 1167, s * 0.112), -0.02) }); k.add(rod(P(572, 1170, s * 0.112), P(592, 1168, s * 0.112), 0.004, 0.004, 6), 'bolt'); }
@@ -184,7 +185,7 @@ function bikeShape(hi, full = hi) {
     k.bone(BONE.wheelR); const n = 38; for (let i = 0; i < (hi ? n : 0); i++) { const q = i / n * 6.28318; k.add(box(0.017, 0.0125, 0.0165), 'chain', { m: at(v3(0.083, a.y + Math.cos(q) * SPROCKET[0], a.z + Math.sin(q) * SPROCKET[0]), q) }); } k.bone(BONE.arm);
   } k.warp = un;
 
-  // == footrest plates ==
+  yield; // == footrest plates ==
   k.bone(BONE.body);
   for (const s of [-1, 1]) {
     const x = s < 0 ? 0.168 : 0.152; k.add(plate(PL([[733, 1056], [744, 1053], [784, 1060], [776, 1035], [786, 1033], [800, 1038], [809, 1048], [821, 1067], [846, 1077], [870, 1082], [885, 1080], [910, 1083], [945, 1090], [958, 1093], [966, 1101], [971, 1114], [970, 1148], [961, 1142], [944, 1140], [921, 1133], [915, 1146], [900, 1141], [876, 1128], [840, 1112], [820, 1106], [806, 1109], [796, 1117], [788, 1118], [748, 1082]]), s * x, 0.012, H(0.003, 0), hi ? [PL([[791, 1053], [805, 1056], [808, 1060], [794, 1057]]), PL([[873, 1118], [880, 1115], [917, 1131], [912, 1139], [905, 1139], [877, 1123]])] : [], H(2, 1)), 'alu');
@@ -196,7 +197,7 @@ function bikeShape(hi, full = hi) {
     pipe([P(985, 1130, s * 0.14), P(1012, 1158, s * 0.17), P(1034, 1150, s * 0.176)], 0.0062, s > 0 ? 'steel' : 'blackMetal', { sides: 6 }); k.add(rod(P(1033, 1150, s * 0.17), P(1037, 1149, s * 0.215), 0.0085, 0.0085, H(8, 5), 0.002), 'rubber');
   }
 
-  // == engine ==
+  yield; // == engine ==
   k.bone(BONE.engine);
   k.add(plate(PL([[935, 1080], [975, 1060], [1050, 1048], [1118, 1052], [1130, 1100], [1108, 1160], [1050, 1186], [960, 1186], [930, 1150]]), 0, 0.27, 0.02, [], H(3, 1)), 'castDark'); k.add(rbox(0.19, 0.085, 0.29, 0.025, H(2, 1)), 'cast', { m: at(P(1055, 1052)) });
   const cylinder = (ax, ay, bx, by, r) => {
@@ -232,7 +233,7 @@ function bikeShape(hi, full = hi) {
   pipe([P(816, 1016, -0.104), P(850, 1050, -0.104), P(902, 1086, -0.104)], 0.0125, 'frame'); pipe([P(872, 1040, -0.09), P(925, 1056, -0.09)], 0.012, 'frame');
   k.add(rod(P(905, 1192, 0.13), P(768, 1204, 0.178), 0.011, 0.009, H(8, 5)), 'blackMetal'); k.add(bbox(0.035, 0.006, 0.05, 0.002), 'blackMetal', { m: at(P(764, 1205, 0.182), 0, 0, 0.9) }); if (hi) { const pts = []; for (let i = 0; i <= 44; i++) { const t = i / 44, a = t * 6.283 * 11, c = P(888, 1186, 0.146).lerp(P(812, 1196, 0.172), t); pts.push(c.add(v3(Math.cos(a) * 0.007, Math.sin(a) * 0.007, 0))); } k.add(tube(pts, 0.0016, { seg: 66, sides: 3 }), 'steel'); }
 
-  // == crash bars and side racks ==
+  yield; // == crash bars and side racks ==
   for (const s of [-1, 1]) {
     const w = (px, py, x) => P(px, py, s * x);
     pipe([w(950, 1010, 0.09), w(979, 1003, 0.16), w(1030, 1019, 0.2), w(1078, 1054, 0.22), w(1125, 1061, 0.235), w(1219, 1057, 0.235), w(1290, 1000, 0.2), w(1324, 965, 0.12)], 0.0135, 'blackMetal', { seg: 36, tension: 0.15, sides: 7 });
@@ -245,7 +246,7 @@ function bikeShape(hi, full = hi) {
   if (hi) for (const s of [-1, 1]) k.add(plate(PL([[676, 889], [692, 877], [700, 866], [715, 866], [710, 880], [702, 893], [690, 898]]), s * 0.172, 0.006, 0.0015), 'frame');
   k.add(rod(P(1344, 960, -0.13), P(1344, 960, 0.13), 0.0125, 0.0125, H(9, 5)), 'blackMetal');
 
-  // == cockpit ==
+  yield; // == cockpit ==
   k.add(sheet(H(10, 6), H(12, 6), (u, v) => { const e = v * 2 - 1, c = spl([[1346, 728], [1318, 738], [1306, 766], [1276, 794], [1244, 806]], u), x = curve([[0, 0.12], [0.5, 0.19], [1, 0.2]], u) * e; return { p: v3(x, Y(c[1]) + 0.012 * e * e, Z(c[0])) }; }, { out: v3(0, 1, -0.6) }), ['plasticGrey', '#9da0a6'], { skin: true });
   k.add(plate(PL([[1290, 748], [1300, 740], [1310, 744], [1312, 776], [1294, 792]]), 0, 0.2, 0.016, [], H(3, 1)), 'plastic');
   k.ref = glass.ref = -0.12; { const D = at(P(1298, 762), 0.42).multiply(at(v3(0, 0, 0), 0, Math.PI, 0)), on = (x, y, z) => D.clone().multiply(at(v3(x, y, z))); k.add(rbox(0.21, 0.1, 0.05, 0.02, H(2, 1)), 'plastic', { m: on(0, 0, -0.01) });
@@ -264,7 +265,7 @@ function bikeShape(hi, full = hi) {
   glass.add(sheet(H(10, 6), H(22, 10), (u, v) => ({ p: scr(v * 2 - 1, u) }), { out: v3(0, 0.3, 1) }), 'screen', { skin: true }); const ed = []; for (let j = 0; j <= 8; j++) ed.push(scr(-1, j / 8)); for (let i = 1; i <= 14; i++) ed.push(scr(i / 7 - 1, 1)); for (let j = 7; j >= 0; j--) ed.push(scr(1, j / 8)); k.add(tube(ed, 0.0034, { seg: H(48, 22), sides: 3 }), 'smoke', { skin: true });
   if (hi) for (const s of [-1, 1]) for (const [u, v] of [[0.35, 0.04], [0.82, 0.09]]) { const q = scr(s * u, v); k.add(ball(0.0065, 8, 6), 'gloss', { m: at(q.add(v3(0, 0.002, 0.002)), 0, 0, 0, [1, 1, 0.6]) }); }
 
-  // == front end that turns with the bars ==
+  yield; // == front end that turns with the bars ==
   k.bone(BONE.steer); const share = p => clamp(P(1318, 960).sub(p).dot(flatAxis) / P(1318, 960).sub(P(1356, 1032)).dot(flatAxis), 0, 1), drop = p => [BONE.fork, share(p)];
   for (const s of [-1, 1]) {
     const x = s * 0.098, F = (a, b, q = x) => P(a, b, q); k.add(rod(F(1254, 839), F(1392, 1102), 0.0205, 0.0205, H(14, 7)), 'steel');
